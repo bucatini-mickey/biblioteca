@@ -4,10 +4,11 @@
  */
 import type { Grid } from '../core/pterm.ts';
 import { TileTerm } from '../core/tiles.ts';
-import { button, find, forget, heading, leaf, wrap, CW, CH, LAMP } from '../core/widgets.ts';
+import { button, find, forget, heading, leaf, rule, wrap, CW, CH, LAMP } from '../core/widgets.ts';
 import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
+import { isLocked, lock, unlock, SHORTEST } from '../store/lock.ts';
 import { shelf, VOLUMES } from './shelf.ts';
 import type { Book, Host } from './book.ts';
 
@@ -24,8 +25,12 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	await store.open(COLLECTIONS);
 	seed?.(store);
 	const sync = new Syncer(store, COLLECTIONS);
-	let hasKey = false;
+	let connected = false;
 	let message = '';
+	let stored = ''; // what the device keeps: nothing, the key, or the key locked
+	let pending = ''; // a key just pasted and not yet saved
+	let asking = ''; // the heading over what is being typed on the keys page
+	const shut = () => isLocked(stored) && !connected;
 
 	const known = (p: string) => p === 'keys' || VOLUMES.some((v) => v.id === p);
 	let page = known(location.hash.slice(1)) ? location.hash.slice(1) : 'shelf';
@@ -34,8 +39,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	let term: TileTerm | undefined;
 	const redraw = () => term?.draw();
 	const go = (p: string) => {
+		if (term?.editing) term.endEntry(false);
 		page = known(p) ? p : 'shelf';
-		message = '';
+		message = pending = '';
 		history.replaceState(null, '', page === 'shelf' ? location.pathname : `#${page}`);
 		redraw();
 	};
@@ -48,7 +54,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	};
 
 	async function connect(key: string | null) {
-		hasKey = !!key;
+		connected = !!key;
 		sync.connect(key ? github(OWNER, REPO, key) : null);
 		if (key) await sync.run(true);
 	}
@@ -60,12 +66,45 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		try { text = (await navigator.clipboard.readText()).trim(); } catch { return say('The clipboard could not be read. Allow it, then try again.'); }
 		// only a fine-grained token, which can be limited to the one repository
 		if (!/^github_pat_[A-Za-z0-9_]{20,}$/.test(text)) return say('That is not a fine-grained GitHub token (it begins github_pat_).');
-		await local.set('key', text);
-		say('Key saved on this device.');
-		await connect(text);
+		pending = text; // nothing is kept until it is known how
+		say('');
 	}
 
+	async function saveKey(key: string, phrase: string) {
+		say(phrase ? 'Locking...' : '');
+		stored = phrase ? await lock(key, phrase) : key;
+		await local.set('key', stored);
+		pending = '';
+		say(phrase ? 'Key saved and locked.' : 'Key saved without a passphrase.');
+		await connect(key);
+	}
+
+	/** Type something unseen. (Called straight from a tap or Enter, so that a phone raises its keyboard.) */
+	function secret(title: string, done: (v: string) => void) {
+		asking = title;
+		message = '';
+		term!.startEntry('', 200, (v) => { if (v !== null) done(v); }, true);
+	}
+
+	/** A new passphrase for this key, typed twice. */
+	const choosePhrase = (key: string) => secret('Choose a passphrase', (first) => {
+		if (first.length < SHORTEST) return say(`Too short: ${SHORTEST} characters at least.`);
+		secret('Type it again', (again) => {
+			if (again !== first) return say('The two did not match.');
+			void saveKey(key, first);
+		});
+	});
+
+	const unlockKey = () => secret('Passphrase', async (phrase) => {
+		say('Opening...');
+		const key = await unlock(stored, phrase);
+		if (!key) return say('That passphrase does not open the key.');
+		say('');
+		await connect(key);
+	});
+
 	async function forgetKey() {
+		stored = '';
 		await local.set('key', '');
 		await connect(null);
 		say('Key forgotten on this device.');
@@ -110,19 +149,42 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		let y = 2;
 		const say_ = (text: string, ink = s.ink) => { for (const l of wrap(text, w)) g.text(x, y++, l, ink); };
 		heading(g, s, x, y, w, 'Keys and data'); y += 2;
-		say_(`Copy: ${SAYS[sync.state]}.`, sync.state === 'key' || sync.state === 'offline' ? s.warn : s.good);
+		if (term?.editing) {
+			// kept high on the page: a phone's keyboard covers the lower half
+			say_(asking, s.accent); y++;
+			g.text(x, y++, `${'*'.repeat(Math.min(term.entry.length, w - 1))}_`, s.ink);
+			rule(g, s, x, y, w); y += 2;
+			const bx = tap(x, y, 'Save', () => term!.endEntry(true));
+			tap(bx, y, 'Cancel', () => term!.endEntry(false));
+			y += 3;
+			if (asking !== 'Passphrase') say_(`${SHORTEST} characters or more; a few unrelated words are good. It cannot be recovered: if it is lost, forget the key and make a new token.`, s.dim);
+			return;
+		}
+		if (pending) {
+			say_('Key read. A passphrase locks the copy kept on this device, so it cannot simply be read off it. You type it after opening the app, when you want to sync.');
+			y++;
+			tap(x, y, 'Choose passphrase', () => choosePhrase(pending)); y += 2;
+			tap(x, y, 'Save without one', () => void saveKey(pending, '')); y += 2;
+			tap(x, y, 'Cancel', () => { pending = ''; say(''); }); y += 3;
+			if (message) say_(message, s.warn);
+			return;
+		}
+		say_(`Copy: ${shut() ? 'locked, not syncing' : SAYS[sync.state]}.`, shut() || sync.state === 'key' || sync.state === 'offline' ? s.warn : s.good);
 		if (sync.message) say_(sync.message, s.warn);
 		y++;
-		say_(`Your data lives in the private repository ${REPO}. The key is yours: a fine-grained token for that one repository, contents read and write.`, s.dim);
+		if (stored) say_(isLocked(stored) ? 'The key kept here is locked with your passphrase.' : 'The key kept here has no passphrase.', s.dim);
+		else say_(`Your data lives in the private repository ${REPO}. The key is yours: a fine-grained token for that one repository, contents read and write.`, s.dim);
 		y++;
 		let bx = x;
 		if (preview) { say_('This is the preview: it takes no key. The real app will.', s.warn); y++; }
 		else {
+			if (shut()) { tap(x, y, 'Unlock', unlockKey); y += 2; }
 			bx = tap(x, y, 'Paste key', () => void pasteKey());
-			if (hasKey) tap(bx, y, 'Forget key', () => void forgetKey());
+			if (stored) tap(bx, y, 'Forget key', () => void forgetKey());
 			y += 2;
+			if (stored && !isLocked(stored)) { tap(x, y, 'Lock it', () => choosePhrase(stored)); y += 2; }
 		}
-		if (hasKey) { tap(x, y, 'Sync now', () => void sync.run(true)); y += 2; }
+		if (connected) { tap(x, y, 'Sync now', () => void sync.run(true)); y += 2; }
 		bx = preview ? x : tap(x, y, 'Save a copy', saveCopy);
 		tap(bx, y, 'Load a copy', loadCopy);
 		y += 3;
@@ -143,7 +205,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const draw = (g: Grid) => {
 		forget(g);
 		const b = book();
-		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys') });
+		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys') });
 		else if (page === 'keys') keys(g);
 		else if (b) b.draw(g, host);
 		else unwritten(g, page);
@@ -163,7 +225,12 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	addEventListener('hashchange', () => go(location.hash.slice(1)));
 	addEventListener('online', () => void sync.run(true));
 	document.addEventListener('visibilitychange', () => void sync.run(document.visibilityState === 'visible'));
-	if (!preview) void connect(await local.get('key'));
+	if (!preview) {
+		stored = (await local.get('key')) ?? '';
+		// a locked key waits for its passphrase; the books work meanwhile
+		if (isLocked(stored)) redraw();
+		else void connect(stored || null);
+	}
 
 	return {
 		/** Where a word or button is on the screen, for the screenshot script. */

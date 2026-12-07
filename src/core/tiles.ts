@@ -135,6 +135,8 @@ export class TileTerm extends Grid {
 	/** What is being typed; `editing` says whether anything is. */
 	entry = '';
 	editing = false;
+	/** What is being typed must not be shown (the page draws marks in its place). */
+	private secret = false;
 
 	constructor(host: HTMLElement, view: () => { set: TileSet; scale: number }, onDraw: (g: TileTerm) => void) {
 		super();
@@ -181,7 +183,9 @@ export class TileTerm extends Grid {
 	}
 
 	/** Open typing (call from a tap, so a phone raises its keyboard). `done(null)` means given up. */
-	startEntry(initial: string, maxLen: number, done: (v: string | null) => void) {
+	startEntry(initial: string, maxLen: number, done: (v: string | null) => void, secret = false) {
+		this.secret = secret;
+		this.input.type = secret ? 'password' : 'text';
 		this.entry = this.input.value = initial;
 		this.input.maxLength = maxLen;
 		this.editing = true;
@@ -192,11 +196,13 @@ export class TileTerm extends Grid {
 
 	endEntry(ok: boolean) {
 		if (!this.editing) return;
-		const done = this.done;
+		const done = this.done, value = this.entry;
 		this.editing = false;
 		this.done = null;
 		this.input.blur();
-		done?.(ok ? this.entry : null);
+		// (a passphrase does not stay behind in the page)
+		if (this.secret) this.entry = this.input.value = '';
+		done?.(ok ? value : null);
 		this.draw();
 	}
 

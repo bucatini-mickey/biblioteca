@@ -87,6 +87,56 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/#larder` });
 await sleep(1200);
 await save('published-larder.png');
+
+// the key and its passphrase, by real taps, with a made-up token, a stand-in clipboard and a stand-in GitHub
+const token = 'github_' + 'pat_' + 'MADEUPFORTHISTEST'.repeat(2), phrase = 'four unrelated test words';
+await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+	if (location.hostname === '127.0.0.1') {
+		window.calls = [];
+		navigator.clipboard.readText = async () => '${token}';
+		window.fetch = async (url, o = {}) => { window.calls.push((o.method || 'GET') + ' ' + url); return new Response('{}', { status: o.method === 'PUT' ? 201 : 404 }); };
+	}` });
+const value = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
+const keys = async () => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/#keys` }); await sleep(1200); };
+const onDevice = () => value(`new Promise((ok) => { const o = indexedDB.open('biblioteca', 1); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').get('key'); r.onsuccess = () => ok(r.result || ''); }; })`);
+const type = async (text) => { await send('Input.insertText', { text }); await sleep(200); };
+const expect = async (ok, what) => { if (!ok) problems.push(what); };
+const shows = (label) => value(`!!window.library.where(${JSON.stringify(label)})`);
+
+await keys();
+await tap('Paste key');
+await save('lock-pasted.png');
+await expect((await onDevice()) === '', 'the key was kept before a choice was made');
+await tap('Choose passphrase');
+await type(phrase);
+await save('lock-typing.png');
+await tap('Save');
+await type(phrase);
+await tap('Save');
+await sleep(1500);
+await save('lock-saved.png');
+const kept = await onDevice();
+await expect(kept.startsWith('lock1.') && !kept.includes('MADEUP'), 'the stored key is not locked');
+await expect(await shows('Sync now'), 'no sync after saving');
+
+await keys();
+await save('lock-shut.png');
+await expect((await shows('Unlock')) && !(await shows('Sync now')), 'a reopened app did not stay locked');
+await expect((await value('window.calls.length')) === 0, 'something was sent while locked');
+await tap('Unlock');
+await type('not the right words');
+await tap('Save');
+await sleep(1500);
+await expect(!(await shows('Sync now')), 'a wrong passphrase opened the key');
+await tap('Unlock');
+await type(phrase);
+await tap('Save');
+await sleep(1500);
+await save('lock-open.png');
+await expect(await shows('Sync now'), 'the right passphrase did not open the key');
+await expect((await value('window.calls.length')) > 0, 'nothing was synced after unlocking');
+await tap('Forget key');
+await expect((await onDevice()) === '', 'the key was not forgotten');
 server.close();
 
 async function sheet(name, columns, cellW, items) {
@@ -101,6 +151,7 @@ async function sheet(name, columns, cellW, items) {
 	await save(`${name}.png`);
 	rmSync(html);
 }
+await sheet('sheet-lock', 4, 390, [['Key pasted', 'lock-pasted.png'], ['Typing', 'lock-typing.png'], ['Reopened', 'lock-shut.png'], ['Unlocked', 'lock-open.png']]);
 await sheet('sheet-new', 3, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-390.png'], ['Hours: Sit', 'sit-390.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 3, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png']]);
