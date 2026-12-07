@@ -1,0 +1,16 @@
+{
+	"name": "biblioteca",
+	"private": true,
+	"type": "module",
+	"description": "A small library of books, each one an app, drawn entirely on a grid of cells.",
+	"scripts": {
+		"test": "node --test \"tests/**/*.test.ts\"",
+		"check": "tsc --noEmit",
+		"build": "node tools/build.mjs"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.1",
+		"esbuild": "^0.25.12",
+		"typescript": "5.9"
+	}
+}

@@ -1,0 +1,52 @@
+// node tools/build.mjs            the published app into dist/app
+//                                 and the owner's preview into dist/preview.html
+// esbuild comes from this folder's node_modules, or (until `npm install` is run here) is borrowed from Grimoire's.
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { icon } from './icon.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const own = join(root, 'node_modules/esbuild/lib/main.js');
+const lib = existsSync(own) ? own : join(root, '../Game Dev/Grimoire/node_modules/esbuild/lib/main.js');
+const esbuild = (await import(pathToFileURL(lib).href)).default;
+const options = { bundle: true, format: 'iife', target: 'es2022', minify: true, write: false, charset: 'utf8', metafile: true, absWorkingDir: root };
+const script = (js) => js.replace(/<\/script/gi, '<\\/script');
+
+const app = await esbuild.build({ ...options, entryPoints: ['src/main.ts'] });
+const personal = Object.keys(app.metafile.inputs).filter((f) => !f.startsWith('src/') || f.startsWith('src/preview'));
+if (personal.length) throw new Error(`the published app may only be built from src/: ${personal.join(', ')}`);
+const js = app.outputFiles[0].text;
+const out = join(root, 'dist/app');
+mkdirSync(out, { recursive: true });
+writeFileSync(join(out, 'app.js'), js);
+writeFileSync(join(out, 'index.html'), `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://api.github.com; img-src 'self'; style-src 'unsafe-inline'; manifest-src 'self'; worker-src 'self'">
+<meta name="theme-color" content="#17100a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Library</title></head>
+<body style="margin:0;background:#17100a"><script src="app.js"></script></body></html>
+`);
+writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
+	name: 'Library', short_name: 'Library', start_url: './', scope: './', display: 'standalone', background_color: '#17100a', theme_color: '#17100a',
+	icons: [192, 512].map((n) => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' }))
+}));
+for (const n of [192, 512]) writeFileSync(join(out, `icon-${n}.png`), icon(n));
+const version = createHash('sha256').update(js).digest('hex').slice(0, 10);
+// opens without signal; takes a newer version whenever the network has one
+writeFileSync(join(out, 'sw.js'), `const C='library-${version}',F=['./','app.js','manifest.webmanifest','icon-192.png'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('library-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
+e.respondWith(fetch(e.request).then(r=>{if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(e.request,x))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
+`);
+console.log(`built dist/app (${(js.length / 1024).toFixed(0)} KB)`);
+
+const mine = join(root, 'data/library-import.json');
+const recipes = existsSync(mine) ? JSON.stringify(JSON.parse(readFileSync(mine, 'utf8')).recipes) : 'null';
+const preview = await esbuild.build({ ...options, entryPoints: ['src/preview.ts'], define: { RECIPES: recipes } });
+writeFileSync(join(root, 'dist/preview.html'), `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Library design chooser</title><meta name="claude:search" content="A preview of a small library app drawn entirely on a grid of pixel cells: an oak bookcase with an oil lamp, a working larder with pantry, cooking suggestions and shopping list, a book of hours, a forest field page and a runestone language hall."></head>
+<body style="margin:0;background:#17100a"><script>${script(preview.outputFiles[0].text)}</script></body></html>
+`);
+console.log(`built dist/preview.html (${recipes === 'null' ? 'no recipes' : 'with recipes from data/'})`);

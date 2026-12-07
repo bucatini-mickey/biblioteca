@@ -1,0 +1,9 @@
+# private planning notes and personal data never go in this public repo
+docs/
+data/
+*.db
+*.sqlite
+.env*
+node_modules/
+dist/
+chooser/

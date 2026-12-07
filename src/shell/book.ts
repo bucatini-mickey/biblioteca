@@ -1,0 +1,24 @@
+/** What the Library gives a book, and what a book is. A book writes cells and keeps data; nothing else. */
+import type { Grid } from '../core/pterm.ts';
+import type { Store } from '../store/store.ts';
+import type { Dialect } from '../core/widgets.ts';
+
+export interface Host {
+	store: Store;
+	today(): Date;
+	/** Open another page: 'shelf', or a book's id. */
+	go(page: string): void;
+	redraw(): void;
+	/** Take typing (call from a tap). While it is open `typing()` is what has been typed. */
+	ask(initial: string, done: (v: string | null) => void): void;
+	typing(): string | null;
+	finish(ok: boolean): void;
+}
+
+export interface Book {
+	id: string;
+	title: string;
+	/** The dialect on screen now (a book may have more than one). */
+	dialect(): Dialect;
+	draw(g: Grid, host: Host): void;
+}
