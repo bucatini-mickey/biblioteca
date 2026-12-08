@@ -5,7 +5,7 @@
  */
 import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
-import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP } from '../core/widgets.ts';
+import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
 const s = LAMP;
 
@@ -37,7 +37,7 @@ const TOOLS: Record<string, Tool> = {
 
 export interface Volume { id: string; lines: string[]; leather: number; ink?: number; label: number; wide: number; short: number }
 export const VOLUMES: Volume[] = [
-	{ id: 'larder', lines: ['Larder', 'and Stove'], leather: 11, label: 9, wide: 7, short: 0 },
+	{ id: 'larder', lines: ['Penus'], leather: 11, label: 9, wide: 6, short: 0 },
 	{ id: 'forrester', lines: ['Sylva'], leather: 15, label: 11, wide: 6, short: 0 },
 	{ id: 'reel', lines: ['Reel', 'Ledger'], leather: 13, label: 0, wide: 6, short: 1 },
 	{ id: 'rosetta', lines: ['Rosetta'], leather: 2, label: 0, wide: 6, short: 0 },
@@ -143,31 +143,64 @@ type Foot = { label: string; note: string; tap: () => void; act?: { label: strin
 
 // ---- the phone's cabinet: a lacquered tansu filling the screen top to bottom
 
-const LACQUER = 9, IRON = 0, GILT = 6;
+/**
+ * The tansu's own colours, after the impressionists: indigo and ultramarine shadows with violet in them,
+ * vermilion lacquer, cadmium yellow fittings, sap and viridian greens, burnt sienna. The same slots as LAMP, so
+ * the spines keep their meaning (11 green, 13 blue, 9 red, 14 violet...), only brighter and cleaner.
+ */
+export const GIVERNY: Dialect = {
+	palette: ['#1b2340', '#2c3a63', '#5a6fa3', '#d9d2bd', '#fbf3e0', '#fffdf6', '#f2c14e', '#e8743b', '#ffa66e', '#c8452f', '#a9d18e', '#4f8a4b', '#8fc1e3', '#3e5fa8', '#8a5aa8', '#a8683a'],
+	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark: true
+};
+/** Which colours the shelf is drawn in: the tansu's on a phone, the oak case's on a laptop. */
+export const shelfDialect = (cols: number): Dialect => (cols >= 76 ? LAMP : GIVERNY);
+
+/** Soft noise, the same each time for the same place: a few slow waves crossed. */
+const noise = (x: number, y: number, seed: number) =>
+	(Math.sin(x / 23 + seed) + Math.sin(y / 31 + seed * 1.7) + Math.sin((x + y) / 17 + seed * 2.3) + Math.sin((x - y * 0.6) / 41 + seed * 0.7)) / 4;
+
+/**
+ * A watercolour wash over a rect: a base colour with blooms of a second and a third, the pigment pooling darker
+ * at each bloom's edge as it does when paint dries, and a soft broken edge where they meet.
+ */
+function wash(g: Grid, r: Rect, base: number, bloom: number, light: number, edge: number, seed: number) {
+	g.fill(r, ' ', 4, base);
+	const p = new Plate(g, CW, CH, r);
+	for (let y = r.y * CH; y < (r.y + r.h) * CH; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
+		const n = noise(x * 1.6, y * 1.6, seed), m = noise(x * 3.1, y * 3.1, seed + 5);
+		const grit = (((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791)) >>> 0) % 13; // the pigment's granulation, scattered
+		if (n > 0.42) p.set(x, y, Math.abs(n - 0.42) < 0.018 ? edge : m > 0.55 && grit > 2 ? light : grit === 0 ? base : bloom);
+		else if (n > 0.3 && grit < 2) p.set(x, y, bloom); // the bloom's soft, broken outer edge
+		else if (grit === 0 && m > 0.2) p.set(x, y, bloom);
+	}
+	p.paint();
+}
+
+const LACQUER = 9, IRON = 0, GILT = 6, GILT_DARK = 7;
 
 /** A drawer front: lacquer, a dark reveal, gilt corner plates, and a hanging ring pull (kan) in the middle. */
 function drawer(g: Grid, r: Rect, pulls = 1) {
-	g.fill(r, ' ', 4, LACQUER);
+	wash(g, r, LACQUER, 7, 8, 15, r.y * 7 + r.x);
 	const p = new Plate(g, CW, CH, r);
 	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
-	for (let i = 0; i < w; i++) { p.set(x + i, y, IRON); p.set(x + i, y + 1, IRON); p.set(x + i, y + 2, shade(LACQUER, 1)); p.set(x + i, y + h - 1, IRON); p.set(x + i, y + h - 2, shade(LACQUER, 2)); }
+	for (let i = 0; i < w; i++) { p.set(x + i, y, IRON); p.set(x + i, y + 1, IRON); p.set(x + i, y + 2, 15); p.set(x + i, y + h - 1, IRON); p.set(x + i, y + h - 2, 15); }
 	for (let j = 0; j < h; j++) { p.set(x, y + j, IRON); p.set(x + 1, y + j, IRON); p.set(x + w - 1, y + j, IRON); p.set(x + w - 2, y + j, IRON); }
 	// corner plates, cut on the diagonal
 	for (const [cx, cy, sx, sy] of [[x + 2, y + 3, 1, 1], [x + w - 3, y + 3, -1, 1], [x + 2, y + h - 3, 1, -1], [x + w - 3, y + h - 3, -1, -1]]) {
-		for (let j = 0; j < 7; j++) for (let i = 0; i < 7 - j; i++) p.set(cx + i * sx, cy + j * sy, i + j > 4 ? shade(GILT, 1) : GILT);
+		for (let j = 0; j < 7; j++) for (let i = 0; i < 7 - j; i++) p.set(cx + i * sx, cy + j * sy, i + j > 4 ? GILT_DARK : GILT);
 	}
 	for (let n = 0; n < pulls; n++) {
 		const cx = x + Math.round((w * (n + 1)) / (pulls + 1)), cy = y + Math.floor(h / 2) - 4;
-		for (let j = -2; j <= 2; j++) for (let i = -4; i <= 4; i++) p.set(cx + i, cy + j, Math.abs(i) === 4 || Math.abs(j) === 2 ? shade(GILT, 1) : GILT);
+		for (let j = -2; j <= 2; j++) for (let i = -4; i <= 4; i++) p.set(cx + i, cy + j, Math.abs(i) === 4 || Math.abs(j) === 2 ? GILT_DARK : GILT);
 		p.set(cx, cy, IRON);
-		for (let t = 0; t <= 16; t++) { const a = Math.PI * (t / 16); p.set(cx + Math.round(Math.cos(a) * 6), cy + 3 + Math.round(Math.sin(a) * 6), GILT); p.set(cx + Math.round(Math.cos(a) * 5), cy + 3 + Math.round(Math.sin(a) * 5), shade(GILT, 1)); }
+		for (let t = 0; t <= 16; t++) { const a = Math.PI * (t / 16); p.set(cx + Math.round(Math.cos(a) * 6), cy + 3 + Math.round(Math.sin(a) * 6), GILT); p.set(cx + Math.round(Math.cos(a) * 5), cy + 3 + Math.round(Math.sin(a) * 5), GILT_DARK); }
 	}
 	p.paint();
 }
 
 /** The open back of a bay or cubby: dark wood, its grain just showing, shadow under the rail above. */
 function hollow(g: Grid, r: Rect) {
-	grain(g, r, 1, 0, r.y * 3 + 1, 7);
+	wash(g, r, 1, 13, 14, 0, r.y * 3 + r.x + 1);
 	const p = new Plate(g, CW, CH, r);
 	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) for (let j = 0; j < 5; j++) if (j < 3 || (i + j) % 2 === 0) p.set(i, r.y * CH + j, 0);
 	p.paint();
@@ -182,20 +215,20 @@ function rail(g: Grid, r: Rect) {
 }
 
 /** A paper lantern (andon) standing in its niche: a lattice of dark wood over lit paper, its glow on the walls. */
-function andon(g: Grid, r: Rect, moment: number) {
+function andon(g: Grid, r: Rect, moment: number, lit = true) {
 	const [, rise, reach] = FLAME[moment % FLAMES];
 	const p = new Plate(g, CW, CH, r);
 	const cx = (r.x + r.w / 2) * CW, foot = (r.y + r.h) * CH - 1, bw = Math.min(r.w * CW - 16, 34), top = foot - Math.min(r.h * CH - 18, 76);
 	const midY = (top + foot) / 2;
 	for (let y = r.y * CH + 5; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
 		const far = d((x - cx) * 0.9, (y - midY) * 0.7) - bw / 2 - reach;
-		if ((far < 6 && (x + y) % 2 === 0) || (far < 16 && (x + y) % 3 === 0) || (far < 28 && x % 4 === 0 && y % 4 === 0)) p.set(x, y, far < 6 ? 8 : 7);
+		if (lit && ((far < 6 && (x + y) % 2 === 0) || (far < 16 && (x + y) % 3 === 0) || (far < 28 && x % 4 === 0 && y % 4 === 0))) p.set(x, y, far < 6 ? 8 : far < 16 ? 7 : 6);
 	}
 	const left = Math.round(cx - bw / 2);
 	for (let y = top; y <= foot - 6; y++) for (let i = 0; i < bw; i++) {
 		const frame = i < 2 || i >= bw - 2 || y < top + 2 || y > foot - 9 || (i === Math.floor(bw / 2)) || (y - top) % 14 === 0;
 		const core = d(i - bw / 2, (y - midY + rise) * 0.6) < bw / 3;
-		p.set(left + i, y, frame ? IRON : core ? 5 : 4);
+		p.set(left + i, y, frame ? IRON : !lit ? ((i + y) % 2 ? 3 : 2) : core ? 5 : 4);
 	}
 	// its feet and its little roof
 	for (let i = -2; i < bw + 2; i++) { p.set(left + i, top - 1, IRON); p.set(left + i, top - 2, i > 0 && i < bw - 1 ? IRON : 0); }
@@ -232,7 +265,7 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	const c = new Plate(g, CW, CH, { x: 0, y: 0, w: W, h: crown });
 	const pw = 18 * CW, px = Math.floor((W - 18) / 2) * CW, py = 20;
 	for (let j = 0; j < 38; j++) for (let i = 0; i < pw; i++) { const edge = Math.min(i, j, pw - 1 - i, 37 - j); c.set(px + i, py + j, edge < 2 ? 0 : edge < 4 ? 5 : GILT); }
-	for (let i = 0; i < W * CW; i++) { c.set(i, crown * CH - 4, LACQUER); c.set(i, crown * CH - 3, shade(LACQUER, 1)); }
+	for (let i = 0; i < W * CW; i++) { c.set(i, crown * CH - 4, LACQUER); c.set(i, crown * CH - 3, 15); }
 	c.paint();
 	blackletter(g, { x: Math.floor((W - 16) / 2), y: 1, w: 16 }, 'Library', 0);
 	// two bays of books; the lower keeps a niche for the lantern
@@ -255,7 +288,15 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 		});
 		if (kept) {
 			g.fill({ x: x0 + room, y, w: 1, h: bay }, ' ', 4, IRON);
-			andon(g, { x: x0 + room + 1, y, w: kept, h: bay }, moment);
+			// the lantern is the lock: dark while the key is shut, lit once it is open; a tap does what is due
+			const nr = { x: x0 + room + 1, y, w: kept, h: bay };
+			andon(g, nr, moment, foot.act?.label !== 'Unlock');
+			if (foot.act) {
+				const word = foot.act.label.slice(0, kept);
+				g.text(nr.x + Math.floor((kept - word.length) / 2), y + 1, word, 6, 0);
+				name(g, nr.x, y + 1, foot.act.label);
+				g.hit(nr, foot.act.tap);
+			}
 		}
 		rail(g, { x: 0, y: y + bay, w: W, h: 1 });
 	});
@@ -274,20 +315,9 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	const right = x0 + inner - 1 - (foot.label.length + 2), by = low.y + Math.floor((lower - 1) / 2);
 	button(g, s, right, by, foot.label);
 	g.hit({ x: right, y: by, w: foot.label.length + 2, h: 1 }, foot.tap);
-	let left = x0 + 2;
-	if (foot.act) {
-		// the lock plate: a gilt escutcheon with its keyhole, and the word beside it
-		const lp = new Plate(g, CW, CH, low), lx = (left + 1) * CW, ly = by * CH + 8;
-		for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) { const e = d(i, j * 1.1); if (e <= 9) lp.set(lx + i, ly + j, e > 7.5 ? shade(GILT, 1) : GILT); }
-		for (let j = -4; j <= 5; j++) for (let i = -2; i <= 2; i++) if (d(i, j + 2) <= 2.2 || (j > -1 && Math.abs(i) <= 1)) lp.set(lx + i, ly + j, IRON);
-		lp.paint();
-		g.hit({ x: left - 1, y: by - 1, w: 3, h: 3 }, foot.act.tap);
-		const end = button(g, s, left + 3, by, foot.act.label, true);
-		g.hit({ x: left + 3, y: by, w: end - left - 3, h: 1 }, foot.act.tap);
-		left = end + 1;
-	}
-	if (foot.note.length <= right - left - 1) g.text(left, by, foot.note, 4, LACQUER);
-	else if (by + 1 < low.y + lower - 1) g.text(x0 + 2, by + 1, foot.note.slice(0, inner - 4), 4, LACQUER);
+	const left = x0 + 2;
+	if (foot.note.length <= right - left - 1) g.text(left, by, foot.note, 4);
+	else if (by + 1 < low.y + lower - 1) g.text(x0 + 2, by + 1, foot.note.slice(0, inner - 4), 4);
 }
 
 export function shelf(g: Grid, open: (id: string) => void, foot: Foot, moment = 0) {

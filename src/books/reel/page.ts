@@ -8,7 +8,7 @@
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
-import { Plate } from '../../core/tiles.ts';
+import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 
@@ -23,6 +23,10 @@ const s = INTERTITLE;
 interface Film { t: string; y?: number; r?: number; on?: string; u?: string }
 interface Entry { d: string; t: string; y?: number; r?: number; re?: boolean; tg?: string[] }
 interface List { id: string; name: string; about?: string; tg?: string[]; url?: string; films: Film[] }
+/** A custom poster made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal, pal
+ * numbers in the picture cube (ink PICTURE + n); s how many screen pixels each of its pixels wants. Older ones have no pal. */
+interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string }
+const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
 interface Mood { id: string; name: string; group: string; blurb: string }
 interface Pick { t: string; y: number; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
@@ -104,7 +108,7 @@ export function reel(): Book {
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
 		g.text(r.x, y++, 'Four favourites', s.accent);
-		const posters = get<Record<string, { w: number; h: number; px: string }>>(h, 'posters') ?? {};
+		const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
 		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
 		// four across, each as wide as the row allows (up to its own 72 px), sampled down if it must be
 		const pw = Math.min(9, Math.floor((r.w - 3) / 4)), gap = Math.floor((r.w - pw * 4) / 3);
@@ -113,9 +117,9 @@ export function reel(): Book {
 			const plate = new Plate(g, CW, CH);
 			let tall = 0;
 			favs.forEach((f, i) => {
-				const a = art[i]!, tw = Math.min(a.w, pw * CW), th = Math.round((a.h * tw) / a.w);
+				const a = art[i]!, tw = Math.min(a.w * (a.s ?? 1), pw * CW), th = Math.round((a.h * tw) / a.w);
 				const x0 = (r.x + i * (pw + gap)) * CW, y0 = (y + 1) * CH;
-				for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, parseInt(a.px[Math.floor((j * a.h) / th) * a.w + Math.floor((k2 * a.w) / tw)], 16));
+				for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, inkAt(a, Math.floor((k2 * a.w) / tw), Math.floor((j * a.h) / th)));
 				name(g, r.x + i * (pw + gap), y + 1, f.t);
 				tall = Math.max(tall, th);
 			});

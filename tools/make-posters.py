@@ -1,29 +1,62 @@
 # py tools/make-posters.py <image> <"Title|Year"> [<image> <"Title|Year"> ...]
-# Rosemary only: the user's custom Letterboxd posters as 8-bit pictures in the Reel Ledger's own 16 inks,
-# 1:1 pixels (72 x 112, nine cells by seven). Writes data/reel-posters.json (never in git); make-reel.mjs
-# folds it into the ledger. The images themselves are not kept.
+# Rosemary only: the user's custom Letterboxd posters as small 8-bit pictures. Each is cut to 36 x 56 (drawn with
+# each pixel doubled), lifted a little in contrast and colour, cut down to its own 16 colours chosen from the
+# 150-colour cube the app knows (src/core/tiles.ts CUBE), and dithered with a light ordered (Bayer) pattern, the
+# way old machines did it. Writes data/reel-posters.json (never in git): per poster {w, h, s, pal, px}, px one base-36
+# digit per pixel into pal (up to 24 colours), pal cube numbers. make-reel.mjs folds it into the ledger. The images are not kept.
 import json, sys
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageEnhance
 
-PALETTE = ['#0d0c0b', '#23211e', '#7a7468', '#aca595', '#ece4cf', '#fffaf0', '#ff8000', '#00e054', '#40bcf4', '#c0392b', '#e0b84f', '#0e5a32', '#145a7a', '#141a26', '#5b3b6b', '#5d432c']
-W, H = 72, 112
-pal = Image.new('P', (1, 1))
-flat = [int(c[i:i + 2], 16) for c in PALETTE for i in (1, 3, 5)]
-pal.putpalette(flat + flat[:3] * (256 - len(PALETTE)))
-out_path = Path(__file__).resolve().parent.parent / 'data' / 'reel-posters.json'
-out = json.loads(out_path.read_text('utf-8')) if out_path.exists() else {}
-args = sys.argv[1:]
-for img, key in zip(args[::2], args[1::2]):
-	im = Image.open(img).convert('RGB').resize((W, H), Image.LANCZOS)
-	# only the inks this poster leans on (1% of it undithered), so dithering cannot scatter stray colours
-	plain = list(im.quantize(palette=pal, dither=Image.Dither.NONE).getdata())
-	used = [i for i in range(len(PALETTE)) if plain.count(i) >= 0.01 * len(plain)] or [0, 4]
-	sub = Image.new('P', (1, 1))
-	sflat = [int(PALETTE[i][j:j + 2], 16) for i in used for j in (1, 3, 5)]
-	sub.putpalette(sflat + sflat[:3] * (256 - len(used)))
-	q = im.quantize(palette=sub, dither=Image.Dither.FLOYDSTEINBERG)
-	px = ''.join('0123456789abcdef'[used[min(v, len(used) - 1)]] for v in q.getdata())
-	out[key] = {'w': W, 'h': H, 'px': px}
-	print(key, 'ok')
-out_path.write_text(json.dumps(out), 'utf-8')
+W, H, K = 36, 56, 24
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+STRENGTH = 18  # how far the ordered pattern nudges a pixel, out of 255: light
+
+# the app's picture cube (src/core/tiles.ts CUBE): 5 red, 6 green, 5 blue steps, closer together in the dark
+STEPS = ([0, 52, 112, 176, 240], [0, 26, 52, 112, 176, 240], [0, 52, 112, 176, 240])  # green's extra step is a dark one; the rest are shared, so greys are exact
+near = lambda ch, v: min(range(len(STEPS[ch])), key=lambda i: abs(STEPS[ch][i] - v))
+
+def cube_of(rgb):
+	# a near-grey stays grey (snapping each channel alone would tint it)
+	if max(rgb) - min(rgb) < 24:
+		v = STEPS[0][near(0, sum(rgb) / 3)]
+		return (STEPS[0].index(v), STEPS[1].index(v), STEPS[2].index(v))
+	return tuple(near(ch, c) for ch, c in enumerate(rgb))
+
+def poster(path):
+	im = Image.open(path).convert('RGB')
+	im = ImageEnhance.Contrast(im).enhance(1.12)
+	im = ImageEnhance.Color(im).enhance(1.1)
+	im = im.resize((W, H), Image.LANCZOS)
+	# its own sixteen colours (median cut), each snapped to the cube, repeats folded together
+	q = im.quantize(colors=K, method=Image.Quantize.MEDIANCUT)
+	raw = q.getpalette()[:K * 3]
+	pal = []
+	for i in range(K):
+		c = cube_of(raw[i * 3:i * 3 + 3])
+		if c not in pal: pal.append(c)
+	# small vivid accents (red eyes, a title) that the median cut averaged away: the most saturated pixels'
+	# cube colours, if far from every colour already kept
+	sat = sorted(im.getdata(), key=lambda p: max(p) - min(p), reverse=True)[:len(im.getdata()) // 60]
+	for p in sat:
+		c = cube_of(p)
+		if len(pal) < 36 and all(sum(abs(a - b) for a, b in zip(c, k)) >= 3 for k in pal): pal.append(c)
+	rgbs = [tuple(STEPS[ch][v] for ch, v in enumerate(c)) for c in pal]
+	px = []
+	for y in range(H):
+		for x in range(W):
+			r, g, b = im.getpixel((x, y))
+			t = (BAYER[y % 4][x % 4] / 15 - 0.5) * STRENGTH
+			r, g, b = r + t, g + t, b + t
+			best = min(range(len(rgbs)), key=lambda i: (rgbs[i][0] - r) ** 2 * 0.3 + (rgbs[i][1] - g) ** 2 * 0.59 + (rgbs[i][2] - b) ** 2 * 0.11)
+			px.append('0123456789abcdefghijklmnopqrstuvwxyz'[best])
+	return {'w': W, 'h': H, 's': 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'px': ''.join(px)}
+
+if __name__ == '__main__':
+	out_path = Path(__file__).resolve().parent.parent / 'data' / 'reel-posters.json'
+	out = json.loads(out_path.read_text('utf-8')) if out_path.exists() else {}
+	args = sys.argv[1:]
+	for img, key in zip(args[::2], args[1::2]):
+		out[key] = poster(img)
+		print(key, len(out[key]['pal']), 'colours')
+	out_path.write_text(json.dumps(out), 'utf-8')

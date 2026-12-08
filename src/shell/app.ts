@@ -9,7 +9,7 @@ import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
-import { shelf, FLAMES, VOLUMES } from './shelf.ts';
+import { shelf, shelfDialect, FLAMES, VOLUMES } from './shelf.ts';
 import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
 
@@ -267,7 +267,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		const dpr = devicePixelRatio || 1;
 		const wide = innerWidth >= 800;
 		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / ((wide ? 76 : 36) * CW)), Math.floor((innerHeight * dpr) / ((wide ? 23 : 32) * CH))));
-		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? s).palette }, scale };
+		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : s)).palette }, scale };
 	}, draw);
 	term.draw();
 

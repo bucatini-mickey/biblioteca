@@ -56,7 +56,7 @@ for (const [w, h] of [[390, 780], [1280, 800]]) {
 
 await size(390, 780);
 await open('');
-await tap('Larder and Stove');
+await tap('Penus');
 await tap('Tell the larder');
 await send('Input.insertText', { text: 'I now have maybe half a can of coconut milk, and we are out of eggs' });
 await sleep(200);

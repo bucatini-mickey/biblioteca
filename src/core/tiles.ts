@@ -4,7 +4,7 @@
  * anything else (wood, big titles, sideways lettering) is cut into tiles by `Pic`. Pic and Plate need no
  * screen, so a page can be drawn and read back in a test.
  */
-import { Grid, expand, type Palette } from './pterm.ts';
+import { Grid, expand, SHADES, type Palette } from './pterm.ts';
 import { face } from './face.ts';
 
 /** Tile pixel values: 0 ground, 1 ink, 2 ink a step darker, 3 ground a step darker; 16 + n is palette ink n (drawings). */
@@ -119,6 +119,15 @@ export class Plate {
 const letters = new Map<string, Bits>();
 const letterTile = (ch: string): Bits => letters.get(ch) ?? letters.set(ch, face(ch)).get(ch)!;
 
+/**
+ * Inks past a book's own sixteen and their shades, for pictures (the posters): a 5 x 6 x 5 colour cube (red, green,
+ * blue; green gets the extra step, the eye being keenest there), its steps closer together in the dark where film
+ * posters live, so a picture keeps its own colours in an 8-bit way. Ink PICTURE + n is cube colour n (n 0-149);
+ * tools/make-posters.py makes pictures in these. Tile pixels are bytes: 16 + 80 + 150 stays under 256.
+ */
+export const PICTURE = 16 + 16 * SHADES.length;
+const STEPS5 = [0, 52, 112, 176, 240], STEPS6 = [0, 26, 52, 112, 176, 240]; // every red/blue step is a green step too: greys stay grey
+export const CUBE = Array.from({ length: 150 }, (_, n) => '#' + [STEPS5[Math.floor(n / 30)], STEPS6[Math.floor(n / 5) % 6], STEPS5[n % 5]].map((v) => v.toString(16).padStart(2, '0')).join(''));
 const darker = (hex: string, k: number) => [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k));
 
 /**
@@ -254,7 +263,7 @@ export class TileTerm extends Grid {
 		const rgb = (i: number, k = 1) => {
 			const key = i * 100 + k * 99;
 			let v = inks.get(key);
-			if (!v) inks.set(key, v = darker(pal[i], k));
+			if (!v) inks.set(key, v = darker(i < PICTURE ? pal[i] : CUBE[i - PICTURE] ?? pal[0], k));
 			return v;
 		};
 		const blank = new Uint8Array(set.cw * set.ch);
