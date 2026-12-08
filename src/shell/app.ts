@@ -14,6 +14,9 @@ import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
+/** Volumes on the shelf that are apps of their own, and where they live. */
+const ELSEWHERE: Record<string, string> = { grimoire: 'https://bucatini-mickey.github.io/grimoire/' };
+
 export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'dispatchout', 'notes', 'reel', 'reelnotes'];
 const s = LAMP;
 
@@ -44,6 +47,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const redraw = () => term?.draw();
 	const go = (p: string) => {
 		if (term?.editing) term.endEntry(false);
+		// a spine whose book is an app of its own opens that app
+		if (ELSEWHERE[p]) { location.assign(ELSEWHERE[p]); return; }
 		page = known(p) ? p : 'shelf';
 		message = pending = '';
 		history.replaceState(null, '', page === 'shelf' ? location.pathname : `#${page}`);
