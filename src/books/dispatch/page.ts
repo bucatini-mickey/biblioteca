@@ -17,6 +17,7 @@ import { Plate } from '../../core/tiles.ts';
 import { big, mark, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, kit } from '../../shell/kit.ts';
+import { keep } from '../notes/page.ts';
 
 export const SUMI: Dialect = {
 	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 washi, 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
@@ -201,7 +202,7 @@ export function dispatch(): Book {
 		weigh(g, h, snap, r.x, y, r.w, p);
 		y += 2;
 		y = k.row(g, h, { x: r.x, y, w: r.w, h: 4 }, [
-			{ label: 'Add note', tap: () => ask(h, `A note for ${short(snap, p)}`, (t) => send(h, { kind: 'note', project: p, text: t })) },
+			{ label: 'Add note', tap: () => ask(h, `A note for ${short(snap, p)}`, (t) => { send(h, { kind: 'note', project: p, text: t }); keep(h, p, t, new Date().toISOString()); }) },
 			{ label: 'Add work', tap: () => ask(h, `New work for ${short(snap, p)}`, (t) => send(h, { kind: 'task', project: p, text: t })) },
 			{ label: held ? 'Release' : 'Hold', on: held, tap: () => setRack(h, snap, (x) => { x.muted = held ? x.muted.filter((m) => m !== p) : [...x.muted, p]; }) }
 		]);

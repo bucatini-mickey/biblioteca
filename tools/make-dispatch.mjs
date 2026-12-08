@@ -6,6 +6,24 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const st = JSON.parse(readFileSync('E:/Claude/Queue/runs/state.json', 'utf8'));
+const cfg = JSON.parse(readFileSync('E:/Claude/Queue/config.json', 'utf8'));
+/** The bullets under "## Your notes" in each project's brief: what the user has said about it, oldest first. */
+function notesOf(brief) {
+	let text;
+	try { text = readFileSync(join('E:/Claude/Queue', brief), 'utf8'); } catch { return []; }
+	const at = text.indexOf('## Your notes');
+	if (at < 0) return [];
+	const body = text.slice(at + 13).split(/\n## /)[0].replace(/<!--[\s\S]*?-->/g, '');
+	const out = [];
+	for (const line of body.split(/\r?\n/)) {
+		if (/^- /.test(line)) out.push(line.slice(2).trim());
+		else if (/^\s+\S/.test(line) && out.length) out[out.length - 1] += '\n' + line.trim();
+	}
+	return out.filter(Boolean).map((t, i) => {
+		const m = /^\(([^)]*)\)\s*/.exec(t);
+		return { n: i, date: m ? m[1] : '', text: m ? t.slice(m[0].length) : t };
+	});
+}
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined && o[k] !== '').map((k) => [k, o[k]]));
 const snap = {
 	updated: st.updated,
@@ -20,7 +38,8 @@ const snap = {
 	weights: st.project_weights ?? {},
 	rack: pick(st.rack ?? {}, ['weights', 'muted', 'pins']),
 	control: pick(st.control ?? {}, ['mode', 'hold', 'tempo']),
-	groups: st.groups ?? []
+	groups: st.groups ?? [],
+	notes: Object.fromEntries(Object.entries(cfg.projects ?? {}).map(([k, v]) => [k, v.brief ? notesOf(v.brief) : []]).filter(([, n]) => n.length))
 };
 writeFileSync(join(root, 'data/dispatch-import.json'), JSON.stringify({ dispatch: { now: { at: Date.now(), value: snap } } }));
-console.log(`data/dispatch-import.json: ${snap.tasks.length} tasks, ${snap.items.length} waiting, ${snap.results.length} results`);
+console.log(`data/dispatch-import.json: ${snap.tasks.length} tasks, ${snap.items.length} waiting, ${snap.results.length} results, notes for ${Object.keys(snap.notes).length} projects (${Object.values(snap.notes).flat().length})`);

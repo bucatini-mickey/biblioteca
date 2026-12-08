@@ -1,5 +1,7 @@
-// The Dispatch's kanji marks as 16 x 16 bitmaps, cut from a Japanese system font by headless Chrome, written
-// to src/core/kanji.ts. Run on Windows (MS Gothic):   node tools/make-kanji.mjs [font] [px] [cut]
+// Glyphs as 16 x 16 bitmaps, cut from a system font by headless Chrome. Run on Windows.
+//   node tools/make-kanji.mjs              the Dispatch's kanji marks, from MS Gothic's own 16 px bitmaps -> src/core/kanji.ts
+//   node tools/make-kanji.mjs --hangul     Rosetta's Hangeul letters and blocks, from Malgun Gothic -> src/core/hangul.ts
+//   node tools/make-kanji.mjs [font] [px] [cut] --show    try a font and print the bitmaps
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,8 +9,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const font = process.argv[2] ?? 'MS Gothic', px = Number(process.argv[3] ?? 16), cut = Number(process.argv[4] ?? 110);
-const CHARS = '待済止走押決記週時列重庭新次答確今休進制備';
+const hangul = process.argv.includes('--hangul');
+const pos = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const font = pos[0] ?? (hangul ? 'Malgun Gothic' : 'MS Gothic'), px = Number(pos[1] ?? 16), cut = Number(pos[2] ?? (hangul ? 140 : 110));
+const CHARS = process.env.CHARS ?? (hangul ? (await import('../src/books/rosetta/hangul.ts')).GLYPHS : '待済止走押決記週時列重庭新次答確今休進制備');
 const chrome = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'kanji-'))}`, '--no-first-run', 'about:blank']);
 const endpoint = await new Promise((done) => { let t = ''; proc.stderr.on('data', (d) => { t += d; const m = /ws:\/\/([^/\s]+)\//.exec(t); if (m) done(m[1]); }); });
@@ -37,5 +41,6 @@ const r = await send('Runtime.evaluate', { expression, awaitPromise: true, retur
 const marks = JSON.parse(r.result.value);
 proc.kill();
 if (process.argv.includes('--show')) { for (const [ch, rows] of Object.entries(marks)) console.log(ch + '\n' + rows.join('\n')); process.exit(0); }
-writeFileSync(join(root, 'src/core/kanji.ts'), `// Made by tools/make-kanji.mjs from ${font} at ${px}px: 16 x 16, '#' inked.\nexport const KANJI: Record<string, string[]> = ${JSON.stringify(marks, null, '\t')};\n`);
+const [file, varName] = hangul ? ['hangul.ts', 'HANGUL'] : ['kanji.ts', 'KANJI'];
+writeFileSync(join(root, 'src/core', file), `// Made by tools/make-kanji.mjs from ${font} at ${px}px: 16 x 16, '#' inked.\nexport const ${varName}: Record<string, string[]> = ${JSON.stringify(marks, null, '\t')};\n`);
 console.log('wrote', Object.keys(marks).length, 'marks');

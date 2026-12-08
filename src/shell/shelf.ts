@@ -24,6 +24,8 @@ const TOOLS: Record<string, Tool> = {
 	hours: (x, y) => (Math.abs(x) <= 1.6 && Math.abs(y) <= 11) || (Math.abs(y + 2) <= 1.6 && Math.abs(x) <= 9) || [[0, -10], [0, 10], [-9, -2], [9, -2]].some(([a, b]) => d(x - a, y - b) <= 2.8),
 	// an enso, left open
 	dispatch: (x, y) => { const r = d(x, y), a = Math.atan2(y, x); return r <= 11 && r >= 7.6 - 1.4 * Math.sin(a) && !(a > -1.35 && a < -0.55); },
+	// a quill, its nib to the lower left
+	notes: (x, y) => { const u = (x - y) / 1.41, v = (x + y) / 1.41; return (u > -6 && u < 11 && Math.abs(v) <= 4.2 * Math.sin((Math.PI * (u + 6)) / 17) && !(Math.abs(v) < 0.8 && u > -4)) || (u <= -6 && u > -12 && Math.abs(v) <= 0.9); },
 	// the clock tower's face
 	grimoire: (x, y) => { const r = d(x, y); return (r <= 11 && r >= 9) || (Math.abs(x) <= 1 && y <= 1 && y >= -7) || (Math.abs(y) <= 1 && x >= 0 && x <= 5) || (r > 6 && r < 8 && (Math.abs(x) < 1 || Math.abs(y) < 1)); },
 	// an anchor
@@ -40,9 +42,10 @@ export const VOLUMES: Volume[] = [
 	{ id: 'rosetta', lines: ['Rosetta'], leather: 2, label: 0, wide: 6, short: 0 },
 	{ id: 'hours', lines: ['Book of', 'Hours'], leather: 9, label: 0, wide: 7, short: 1 },
 	{ id: 'dispatch', lines: ['The', 'Dispatch'], leather: 3, ink: 0, label: 4, wide: 6, short: 2 },
-	{ id: 'grimoire', lines: ['Grimoire'], leather: 14, label: 0, wide: 7, short: 0 },
-	{ id: 'broadside', lines: ['Broadside'], leather: 13, label: 9, wide: 6, short: 1 },
-	{ id: 'torpor', lines: ['Torpor'], leather: 0, label: 9, wide: 6, short: 2 }
+	{ id: 'notes', lines: ['Commonplace'], leather: 9, label: 0, wide: 5, short: 1 },
+	{ id: 'grimoire', lines: ['Grimoire'], leather: 14, label: 0, wide: 6, short: 0 },
+	{ id: 'broadside', lines: ['Broadside'], leather: 13, label: 9, wide: 5, short: 1 },
+	{ id: 'torpor', lines: ['Torpor'], leather: 0, label: 9, wide: 5, short: 2 }
 ];
 
 function spine(g: Grid, r: Rect, b: Volume) {
@@ -134,7 +137,7 @@ export function shelf(g: Grid, open: (id: string) => void, foot: { label: string
 	const rows = wide ? [VOLUMES] : [VOLUMES.slice(0, 5), VOLUMES.slice(5)];
 	const post = 2;
 	// a phone's screen is filled edge to edge; a laptop shows the whole case on one board
-	const inner = wide ? 68 : Math.max(32, g.cols - post * 2);
+	const inner = wide ? Math.min(74, g.cols - 4) : Math.max(32, g.cols - post * 2);
 	const caseW = inner + post * 2;
 	const x0 = Math.floor((g.cols - caseW) / 2);
 	const bay = Math.min(wide ? 19 : 30, Math.floor((g.rows - 6) / rows.length));

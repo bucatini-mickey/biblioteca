@@ -7,7 +7,8 @@ import { Grid, type Rect } from '../../core/pterm.ts';
 import { Pic } from '../../core/tiles.ts';
 import { pic, big, blackletter, button, CW, CH, type Dialect } from '../../core/widgets.ts';
 import { rune, line } from './runes.ts';
-import { wrap, name as label } from '../../core/widgets.ts';
+import { wrap, name as label, mark, marks as glyphs } from '../../core/widgets.ts';
+import * as H from './hangul.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, kit } from '../../shell/kit.ts';
 import * as M from './morse.ts';
@@ -105,6 +106,8 @@ const waves: Motif = (p, x, y) => each(p, x, y, (i, j) => {
 const FRET = ['#.......', '##......', '###.....', '####....', '#####...', '######..', '###.....', '########'];
 const FRET2 = ['########', '.......#', '..####.#', '..#..#.#', '..#.##.#', '..#....#', '..######', '........'];
 const fret: Motif = (p, x, y) => each(p, x, y, (i, j) => (i < 16 ? FRET[j >> 2]?.[i >> 1] : FRET2[j >> 2]?.[(i - 16) >> 1]) === '#');
+/** Heaven, earth and man: the dot, the flat line and the standing line every Hangeul vowel is built from. */
+const trio: Motif = (p, x, y) => each(p, x, y, (i, j) => Math.hypot(i - 9, j - 10) <= 4 || (j >= 25 && j <= 27 && i >= 2 && i <= 20) || (i >= 25 && i <= 27 && j >= 2 && j <= 29));
 /** The Morse for "cq", the call to anyone listening. */
 const morse: Motif = (p, x, y) => ['-.-.', '--.-'].forEach((word, row) => {
 	let at = 0;
@@ -119,6 +122,7 @@ export const COURSES: Course[] = [
 	{ id: 'esperanto', name: 'Esperanto', word: 'Saluton', means: 'hello', motif: star, ink: 10, from: 'the green star' },
 	{ id: 'nihongo', name: 'Japanese', word: 'Ohayou', means: 'good morning', motif: waves, ink: 12, from: 'blue sea waves' },
 	{ id: 'nahuatl', name: 'Nahuatlahtolli', word: 'Niltze', means: 'hello', motif: fret, ink: 6, from: 'stepped fret' },
+	{ id: 'hangul', name: 'Hangeul', word: 'Annyeong', means: 'hi', motif: trio, ink: 12, from: 'heaven, earth and man' },
 	{ id: 'morse', name: 'Morse', word: '-.-. --.-', means: 'cq: anyone there?', motif: morse, ink: 6, from: 'the call itself' }
 ];
 
@@ -185,6 +189,78 @@ export function rosettaBook(): Book {
 	let tab: 'Words' | 'Lessons' = 'Words';
 	let shown = false;
 	let reading = -1;
+	let hroom: 'Letters' | 'Words' | 'Blocks' | 'Table' = 'Letters';
+	let hshown = false;
+
+	/** Hangeul: the letters as cards, then words, how blocks are built, and the whole table. */
+	function hangul(g: Grid, h: Host) {
+		granite(g);
+		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 4;
+		corner(g, s, x, 1, () => { at = ''; hshown = false; h.go('shelf'); }, { label: '< Courses', tap: () => { at = 'rosetta'; hshown = false; } });
+		g.text(x, 3, 'Hangeul', s.accent);
+		const band = pic(g);
+		for (let bx = 0; bx < g.cols * CW; bx += 32) trio(band, bx, 4 * CH);
+		band.ink(12);
+		dock(g, s, x, w, g.rows, (['Letters', 'Words', 'Blocks', 'Table'] as const).map((r) => ({ label: r, on: hroom === r, tap: () => { hroom = r; hshown = false; } })));
+		let y = 7;
+		/** One block taken apart: the block, then its letters. */
+		const parts = (bx: number, by: number, block: string) => {
+			const [a, v, z] = H.apart(block) ?? ['', '', ''];
+			mark(g, bx, by, block, s.ink);
+			g.text(bx + 3, by, '=', s.dim);
+			let cx = mark(g, bx + 5, by, a, s.accent);
+			g.text(cx + 1, by, '+', s.dim);
+			cx = mark(g, cx + 3, by, v, s.accent);
+			if (z) { g.text(cx + 1, by, '+', s.dim); mark(g, cx + 3, by, z, s.accent); }
+			const sounds = [a, v, z].filter(Boolean).map((j) => H.JAMO.find((q) => q.j === j)?.r.split(' ')[0] ?? '?').join(' ');
+			g.text(bx + 19, by, sounds.slice(0, w - 19), s.dim);
+		};
+		if (hroom === 'Letters' || hroom === 'Words') {
+			const list = hroom === 'Letters' ? H.LETTERS : H.WORDS, key = hroom === 'Letters' ? 'cards:ko-jamo' : 'cards:ko';
+			const today = dayOf(h.today());
+			const deck = h.store.get<C.Deck>('rosetta', key) ?? {};
+			const queue = C.waiting(list, deck, today);
+			g.text(x, y, `${queue.length} waiting, ${Object.keys(deck).length} of ${list.length} met`.slice(0, w), s.dim);
+			y += 2;
+			const card = queue[0];
+			if (!card) { g.text(x, y + 1, 'That is today done. More tomorrow.', s.ink); return; }
+			const n = [...card.t].length, k2 = Math.max(1, Math.min(3, Math.floor(w / (n * 2))));
+			glyphs(g, x + Math.floor((w - n * 2 * k2) / 2), y, card.t, s.ink, k2);
+			y += k2 + 1;
+			if (!hshown) { k.tap(g, h, x, y + 1, 'Show', () => { hshown = true; }, true); return; }
+			g.text(x, y++, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).slice(0, w), s.accent);
+			if (hroom === 'Letters') for (const l of wrap(card.n ?? '', w).slice(0, 3)) g.text(x, y++, l, s.dim);
+			else [...card.t].slice(0, 5).forEach((b) => { y++; parts(x, y, b); });
+			y++;
+			const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, card.id, knew, today)); hshown = false; };
+			const end = k.tap(g, h, x, Math.min(y + 1, bottom - 2), 'Knew it', say(true), true);
+			k.tap(g, h, end + 1, Math.min(y + 1, bottom - 2), 'Again', say(false));
+			return;
+		}
+		if (hroom === 'Blocks') {
+			const text = [
+				'Letters stack into square blocks, one block a syllable, read from the top left.',
+				'A tall vowel stands beside the first letter; a flat one lies under it. A last consonant, if any, sits at the foot.'
+			];
+			for (const t of text) { for (const l of wrap(t, w)) g.text(x, y++, l, s.ink); y++; }
+			for (const [b, why] of [['나', 'beside'], ['무', 'over'], ['산', 'beside, a foot'], ['눈', 'over, a foot'], ['꽃', 'over, a foot']] as const) {
+				if (y + 3 > bottom) break;
+				parts(x, y, b);
+				g.text(x + 19, y + 1, why, s.dim);
+				y += 3;
+			}
+			return;
+		}
+		// the table: every letter and its sound; tap one for how it was drawn
+		const body = { x, y, w, h: bottom - y };
+		const across = Math.max(2, Math.floor(w / 11));
+		const [from, to] = k.pager(g, h, body, 'htable', Math.ceil(H.JAMO.length / across), 2);
+		H.JAMO.slice(from * across, to * across).forEach((q, i) => {
+			const bx = x + (i % across) * 11, by = y + Math.floor(i / across) * 2;
+			mark(g, bx, by, q.j, q.kind === 'vowel' ? s.accent : s.ink);
+			g.text(bx + 3, by, q.r.slice(0, 7), s.dim);
+		});
+	}
 
 	/** A course: today's words as cards, and the lessons to read. */
 	function study(g: Grid, h: Host, c: Course, data: C.Lessons) {
@@ -347,6 +423,7 @@ export function rosettaBook(): Book {
 				if (p === 'shelf') { at = ''; h.go('shelf'); } else at = p;
 				h.redraw();
 			};
+			if (at === 'hangul') { hangul(g, h); return; }
 			if (at === 'morse') {
 				granite(g);
 				const w = Math.min(40, g.cols - 6), x = Math.floor((g.cols - w) / 2);

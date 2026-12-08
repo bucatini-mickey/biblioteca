@@ -1,5 +1,6 @@
 /** widgets.ts - the shared hand of every book: the dialect, lettering at any size, wood, buttons and rules. */
 import { KANJI } from './kanji.ts';
+import { HANGUL } from './hangul.ts';
 import { Grid, shade, type Palette, type Rect } from './pterm.ts';
 import { Pic } from './tiles.ts';
 import { texturaGlyph } from './textura.ts';
@@ -181,13 +182,21 @@ export function leaf(g: Grid, s: Dialect, r: Rect): Rect {
 }
 
 
-/** A kanji mark (src/core/kanji.ts) across two cells, in one ink. Returns the cell after it. */
+/** A kanji mark (src/core/kanji.ts) or a Hangeul letter or block (src/core/hangul.ts) across two cells, in one ink. Returns the cell after it. */
 export function mark(g: Grid, x: number, y: number, ch: string, ink: number): number {
-	const rows = KANJI[ch];
+	const rows = KANJI[ch] ?? HANGUL[ch];
 	if (!rows) { g.text(x, y, '?', ink); return x + 2; }
 	const p = pic(g);
 	p.bitmap(x * CW, y * CH, rows);
 	p.ink(ink);
 	name(g, x, y, ch);
 	return x + 2;
+}
+
+/** A Hangeul or kanji word as marks, `k` art pixels to a glyph pixel (1 or 2). Returns the cell after it. */
+export function marks(g: Grid, x: number, y: number, text: string, ink: number, k = 1): number {
+	const p = pic(g);
+	[...text].forEach((ch, i) => { const rows = KANJI[ch] ?? HANGUL[ch]; if (rows) p.bitmap((x + i * 2 * k) * CW, y * CH, rows, k); });
+	p.ink(ink);
+	return x + [...text].length * 2 * k;
 }

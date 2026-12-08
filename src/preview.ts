@@ -10,6 +10,7 @@ import { forrester } from './books/forrester/page.ts';
 import { rosettaBook } from './books/rosetta/page.ts';
 import { dispatch } from './books/dispatch/page.ts';
 import { reel } from './books/reel/page.ts';
+import { notes } from './books/notes/page.ts';
 import type { Book } from './shell/book.ts';
 import type { Collection } from './store/store.ts';
 
@@ -22,7 +23,8 @@ const books: Book[] = [
 	forrester(),
 	rosettaBook(),
 	reel(),
-	dispatch()
+	dispatch(),
+	notes()
 ];
 
 void start(books, (store) => {

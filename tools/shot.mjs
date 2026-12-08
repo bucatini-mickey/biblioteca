@@ -48,7 +48,7 @@ const tap = async (label) => {
 
 for (const [w, h] of [[390, 780], [1280, 800]]) {
 	await size(w, h);
-	for (const p of ['shelf', 'larder', 'hours', 'forrester', 'rosetta', 'keys', 'reel', 'dispatch']) {
+	for (const p of ['shelf', 'larder', 'hours', 'forrester', 'rosetta', 'keys', 'reel', 'dispatch', 'notes']) {
 		await open(p === 'shelf' ? '' : `#${p}`);
 		await save(`${p}-${w}.png`);
 	}
@@ -179,6 +179,24 @@ await tap('Console');
 await save('dispatch-done.png');
 await tap('Key');
 await save('dispatch-key.png');
+await open('#notes');
+await tap('Harang');
+await save('notes-harang.png');
+await open('#notes');
+await tap('Grimoire');
+await save('notes-chapter.png');
+await open('#rosetta');
+await tap('Hangeul');
+await save('hangul-letter.png');
+await tap('Show');
+await save('hangul-shown.png');
+await tap('Words');
+await tap('Show');
+await save('hangul-word.png');
+await tap('Blocks');
+await save('hangul-blocks.png');
+await tap('Table');
+await save('hangul-table.png');
 
 // what was added is still there after the page is closed and opened again
 await open('#larder');
@@ -297,6 +315,7 @@ await sheet('sheet-new', 4, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work'
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 4, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png'], ['Shelf, linked', 'shelf-synced.png']]);
 await sheet('sheet-books', 4, 390, [['Told the larder', 'walk-told.png'], ['Hours: Day', 'hours-day.png'], ['Reel Ledger', 'reel-390.png'], ['Diary', 'reel-diary.png'], ['A list', 'reel-list.png'], ['Moods', 'reel-moods.png'], ['Picks', 'reel-picks.png'], ['Picked', 'reel-card.png'], ['The Dispatch', 'dispatch-390.png'], ['Queue', 'dispatch-queue.png'], ['Decide', 'dispatch-decide.png'], ['Console', 'dispatch-done.png'], ['A stone', 'dispatch-stone.png'], ['Key', 'dispatch-key.png']]);
+await sheet('sheet-notes', 4, 390, [['Commonplace', 'notes-390.png'], ['Harang', 'notes-harang.png'], ['A chapter', 'notes-chapter.png'], ['Shelf', 'shelf-390.png'], ['Hangeul letter', 'hangul-letter.png'], ['Shown', 'hangul-shown.png'], ['A word', 'hangul-word.png'], ['Blocks', 'hangul-blocks.png'], ['Table', 'hangul-table.png']]);
 await sheet('sheet-wide', 2, 640, [['Reel Ledger', 'reel-1280.png'], ['The Dispatch', 'dispatch-1280.png'], ['Larder', 'larder-1280.png'], ['Hours', 'hours-1280.png']]);
 await sheet('sheet-laptop', 2, 640, [['Shelf', 'shelf-1280.png'], ['Hours', 'hours-1280.png'], ['Larder', 'larder-1280.png'], ['Keys', 'keys-1280.png']]);
 
