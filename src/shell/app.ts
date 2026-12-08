@@ -10,6 +10,7 @@ import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
 import { shelf, shelfDialect, FLAMES, VOLUMES } from './shelf.ts';
+import { chooseLook } from './looks.ts';
 import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
 
@@ -39,6 +40,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const shut = () => isLocked(stored) && !connected;
 
 	const known = (p: string) => p === 'keys' || VOLUMES.some((v) => v.id === p);
+	chooseLook(new URLSearchParams(location.search).get('look'));
 	let page = known(location.hash.slice(1)) ? location.hash.slice(1) : 'shelf';
 	const book = () => books.find((b) => b.id === page);
 

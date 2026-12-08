@@ -5,6 +5,7 @@
  */
 import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
+import { look, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
 import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
 const s = LAMP;
@@ -49,7 +50,8 @@ export const VOLUMES: Volume[] = [
 	{ id: 'torpor', lines: ['Torpor'], leather: 0, label: 9, wide: 5, short: 2 }
 ];
 
-function spine(g: Grid, r: Rect, b: Volume) {
+function spine(g: Grid, r: Rect, book: Volume, painted = false) {
+	const b = painted ? { ...book, ...look()?.spines?.[book.id] } : book; // the tansu's look recolours its spines; the oak case keeps its own
 	const dark = b.ink === 0, gilt = dark ? 0 : 6;
 	g.fill(r, ' ', b.ink ?? 4, b.leather);
 	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
@@ -153,7 +155,7 @@ export const GIVERNY: Dialect = {
 	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark: true
 };
 /** Which colours the shelf is drawn in: the tansu's on a phone, the oak case's on a laptop. */
-export const shelfDialect = (cols: number): Dialect => (cols >= 76 ? LAMP : GIVERNY);
+export const shelfDialect = (cols: number): Dialect => (cols >= 76 ? LAMP : look()?.dialect ?? GIVERNY);
 
 /** Soft noise, the same each time for the same place: a few slow waves crossed. */
 const noise = (x: number, y: number, seed: number) =>
@@ -176,14 +178,34 @@ function wash(g: Grid, r: Rect, base: number, bloom: number, light: number, edge
 	p.paint();
 }
 
-const LACQUER = 9, IRON = 0, GILT = 6, GILT_DARK = 7;
+const IRON = 0;
+let LACQUER = 9, GILT = 6, GILT_DARK = 7, REVEAL = 15;
+/** The fittings' inks: the watercolour's own slots, or a painting's colours. */
+function fittings() {
+	const l = look();
+	if (!l) { LACQUER = 9; GILT = 6; GILT_DARK = 7; REVEAL = 15; return; }
+	const pal = l.dialect.palette;
+	GILT = inkFor(l.gilt[0], pal); GILT_DARK = inkFor(l.gilt[1], pal); REVEAL = inkFor(l.wood[2], pal); LACQUER = inkFor(l.wood[3], pal);
+}
 
 /** A drawer front: lacquer, a dark reveal, gilt corner plates, and a hanging ring pull (kan) in the middle. */
-function drawer(g: Grid, r: Rect, pulls = 1) {
-	wash(g, r, LACQUER, 7, 8, 15, r.y * 7 + r.x);
+function drawer(g: Grid, r: Rect, pulls = 1, panel = false) {
+	const l = look();
+	if (l) {
+		// wood, and on some drawers a painted panel let into it, framed by a thin dark moulding
+		const q = woodgrain(g, r, l, r.y * 7 + r.x);
+		if (panel) {
+			const box: [number, number, number, number] = [r.x * CW + 7, r.y * CH + 6, r.w * CW - 14, r.h * CH - 12];
+			lay(g, r, l.front, r.y * 7 + r.x, l.dialect.palette, { p: q, box });
+			const [bx, by, bw, bh] = box;
+			for (let i = -1; i <= bw; i++) { q.set(bx + i, by - 1, LACQUER); q.set(bx + i, by + bh, REVEAL); }
+			for (let j = -1; j <= bh; j++) { q.set(bx - 1, by + j, LACQUER); q.set(bx + bw, by + j, REVEAL); }
+		}
+		q.paint();
+	} else wash(g, r, LACQUER, 7, 8, 15, r.y * 7 + r.x);
 	const p = new Plate(g, CW, CH, r);
 	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
-	for (let i = 0; i < w; i++) { p.set(x + i, y, IRON); p.set(x + i, y + 1, IRON); p.set(x + i, y + 2, 15); p.set(x + i, y + h - 1, IRON); p.set(x + i, y + h - 2, 15); }
+	for (let i = 0; i < w; i++) { p.set(x + i, y, IRON); p.set(x + i, y + 1, IRON); p.set(x + i, y + 2, REVEAL); p.set(x + i, y + h - 1, IRON); p.set(x + i, y + h - 2, REVEAL); }
 	for (let j = 0; j < h; j++) { p.set(x, y + j, IRON); p.set(x + 1, y + j, IRON); p.set(x + w - 1, y + j, IRON); p.set(x + w - 2, y + j, IRON); }
 	// corner plates, cut on the diagonal
 	for (const [cx, cy, sx, sy] of [[x + 2, y + 3, 1, 1], [x + w - 3, y + 3, -1, 1], [x + 2, y + h - 3, 1, -1], [x + w - 3, y + h - 3, -1, -1]]) {
@@ -199,18 +221,30 @@ function drawer(g: Grid, r: Rect, pulls = 1) {
 }
 
 /** The open back of a bay or cubby: dark wood, its grain just showing, shadow under the rail above. */
-function hollow(g: Grid, r: Rect) {
-	wash(g, r, 1, 13, 14, 0, r.y * 3 + r.x + 1);
+function hollow(g: Grid, r: Rect, picture = false) {
+	const l = look();
+	if (l && picture) { const q = lay(g, r, l.back, r.y * 3 + r.x + 1, l.dialect.palette); scene(q, r, l, l.dialect.palette); q.paint(); }
+	else if (l) woodgrain(g, r, l, r.y * 3 + r.x + 1, true).paint();
+	else wash(g, r, 1, 13, 14, 0, r.y * 3 + r.x + 1);
 	const p = new Plate(g, CW, CH, r);
 	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) for (let j = 0; j < 5; j++) if (j < 3 || (i + j) % 2 === 0) p.set(i, r.y * CH + j, 0);
 	p.paint();
 }
 
+/** A post of the frame: black lacquer, or the painting look's wood with its grain running down. */
+function post(g: Grid, r: Rect) {
+	const l = look();
+	if (l) woodgrain(g, r, l, r.x + 5, false, true).paint();
+	else g.fill(r, ' ', 4, IRON);
+}
+
 /** A rail of the frame: black lacquer, a lit top edge. */
 function rail(g: Grid, r: Rect) {
-	g.fill(r, ' ', 4, IRON);
-	const p = new Plate(g, CW, CH, r);
-	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) { p.set(i, r.y * CH, 2); p.set(i, r.y * CH + 1, 1); p.set(i, (r.y + r.h) * CH - 1, 0); }
+	const l = look();
+	const p = l ? woodgrain(g, r, l, r.y + 11) : new Plate(g, CW, CH, r);
+	if (!l) g.fill(r, ' ', 4, IRON);
+	const [hi, mid, low] = l ? [REVEAL, REVEAL, LACQUER] : [2, 1, 0];
+	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) { p.set(i, r.y * CH, hi); p.set(i, r.y * CH + 1, mid); p.set(i, (r.y + r.h) * CH - 1, low); }
 	p.paint();
 }
 
@@ -254,25 +288,26 @@ function bonsai(g: Grid, r: Rect) {
 
 function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) {
 	g.clear(s.ink, 0);
+	fittings();
 	const W = g.cols, inner = W - 2, x0 = 1;
 	const crown = 4, band = g.rows >= 44 ? 5 : 4, drawers = g.rows >= 44 ? 6 : 3;
 	const bay = Math.floor((g.rows - crown - band - drawers - 4) / 2);
 	const y1 = crown + 1, yBand = y1 + bay + 1, y2 = yBand + band + 1, yFoot = y2 + bay + 1;
 	// the frame: black posts down each side, rails between the parts
-	for (const x of [0, W - 1]) g.fill({ x, y: 0, w: 1, h: g.rows }, ' ', 4, IRON);
+	for (const x of [0, W - 1]) post(g, { x, y: 0, w: 1, h: g.rows });
 	// the crown, and the plate on it
 	rail(g, { x: 0, y: 0, w: W, h: crown });
 	const c = new Plate(g, CW, CH, { x: 0, y: 0, w: W, h: crown });
 	const pw = 18 * CW, px = Math.floor((W - 18) / 2) * CW, py = 20;
 	for (let j = 0; j < 38; j++) for (let i = 0; i < pw; i++) { const edge = Math.min(i, j, pw - 1 - i, 37 - j); c.set(px + i, py + j, edge < 2 ? 0 : edge < 4 ? 5 : GILT); }
-	for (let i = 0; i < W * CW; i++) { c.set(i, crown * CH - 4, LACQUER); c.set(i, crown * CH - 3, 15); }
+	for (let i = 0; i < W * CW; i++) { c.set(i, crown * CH - 4, LACQUER); c.set(i, crown * CH - 3, REVEAL); }
 	c.paint();
 	blackletter(g, { x: Math.floor((W - 16) / 2), y: 1, w: 16 }, 'Library', 0);
 	// two bays of books; the lower keeps a niche for the lantern
 	const niche = Math.max(5, Math.min(9, inner - 1 - VOLUMES.slice(5).reduce((a, b) => a + b.wide, 0)));
 	[[VOLUMES.slice(0, 5), y1, 0], [VOLUMES.slice(5), y2, niche]].forEach(([books, top, keep]) => {
 		const list = books as Volume[], y = top as number, kept = keep as number;
-		hollow(g, { x: x0, y, w: inner, h: bay });
+		hollow(g, { x: x0, y, w: inner, h: bay }, y === y2);
 		const room = inner - kept - (kept ? 1 : 0);
 		const widths = thicknesses(list, room);
 		let x = x0 + Math.floor((room - widths.reduce((a, b) => a + b, 0)) / 2);
@@ -282,12 +317,12 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 			const fit = Math.ceil((Math.max(...b.lines.map((l) => l.length)) * CW + 42) / CH);
 			const h = Math.max(Math.min(tall, fit), tall - b.short * (bay > 14 ? 2 : 1));
 			const r = { x, y: y + bay - h, w: widths[n], h };
-			spine(g, r, b);
+			spine(g, r, b, true);
 			g.hit(r, () => open(b.id));
 			x += widths[n];
 		});
 		if (kept) {
-			g.fill({ x: x0 + room, y, w: 1, h: bay }, ' ', 4, IRON);
+			post(g, { x: x0 + room, y, w: 1, h: bay });
 			// the lantern is the lock: dark while the key is shut, lit once it is open; a tap does what is due
 			const nr = { x: x0 + room + 1, y, w: kept, h: bay };
 			andon(g, nr, moment, foot.act?.label !== 'Unlock');
@@ -301,12 +336,13 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 		rail(g, { x: 0, y: y + bay, w: W, h: 1 });
 	});
 	rail(g, { x: 0, y: y1 - 1, w: W, h: 1 });
+	rail(g, { x: 0, y: y2 - 1, w: W, h: 1 });
 	// the band between: a drawer, the bonsai's cubby, a drawer
 	const cub = Math.min(14, Math.floor(inner / 3)), side = Math.floor((inner - cub) / 2);
-	drawer(g, { x: x0, y: yBand, w: side, h: band });
+	drawer(g, { x: x0, y: yBand, w: side, h: band }, 1, true);
 	hollow(g, { x: x0 + side, y: yBand, w: cub, h: band });
 	bonsai(g, { x: x0 + side, y: yBand, w: cub, h: band });
-	drawer(g, { x: x0 + side + cub, y: yBand, w: inner - side - cub, h: band });
+	drawer(g, { x: x0 + side + cub, y: yBand, w: inner - side - cub, h: band }, 1, true);
 	// the two deep drawers at the foot; the lower one carries the lock, which is the unlock
 	const room = g.rows - yFoot, upper = room >= 6 ? 3 : 0, lower = room - upper;
 	if (upper) drawer(g, { x: x0, y: yFoot, w: inner, h: upper }, 2);
