@@ -1,4 +1,5 @@
 /** widgets.ts - the shared hand of every book: the dialect, lettering at any size, wood, buttons and rules. */
+import { KANJI } from './kanji.ts';
 import { Grid, shade, type Palette, type Rect } from './pterm.ts';
 import { Pic } from './tiles.ts';
 import { texturaGlyph } from './textura.ts';
@@ -179,3 +180,14 @@ export function leaf(g: Grid, s: Dialect, r: Rect): Rect {
 	return { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h };
 }
 
+
+/** A kanji mark (src/core/kanji.ts) across two cells, in one ink. Returns the cell after it. */
+export function mark(g: Grid, x: number, y: number, ch: string, ink: number): number {
+	const rows = KANJI[ch];
+	if (!rows) { g.text(x, y, '?', ink); return x + 2; }
+	const p = pic(g);
+	p.bitmap(x * CW, y * CH, rows);
+	p.ink(ink);
+	name(g, x, y, ch);
+	return x + 2;
+}

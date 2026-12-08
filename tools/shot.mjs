@@ -177,6 +177,8 @@ await tap('Decide');
 await save('dispatch-decide.png');
 await tap('Console');
 await save('dispatch-done.png');
+await tap('Key');
+await save('dispatch-key.png');
 
 // what was added is still there after the page is closed and opened again
 await open('#larder');
@@ -294,7 +296,7 @@ await sheet('sheet-course', 4, 390, [['Welsh card', 'course-card.png'], ['Shown'
 await sheet('sheet-new', 4, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-added.png'], ['Hours: Sit', 'sit-390.png'], ['Practice', 'sit-timer.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 4, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png'], ['Shelf, linked', 'shelf-synced.png']]);
-await sheet('sheet-books', 4, 390, [['Told the larder', 'walk-told.png'], ['Hours: Day', 'hours-day.png'], ['Reel Ledger', 'reel-390.png'], ['Diary', 'reel-diary.png'], ['A list', 'reel-list.png'], ['Moods', 'reel-moods.png'], ['Picks', 'reel-picks.png'], ['Picked', 'reel-card.png'], ['The Dispatch', 'dispatch-390.png'], ['Queue', 'dispatch-queue.png'], ['Decide', 'dispatch-decide.png'], ['Console', 'dispatch-done.png'], ['A stone', 'dispatch-stone.png']]);
+await sheet('sheet-books', 4, 390, [['Told the larder', 'walk-told.png'], ['Hours: Day', 'hours-day.png'], ['Reel Ledger', 'reel-390.png'], ['Diary', 'reel-diary.png'], ['A list', 'reel-list.png'], ['Moods', 'reel-moods.png'], ['Picks', 'reel-picks.png'], ['Picked', 'reel-card.png'], ['The Dispatch', 'dispatch-390.png'], ['Queue', 'dispatch-queue.png'], ['Decide', 'dispatch-decide.png'], ['Console', 'dispatch-done.png'], ['A stone', 'dispatch-stone.png'], ['Key', 'dispatch-key.png']]);
 await sheet('sheet-wide', 2, 640, [['Reel Ledger', 'reel-1280.png'], ['The Dispatch', 'dispatch-1280.png'], ['Larder', 'larder-1280.png'], ['Hours', 'hours-1280.png']]);
 await sheet('sheet-laptop', 2, 640, [['Shelf', 'shelf-1280.png'], ['Hours', 'hours-1280.png'], ['Larder', 'larder-1280.png'], ['Keys', 'keys-1280.png']]);
 

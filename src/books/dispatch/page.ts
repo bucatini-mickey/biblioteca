@@ -14,9 +14,9 @@
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
-import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { big, mark, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, kit } from '../../shell/kit.ts';
+import { corner, kit } from '../../shell/kit.ts';
 
 export const SUMI: Dialect = {
 	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 washi, 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
@@ -102,10 +102,30 @@ function rake(p: Plate, area: { x0: number; y0: number; x1: number; y1: number }
 	}
 }
 
-function seal(g: Grid, x: number, y: number, word: string) {
-	g.fill({ x, y, w: word.length + 2, h: 1 }, ' ', 5, 6);
-	g.text(x + 1, y, word, 5, 6);
+/** The queue's state as a vermilion seal: 進 go, 止 hold, 休 away. */
+function seal(g: Grid, x: number, y: number, ch: string, word: string) {
+	g.fill({ x, y, w: 4, h: 1 }, ' ', 5, 6);
+	mark(g, x + 1, y, ch, 5);
 	name(g, x, y, word);
+}
+
+/** The marks the Dispatch uses, with a reading and what each stands for here: the key, and twenty-odd kanji to learn. */
+const KEY: [string, string, string][] = [
+	['進', 'susumu', 'go: may run'], ['止', 'tomaru', 'held'], ['休', 'yasumu', 'away'],
+	['待', 'matsu', 'waits on you'], ['備', 'sonaeru', 'ready to run'], ['済', 'sumu', 'done'],
+	['時', 'toki', '5-hour window'], ['週', 'shuu', 'week'], ['次', 'tsugi', 'next look'],
+	['庭', 'niwa', 'garden'], ['列', 'retsu', 'queue'], ['決', 'kimeru', 'decide'], ['制', 'sei', 'console'],
+	['確', 'tashika', 'a check'], ['答', 'kotae', 'answer'], ['重', 'omoi', 'weight'],
+	['記', 'shirusu', 'note'], ['新', 'atarashii', 'new work'], ['走', 'hashiru', 'run now'],
+	['押', 'osu', 'push'], ['今', 'ima', 'now']
+];
+const TABS: [Tab, string][] = [['Garden', '庭'], ['Queue', '列'], ['Decide', '決'], ['Console', '制']];
+
+/** A mark and a number after it, e.g. 待 8. Returns the cell after. */
+function counted(g: Grid, x: number, y: number, ch: string, n: string, ink: number): number {
+	mark(g, x, y, ch, ink);
+	g.text(x + 2, y, n, ink);
+	return x + 2 + n.length;
 }
 
 export function dispatch(): Book {
@@ -114,6 +134,7 @@ export function dispatch(): Book {
 	let project = '';
 	let open = '';
 	let task = '';
+	let keyOpen = false;
 	let typing: { label: string; send: (text: string) => void } | null = null;
 
 	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
@@ -156,8 +177,8 @@ export function dispatch(): Book {
 			const label = short(snap, p).slice(0, each - 1);
 			g.text(x + Math.floor((each - label.length) / 2), y + 2, label, held.includes(p) ? s.dim : s.ink);
 			name(g, x + Math.floor((each - label.length) / 2), y + 2, label);
-			const sub = held.includes(p) ? 'held' : waits ? `${waits} ask${waits > 1 ? 's' : ''}` : ready ? `${ready} ready` : '';
-			if (sub) g.text(x + Math.floor((each - sub.length) / 2), y + 3, sub.slice(0, each - 1), waits ? s.accent : s.dim);
+			const [ch, n, ink] = held.includes(p) ? ['止', '', s.dim] : waits ? ['待', String(waits), s.accent] : ready ? ['備', String(ready), s.dim] : ['', '', 0];
+			if (ch) counted(g, x + Math.floor((each - 2 - n.length) / 2), y + 3, ch, n, ink);
 			g.hit({ x, y, w: each, h: tall }, () => { project = p; task = ''; k.turn('ptasks'); h.redraw(); });
 		});
 	}
@@ -235,7 +256,8 @@ export function dispatch(): Book {
 		const [from, to] = k.pager(g, h, r, 'decide', left.length, 4);
 		left.slice(from, to).forEach((x, i) => {
 			const y = r.y + i * 4;
-			g.text(r.x, y, short(snap, x.project), x.type === 'decide' ? s.accent : s.good);
+			mark(g, r.x, y, x.type === 'decide' ? '決' : x.type === 'check' ? '確' : '答', x.type === 'decide' ? s.accent : s.good);
+			g.text(r.x + 3, y, short(snap, x.project), x.type === 'decide' ? s.accent : s.good);
 			g.text(r.x + r.w - x.date.length, y, x.date, s.dim);
 			wrap(x.text, r.w - 2).slice(0, 2).forEach((l, j) => g.text(r.x + 2, y + 1 + j, l, s.ink));
 			g.hit({ x: r.x, y, w: r.w, h: 3 }, () => { open = x.id; k.turn('item'); h.redraw(); });
@@ -246,17 +268,17 @@ export function dispatch(): Book {
 	function console_(g: Grid, h: Host, snap: Snapshot, r: Rect) {
 		let y = r.y;
 		// fuel: the window and the week as two scales with their ticks
-		const scale = (label: string, share: number, at: number) => {
-			g.text(r.x, at, label, s.dim);
-			const p = pic(g), x0 = (r.x + 7) * CW, w = (r.w - 12) * CW;
+		const scale = (ch: string, share: number, at: number) => {
+			mark(g, r.x, at, ch, s.dim);
+			const p = pic(g), x0 = (r.x + 4) * CW, w = (r.w - 9) * CW;
 			for (let i = 0; i <= 10; i++) p.rect(x0 + Math.round((i * (w - 1)) / 10), at * CH + (i % 5 ? 11 : 9), 1, i % 5 ? 2 : 4);
 			p.rect(x0, at * CH + 13, w, 1);
 			p.rect(x0, at * CH + 5, Math.max(1, Math.round(w * Math.min(1, share))), 3);
 			p.ink(share > 0.8 ? s.warn : s.ink);
 			g.text(r.x + r.w - 4, at, `${Math.round(share * 100)}%`.padStart(4), s.accent);
 		};
-		scale('Window', snap.usage.five / 100, y++);
-		scale('Week', snap.usage.week / 100, y++);
+		scale('時', snap.usage.five / 100, y++);
+		scale('週', snap.usage.week / 100, y++);
 		y++;
 		// the rods: one per project, lowered into the core by its weight; a tap picks it
 		const all = projectsOf(snap);
@@ -303,16 +325,16 @@ export function dispatch(): Book {
 		g.hit({ x, y, w: 6, h: 3 }, () => { tab = 'Console'; project = ''; });
 		g.hit({ x: x + w - 4, y, w: 4, h: 3 }, () => { tab = 'Console'; project = ''; });
 		const c = control(h, snap);
-		const word = snap.away ? 'AWAY' : c.hold ? 'HOLD' : 'GO';
-		seal(g, x + 7, y, word);
-		g.text(x + 7, y + 1, `window ${snap.usage.five}% . week ${snap.usage.week}%`.slice(0, w - 12), s.dim);
+		if (snap.away) seal(g, x + 7, y, '休', 'AWAY'); else if (c.hold) seal(g, x + 7, y, '止', 'HOLD'); else seal(g, x + 7, y, '進', 'GO');
+		let at = counted(g, x + 7, y + 1, '時', `${snap.usage.five}%`, s.dim) + 2;
+		at = counted(g, at, y + 1, '週', `${snap.usage.week}%`, s.dim) + 2;
+		if (snap.next && at + 8 <= x + w - 4) counted(g, at, y + 1, '次', new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), s.dim);
 		const waiting = snap.items.filter((it) => !outs(h).some((o) => o.item === it.id)).length;
 		if (waiting) {
-			const t = `${waiting} for you`;
-			g.text(x + 7, y + 2, t, s.accent);
-			g.hit({ x: x + 7, y: y + 2, w: t.length, h: 1 }, () => { tab = 'Decide'; open = ''; project = ''; });
-			name(g, x + 7, y + 2, t);
-		} else g.text(x + 7, y + 2, `${snap.tasks.filter((t) => t.status === 'queued').length} queued`, s.dim);
+			const end = counted(g, x + 7, y + 2, '待', String(waiting), s.accent);
+			g.hit({ x: x + 7, y: y + 2, w: end - x - 7, h: 1 }, () => { tab = 'Decide'; open = ''; project = ''; keyOpen = false; });
+			name(g, x + 7, y + 2, 'for you');
+		} else counted(g, x + 7, y + 2, '備', String(snap.tasks.filter((t) => t.status === 'queued').length), s.dim);
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -320,12 +342,19 @@ export function dispatch(): Book {
 		const snap = h.store.get<Snapshot>('dispatch', 'now');
 		const wide = g.cols >= 76;
 		const w = Math.min(wide ? 96 : 56, g.cols - 4), x = Math.floor((g.cols - w) / 2);
-		const inner = project && tab === 'Garden' ? () => { project = ''; task = ''; } : open ? () => { open = ''; } : task ? () => { task = ''; } : null;
+		const inner = keyOpen ? () => { keyOpen = false; } : project && tab === 'Garden' ? () => { project = ''; task = ''; } : open ? () => { open = ''; } : task ? () => { task = ''; } : null;
 		corner(g, s, x, 1, () => { project = open = task = ''; h.go('shelf'); }, inner ? { label: '< Back', tap: inner } : undefined);
 		const p = pic(g);
 		big(p, x * CW, 3 * CH, 'Dispatch', 2);
 		p.ink(s.ink);
 		name(g, x, 3, 'Dispatch');
+		if (!typing) {
+			// the key: what each mark means, folded away until asked for
+			const label = keyOpen ? 'Key -' : 'Key +';
+			g.text(x + w - label.length, 3, label, keyOpen ? s.accent : s.dim);
+			name(g, x + w - label.length, 3, 'Key');
+			g.hit({ x: x + w - 6, y: 2, w: 6, h: 3 }, () => { keyOpen = !keyOpen; k.turn('key'); h.redraw(); });
+		}
 		let y = 6;
 		if (typing) {
 			g.text(x, y, typing.label, s.accent);
@@ -346,7 +375,8 @@ export function dispatch(): Book {
 			const left = { x, y, w: half, h: bottom - y - 1 }, right = { x: x + half + 4, y: y + 4, w: half, h: bottom - y - 5 };
 			for (let yy = y; yy < bottom - 1; yy += 2) g.text(x + half + 1, yy, ':', s.rule);
 			garden(g, h, snap, left);
-			if (tab === 'Garden') project ? projectPage(g, h, snap, right) : g.text(right.x, right.y, 'Tap a stone to open its project.', s.dim);
+			if (keyOpen) key(g, h, right);
+			else if (tab === 'Garden') project ? projectPage(g, h, snap, right) : g.text(right.x, right.y, 'Tap a stone to open its project.', s.dim);
 			else if (tab === 'Queue') taskList(g, h, snap, right, snap.tasks, 'queue');
 			else if (tab === 'Decide') decide(g, h, snap, right);
 			else console_(g, h, snap, right);
@@ -354,12 +384,47 @@ export function dispatch(): Book {
 			head(g, h, snap, x, y, w);
 			y += 4;
 			const body = { x, y, w, h: bottom - y - 1 };
-			if (tab === 'Garden') (project ? projectPage : garden)(g, h, snap, body);
+			if (keyOpen) key(g, h, body);
+			else if (tab === 'Garden') (project ? projectPage : garden)(g, h, snap, body);
 			else if (tab === 'Queue') taskList(g, h, snap, body, snap.tasks, 'queue');
 			else if (tab === 'Decide') decide(g, h, snap, body);
 			else console_(g, h, snap, body);
 		}
-		dock(g, s, x, w, g.rows, (['Garden', 'Queue', 'Decide', 'Console'] as Tab[]).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; project = open = task = ''; } })));
+		marks(g, h, x, w);
+	}
+
+	/** The dock in marks: each tab its kanji, the open one with its word beside it. */
+	function marks(g: Grid, h: Host, x: number, w: number) {
+		const end = g.rows, y = end - 2;
+		const size = TABS.map(([t]) => (t === tab && !keyOpen ? 5 + t.length : 4));
+		// what room is left is shared evenly, as in the other books' docks
+		const spare = Math.max(0, w - size.reduce((a, b) => a + b, 0)) / TABS.length;
+		for (let i = 0; i < w; i += 2) g.text(x + i, end - 3, '.', s.rule);
+		let across = x;
+		TABS.forEach(([t, ch], i) => {
+			const on = t === tab && !keyOpen, n = size[i], from = Math.round(across), at = Math.round(across + spare / 2);
+			across += n + spare;
+			const to = i === TABS.length - 1 ? x + w : Math.round(across);
+			if (on) {
+				g.fill({ x: at, y, w: n, h: 1 }, ' ', 5, s.accent);
+				mark(g, at + 1, y, ch, 5);
+				g.text(at + 4, y, t, 5, s.accent);
+			} else mark(g, at + 1, y, ch, s.ink);
+			name(g, at + 1, y, t);
+			g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, () => { tab = t; project = open = task = ''; keyOpen = false; h.redraw(); });
+		});
+	}
+
+	function key(g: Grid, h: Host, r: Rect) {
+		g.text(r.x, r.y, 'The marks', s.accent);
+		const body = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 };
+		const tall = body.h >= KEY.length * 2 + 2 ? 2 : 1, [from, to] = k.pager(g, h, body, 'key', KEY.length, tall);
+		KEY.slice(from, to).forEach(([ch, reading, meaning], i) => {
+			const y = body.y + i * tall;
+			mark(g, body.x, y, ch, s.ink);
+			g.text(body.x + 3, y, reading, s.dim);
+			g.text(body.x + 14, y, meaning.slice(0, r.w - 14), s.ink);
+		});
 	}
 
 	return { id: 'dispatch', title: 'The Dispatch', dialect: () => s, draw };
