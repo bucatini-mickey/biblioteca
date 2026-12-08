@@ -44,7 +44,11 @@ console.log(`built dist/app (${(js.length / 1024).toFixed(0)} KB)`);
 
 const mine = join(root, 'data/library-import.json');
 const recipes = existsSync(mine) ? JSON.stringify(JSON.parse(readFileSync(mine, 'utf8')).recipes) : 'null';
-const preview = await esbuild.build({ ...options, entryPoints: ['src/preview.ts'], define: { RECIPES: recipes } });
+const guide = join(root, 'data/forrester-import.json');
+const practice = join(root, 'data/practice-import.json');
+const lessons = join(root, 'data/lessons-import.json');
+const field = existsSync(guide) ? JSON.stringify({ ...JSON.parse(readFileSync(guide, 'utf8')), ...(existsSync(practice) ? JSON.parse(readFileSync(practice, 'utf8')) : {}), ...(existsSync(lessons) ? JSON.parse(readFileSync(lessons, 'utf8')) : {}) }) : 'null';
+const preview = await esbuild.build({ ...options, entryPoints: ['src/preview.ts'], define: { RECIPES: recipes, FIELD: field } });
 writeFileSync(join(root, 'dist/preview.html'), `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Library design chooser</title><meta name="claude:search" content="A preview of a small library app drawn entirely on a grid of pixel cells: an oak bookcase with an oil lamp, a working larder with pantry, cooking suggestions and shopping list, a book of hours, a forest field page and a runestone language hall."></head>
 <body style="margin:0;background:#17100a"><script>${script(preview.outputFiles[0].text)}</script></body></html>

@@ -7,6 +7,11 @@ import { Grid, type Rect } from '../../core/pterm.ts';
 import { Pic } from '../../core/tiles.ts';
 import { pic, big, blackletter, button, CW, CH, type Dialect } from '../../core/widgets.ts';
 import { rune, line } from './runes.ts';
+import { wrap, name as label } from '../../core/widgets.ts';
+import type { Book, Host } from '../../shell/book.ts';
+import { kit } from '../../shell/kit.ts';
+import * as M from './morse.ts';
+import * as C from './cards.ts';
 
 export type Open = (page: string) => void;
 
@@ -140,6 +145,7 @@ export function rosetta(g: Grid, s: Dialect, open: Open) {
 		c.motif(p, x * CW, y * CH);
 		p.ink(c.ink);
 		g.text(x + 6, y, c.name, s.ink);
+		label(g, x + 6, y, c.name);
 		g.text(x + 6, y + 1, c.word, s.dim);
 		g.hit({ x, y, w: 26, h: 3 }, () => open(c.id));
 	});
@@ -158,8 +164,208 @@ export function course(g: Grid, s: Dialect, c: Course, open: Open) {
 	big(p, Math.floor((g.cols * CW - c.word.length * CW * k) / 2), 9 * CH, c.word, k);
 	p.ink(s.ink);
 	mid(c.means, 14, s.dim);
-	const x = Math.floor(g.cols / 2) - 10;
-	button(g, s, button(g, s, x, 17, 'Listen') + 2, 17, 'Practise', true);
+	mid('The course is not on this', 17, s.dim);
+	mid('device yet: sync, or load a copy.', 18, s.dim);
 	mid(`motif: ${c.from}`, g.rows - 5, s.dim);
 }
 
+
+const LANG_OF: Record<string, string> = { cymraeg: 'cy', espanol: 'es', latina: 'la', esperanto: 'eo', nihongo: 'ja', nahuatl: 'nah' };
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** The book: the hall of courses, a stone for each. */
+export function rosettaBook(): Book {
+	const k = kit(STONE), s = STONE;
+	let at = '';
+	let room: 'Hear' | 'Send' | 'Table' = 'Hear';
+	let asked = '';
+	const before: string[] = [];
+	let answered = '';
+	let sending = '';
+	let marks = '';
+	let pressed = 0;
+	let down = false;
+	let wait: ReturnType<typeof setTimeout> | undefined;
+	let result = '';
+	let tab: 'Words' | 'Lessons' = 'Words';
+	let shown = false;
+	let reading = -1;
+
+	/** A course: today's words as cards, and the lessons to read. */
+	function study(g: Grid, h: Host, c: Course, data: C.Lessons) {
+		granite(g);
+		const band = pic(g);
+		for (let x = 0; x < g.cols * CW; x += 32) c.motif(band, x, g.rows * CH - 2 * CH);
+		band.ink(c.ink);
+		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 3;
+		const lang = LANG_OF[c.id];
+		if (reading >= 0) {
+			const l = data.lessons[reading];
+			k.tap(g, h, x, 0, '< Lessons', () => { reading = -1; });
+			k.flow(g, h, { x, y: 2, w, h: bottom - 2 }, 'lesson', [{ text: l.title, ink: s.accent }, { text: l.sub, ink: s.dim }, ...l.lines.map((text, i) => ({ text, gap: i === 0 || !text.startsWith('- ') }))]);
+			return;
+		}
+		k.tap(g, h, x, 0, '< Courses', () => { at = 'rosetta'; shown = false; });
+		g.text(x, 2, c.name, s.accent);
+		let y = k.row(g, h, { x, y: 4, w, h: 2 }, (['Words', 'Lessons'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; shown = false; } })));
+		if (tab === 'Lessons') {
+			const body = { x, y, w, h: bottom - y };
+			const [from, to] = k.pager(g, h, body, 'lessons', data.lessons.length, 2);
+			data.lessons.slice(from, to).forEach((l, i) => {
+				label(g, x, y + i * 2, l.title);
+				g.text(x, y + i * 2, l.title.slice(0, w), s.ink);
+				g.text(x, y + i * 2 + 1, l.sub.slice(0, w), s.dim);
+				g.hit({ x, y: y + i * 2, w, h: 2 }, () => { reading = from + i; k.turn('lesson'); h.redraw(); });
+			});
+			return;
+		}
+		const today = dayOf(h.today());
+		const key = `cards:${lang}`;
+		const deck = h.store.get<C.Deck>('rosetta', key) ?? {};
+		const queue = C.waiting(data.words, deck, today);
+		g.text(x, y, `${queue.length} waiting, ${Object.keys(deck).length} of ${data.words.length} met`.slice(0, w), s.dim);
+		y += 3;
+		const word = queue[0];
+		if (!word) {
+			for (const l of wrap('That is today done. More tomorrow.', w)) g.text(x, y++, l, s.ink);
+			return;
+		}
+		const big_ = word.t.length * 2 <= w;
+		if (big_) {
+			const art = pic(g);
+			big(art, Math.floor((g.cols - word.t.length * 2) / 2) * CW, y * CH, word.t, 2);
+			art.ink(s.ink);
+			y += 4;
+		} else {
+			for (const l of wrap(word.t, w)) g.text(x, y++, l, s.ink);
+			y++;
+		}
+		if (!shown) {
+			k.tap(g, h, x, y + 1, 'Show', () => { shown = true; }, true);
+			return;
+		}
+		for (const l of wrap(word.en, w)) g.text(x, y++, l, s.accent);
+		for (const l of wrap(word.n ?? '', w).slice(0, 4)) g.text(x, y++, l, s.dim);
+		const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, word.id, knew, today)); shown = false; };
+		const end = k.tap(g, h, x, y + 1, 'Knew it', say(true), true);
+		k.tap(g, h, end + 1, y + 1, 'Again', say(false));
+	}
+
+	const progress = (h: Host) => h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh;
+
+	function next(h: Host) {
+		asked = M.pick(progress(h), before);
+		before.push(asked);
+		answered = '';
+		M.play(M.CODE[asked]);
+	}
+
+	function hear(g: Grid, h: Host, x: number, y: number, w: number) {
+		const p = progress(h);
+		g.text(x, y, `${p.learned} of ${M.ORDER.length} letters`, s.dim);
+		const right = p.last.filter(Boolean).length;
+		g.text(x + w - 12, y, `${right} of ${p.last.length}`.padStart(12), s.dim);
+		y += 2;
+		const end = k.tap(g, h, x, y, asked ? 'Again' : 'Play', () => (asked ? M.play(M.CODE[asked]) : next(h)), !asked);
+		if (answered) k.tap(g, h, end + 1, y, 'Next', () => next(h), true);
+		y += 3;
+		if (!asked) {
+			for (const l of wrap('Hear the sound, then tap its letter. Nine right in ten brings a new one.', w)) g.text(x, y++, l, s.ink);
+			return;
+		}
+		const set = M.letters(p).slice().sort();
+		const each = 4, across = Math.floor((w + 1) / (each + 1));
+		set.forEach((c, i) => {
+			const bx = x + (i % across) * (each + 1), by = y + Math.floor(i / across) * 2;
+			k.tap(g, h, bx, by, ` ${c.toUpperCase()}`.padEnd(each - 2), () => {
+				if (answered) return;
+				answered = c;
+				h.store.put('rosetta', 'morse', M.heard(progress(h), c === asked));
+			}, answered !== '' && c === asked);
+		});
+		y += Math.ceil(set.length / across) * 2 + 1;
+		if (!answered) return;
+		g.text(x, y, answered === asked ? 'Right.' : `It was ${asked.toUpperCase()}.`, answered === asked ? s.good : s.warn);
+		g.text(x, y + 1, M.CODE[asked].split('').join(' '), s.accent);
+		if (progress(h).last.length === 0 && progress(h).learned > 2) g.text(x, y + 3, `New letter: ${M.letters(progress(h)).at(-1)!.toUpperCase()}`, s.accent);
+	}
+
+	function send(g: Grid, h: Host, x: number, y: number, w: number) {
+		const set = M.letters(progress(h));
+		if (!sending) sending = set[Math.floor(Math.random() * set.length)];
+		g.text(x, y, 'Send this:', s.dim);
+		const art = pic(g);
+		big(art, x * CW, (y + 2) * CH, sending.toUpperCase(), 4);
+		art.ink(s.ink);
+		g.text(x + 7, y + 3, M.CODE[sending].split('').join(' '), s.dim);
+		y += 7;
+		g.text(x, y, (marks.split('').join(' ') || ' ').slice(0, w), s.accent);
+		g.text(x, y + 1, result, result.startsWith('Right') ? s.good : s.warn);
+		y += 3;
+		const key = { x, y, w, h: Math.max(4, Math.min(10, g.rows - y - 3)) };
+		g.fill(key, ' ', s.ink, down ? s.accent : 1);
+		g.text(x + Math.floor((w - 3) / 2), key.y + Math.floor(key.h / 2), 'KEY', down ? 0 : s.ink, down ? s.accent : 1);
+		h.hold?.(key, (on) => {
+			down = on;
+			M.tone(on);
+			clearTimeout(wait);
+			if (on) {
+				if (!marks) result = '';
+				pressed = Date.now();
+			} else {
+				// a short press is a dot, a long one a dash; a pause ends the letter
+				marks += Date.now() - pressed < 200 ? '.' : '-';
+				wait = setTimeout(() => {
+					const got = M.decode(marks);
+					const right = got === sending;
+					result = right ? `Right: ${sending.toUpperCase()}` : `That was ${got ? got.toUpperCase() : 'no letter'}. Again.`;
+					marks = '';
+					if (right) sending = '';
+					h.redraw();
+				}, 700);
+			}
+			h.redraw();
+		});
+	}
+
+	function table(g: Grid, h: Host, x: number, y: number, w: number) {
+		const all = Object.keys(M.CODE).sort((a, b) => Number(/\d/.test(a)) - Number(/\d/.test(b)) || a.localeCompare(b));
+		const body = { x, y, w, h: g.rows - y - 2 };
+		const across = Math.max(2, Math.floor(w / 11));
+		const [from, to] = k.pager(g, h, { ...body, h: body.h }, 'table', Math.ceil(all.length / across), 2);
+		all.slice(from * across, to * across).forEach((c, i) => {
+			const bx = x + (i % across) * 11, by = y + Math.floor(i / across) * 2;
+			g.text(bx, by, c.toUpperCase(), s.accent);
+			g.text(bx + 2, by, M.CODE[c], s.ink);
+			g.hit({ x: bx, y: by, w: 10, h: 2 }, () => M.play(M.CODE[c]));
+		});
+	}
+
+	return {
+		id: 'rosetta',
+		title: 'Rosetta',
+		dialect: () => STONE,
+		draw(g: Grid, h: Host) {
+			const open = (p: string) => {
+				if (p === 'shelf') { at = ''; h.go('shelf'); } else at = p;
+				h.redraw();
+			};
+			if (at === 'morse') {
+				granite(g);
+				const w = Math.min(40, g.cols - 6), x = Math.floor((g.cols - w) / 2);
+				k.tap(g, h, x, 1, '< Courses', () => { at = 'rosetta'; asked = answered = result = marks = ''; });
+				g.text(x, 3, 'Morse', s.accent);
+				k.row(g, h, { x, y: 5, w, h: 2 }, (['Hear', 'Send', 'Table'] as const).map((r) => ({ label: r, on: room === r, tap: () => { room = r; asked = answered = result = marks = ''; } })));
+				if (room === 'Hear') hear(g, h, x, 8, w);
+				else if (room === 'Send') send(g, h, x, 8, w);
+				else table(g, h, x, 8, w);
+				return;
+			}
+			const c = COURSES.find((x) => x.id === at);
+			const data = c && h.store.get<C.Lessons>('lessons', LANG_OF[c.id]);
+			if (c && data) study(g, h, c, data);
+			else if (c) course(g, STONE, c, open);
+			else rosetta(g, STONE, open);
+		}
+	};
+}

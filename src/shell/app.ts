@@ -9,11 +9,11 @@ import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
-import { shelf, VOLUMES } from './shelf.ts';
+import { shelf, FLAMES, VOLUMES } from './shelf.ts';
 import type { Book, Host } from './book.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
-export const COLLECTIONS = ['pantry', 'shopping', 'recipes'];
+export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons'];
 const s = LAMP;
 
 const SAYS = { off: 'this device only', waiting: 'to send', busy: 'sending', done: 'saved', offline: 'offline', key: 'key refused' };
@@ -39,6 +39,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const book = () => books.find((b) => b.id === page);
 
 	let term: TileTerm | undefined;
+	let flame = 0;
 	const redraw = () => term?.draw();
 	const go = (p: string) => {
 		if (term?.editing) term.endEntry(false);
@@ -52,7 +53,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		today: () => new Date(),
 		ask: (initial, done) => term!.startEntry(initial, 200, done),
 		typing: () => (term?.editing ? term.entry : null),
-		finish: (ok) => term!.endEntry(ok)
+		finish: (ok) => term!.endEntry(ok),
+		hold: (r, fn) => term?.hold(r, fn)
 	};
 
 	async function connect(key: string | null) {
@@ -237,7 +239,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const draw = (g: Grid) => {
 		forget(g);
 		const b = book();
-		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys') });
+		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys') }, flame);
 		else if (page === 'keys') keys(g);
 		else if (b) b.draw(g, host);
 		else unwritten(g, page);
@@ -251,6 +253,17 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? s).palette }, scale };
 	}, draw);
 	term.draw();
+
+	// the lamp's flame stirs now and then, unless the device asks for stillness or nobody is looking
+	const still = matchMedia('(prefers-reduced-motion: reduce)');
+	const stir = () => {
+		if (page === 'shelf' && !still.matches && document.visibilityState === 'visible') {
+			flame = (flame + 1 + Math.floor(Math.random() * (FLAMES - 1))) % FLAMES;
+			redraw();
+		}
+		setTimeout(stir, 130 + Math.random() * 320);
+	};
+	stir();
 
 	store.onChange = () => sync.touched();
 	sync.onState = () => { if (page === 'shelf' || page === 'keys') redraw(); };

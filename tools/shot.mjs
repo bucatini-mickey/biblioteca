@@ -36,7 +36,7 @@ await send('Runtime.enable');
 await send('Log.enable');
 await send('Page.enable');
 
-const size = async (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: w < 800 ? 3 : 1, mobile: w < 800 });
+const size = async (w, h, dpr = w < 800 ? 3 : 1) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: w < 800 });
 const save = async (file) => writeFileSync(join(out, file), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const open = async (hash) => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: page + hash }); await sleep(900); };
 const tap = async (label) => {
@@ -48,7 +48,7 @@ const tap = async (label) => {
 
 for (const [w, h] of [[390, 780], [1280, 800]]) {
 	await size(w, h);
-	for (const p of ['shelf', 'larder', 'hours', 'sit', 'forrester', 'rosetta', 'keys']) {
+	for (const p of ['shelf', 'larder', 'hours', 'forrester', 'rosetta', 'keys']) {
 		await open(p === 'shelf' ? '' : `#${p}`);
 		await save(`${p}-${w}.png`);
 	}
@@ -72,6 +72,82 @@ await tap('got');
 await tap('< Library');
 await tap('Book of Hours');
 await save('walk-hours.png');
+
+// the Forrester: a close look at a fungus and at a tree
+await open('#forrester');
+await tap('Death cap');
+await save('field-fungus.png');
+await tap('gills');
+await save('field-gills.png');
+await tap('Facts');
+await save('field-facts.png');
+await tap('< Back');
+await tap('Eaten');
+await tap('Cep');
+await save('field-cep.png');
+await tap('< Back');
+await tap('Trees');
+await save('field-trees.png');
+await tap('Ash');
+await save('field-ash.png');
+await tap('< Back');
+await tap('Key');
+await save('field-key.png');
+await tap('Safety');
+await save('field-safety.png');
+await size(1280, 800);
+await open('#forrester');
+await tap('Death cap');
+await save('field-wide.png');
+await size(390, 780);
+
+// the Book of Hours: add work, strike it, sit
+await open('#hours');
+await tap('add Sext');
+await send('Input.insertText', { text: 'Post the parcel' });
+await sleep(200);
+await save('hours-adding.png');
+await tap('Save');
+await save('hours-added.png');
+await tap('Post the parcel');
+await save('hours-chosen.png');
+await tap('Done');
+await tap('Sit');
+await save('sit-390.png');
+await tap('Core');
+await save('sit-move.png');
+await tap('Start');
+await sleep(2200);
+await save('sit-timer.png');
+
+// a taller, wider phone, and the Morse room
+await size(412, 915, 2.625);
+await open('');
+await save('shelf-412.png');
+await open('#hours');
+await save('hours-412.png');
+await size(390, 780);
+await open('#rosetta');
+await tap('Cymraeg');
+await save('course-card.png');
+await tap('Show');
+await save('course-shown.png');
+await tap('Lessons');
+await tap('Sounds and stress');
+await save('course-lesson.png');
+await open('#rosetta');
+await tap('Japanese');
+await tap('Show');
+await save('course-ja.png');
+await open('#rosetta');
+await tap('Morse');
+await tap('Play');
+await tap(' K');
+await save('morse-hear.png');
+await tap('Send');
+await save('morse-send.png');
+await tap('Table');
+await save('morse-table.png');
 
 // what was added is still there after the page is closed and opened again
 await open('#larder');
@@ -179,7 +255,10 @@ async function sheet(name, columns, cellW, items) {
 	rmSync(html);
 }
 await sheet('sheet-lock', 4, 390, [['Key pasted', 'lock-pasted.png'], ['Typing', 'lock-typing.png'], ['Reopened', 'lock-shut.png'], ['Unlocked by finger', 'lock-finger.png']]);
-await sheet('sheet-new', 3, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-390.png'], ['Hours: Sit', 'sit-390.png']]);
+await sheet('sheet-field', 4, 390, [['Fungus', 'field-fungus.png'], ['Gills', 'field-gills.png'], ['Cep', 'field-cep.png'], ['Facts', 'field-facts.png'], ['Trees', 'field-trees.png'], ['Ash', 'field-ash.png'], ['Key', 'field-key.png'], ['Safety', 'field-safety.png']]);
+await sheet('sheet-morse', 5, 390, [['Tall phone shelf', 'shelf-412.png'], ['Tall phone hours', 'hours-412.png'], ['Morse: hear', 'morse-hear.png'], ['Morse: send', 'morse-send.png'], ['Morse: table', 'morse-table.png']]);
+await sheet('sheet-course', 4, 390, [['Welsh card', 'course-card.png'], ['Shown', 'course-shown.png'], ['A lesson', 'course-lesson.png'], ['Japanese', 'course-ja.png']]);
+await sheet('sheet-new', 4, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-added.png'], ['Hours: Sit', 'sit-390.png'], ['Practice', 'sit-timer.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 3, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png']]);
 await sheet('sheet-laptop', 2, 640, [['Shelf', 'shelf-1280.png'], ['Hours', 'hours-1280.png'], ['Larder', 'larder-1280.png'], ['Keys', 'keys-1280.png']]);

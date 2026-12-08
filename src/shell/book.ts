@@ -13,6 +13,8 @@ export interface Host {
 	ask(initial: string, done: (v: string | null) => void): void;
 	typing(): string | null;
 	finish(ok: boolean): void;
+	/** Make cells a key that is held rather than tapped. */
+	hold?(r: { x: number; y: number; w: number; h: number }, fn: (down: boolean) => void): void;
 }
 
 export interface Book {

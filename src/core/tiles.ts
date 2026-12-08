@@ -137,6 +137,9 @@ export class TileTerm extends Grid {
 	editing = false;
 	/** What is being typed must not be shown (the page draws marks in its place). */
 	private secret = false;
+	/** Places that are held down rather than tapped (a Morse key), set afresh at every drawing. */
+	private holds: { x: number; y: number; w: number; h: number; fn: (down: boolean) => void }[] = [];
+	private held: ((down: boolean) => void) | null = null;
 
 	constructor(host: HTMLElement, view: () => { set: TileSet; scale: number }, onDraw: (g: TileTerm) => void) {
 		super();
@@ -160,7 +163,23 @@ export class TileTerm extends Grid {
 		});
 		// (pressing must not take the keyboard away; the act itself waits for the click, which a phone
 		// counts as the owner's own gesture, so it will raise the keyboard or read the clipboard)
-		this.canvas.addEventListener('pointerdown', (ev) => ev.preventDefault());
+		this.canvas.addEventListener('pointerdown', (ev) => {
+			ev.preventDefault();
+			const at = this.cellAt(ev.clientX, ev.clientY);
+			const key = this.holds.find((r) => at.x >= r.x && at.x < r.x + r.w && at.y >= r.y && at.y < r.y + r.h);
+			if (key && !this.held) { this.held = key.fn; key.fn(true); }
+		});
+		const release = () => { const fn = this.held; this.held = null; fn?.(false); };
+		addEventListener('pointerup', release);
+		addEventListener('pointercancel', release);
+		this.canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+		// on a keyboard the space bar is the same key
+		addEventListener('keydown', (ev) => {
+			if (ev.key !== ' ' || this.editing || !this.holds.length) return;
+			ev.preventDefault();
+			if (!ev.repeat && !this.held) { this.held = this.holds[0].fn; this.held(true); }
+		});
+		addEventListener('keyup', (ev) => { if (ev.key === ' ') release(); });
 		this.canvas.addEventListener('mousedown', (ev) => ev.preventDefault());
 		this.canvas.addEventListener('click', (ev) => {
 			const at = this.cellAt(ev.clientX, ev.clientY);
@@ -180,6 +199,11 @@ export class TileTerm extends Grid {
 	point(x: number, y: number) {
 		const b = this.canvas.getBoundingClientRect();
 		return { x: b.left + (x + 0.5) * this.cell.w, y: b.top + (y + 0.5) * this.cell.h };
+	}
+
+	/** Make these cells a key that reports being pressed and let go. */
+	hold(r: { x: number; y: number; w: number; h: number }, fn: (down: boolean) => void) {
+		this.holds.push({ ...r, fn });
 	}
 
 	/** Open typing (call from a tap, so a phone raises its keyboard). `done(null)` means given up. */
@@ -212,6 +236,7 @@ export class TileTerm extends Grid {
 		const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
 		// (whole cells only; what is left over at the edges is the ground colour of the first cell)
 		this.resize(Math.max(20, Math.floor(W / (set.cw * scale))), Math.max(10, Math.floor(H / (set.ch * scale))));
+		this.holds = [];
 		this.onDraw(this);
 		const w = this.cols * set.cw, h = this.rows * set.ch;
 		this.canvas.width = w;

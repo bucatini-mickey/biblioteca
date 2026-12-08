@@ -85,13 +85,18 @@ function board(g: Grid, r: Rect) {
 	p.paint();
 }
 
+/** How the flame stands in each of its four moments: lean at the tip, extra height, reach of the glow. */
+const FLAME = [[0, 0, 0], [1, -1, -2], [-1, 1, 1], [0, 2, 2]];
+export const FLAMES = FLAME.length;
+
 /** A brass oil lamp, lit, with the glow it throws on the back of the case. */
-function lamp(g: Grid, r: Rect) {
+function lamp(g: Grid, r: Rect, moment: number) {
+	const [lean, rise, reach] = FLAME[moment % FLAMES];
 	const p = new Plate(g, CW, CH, r);
 	const cx = (r.x + r.w / 2) * CW, foot = (r.y + r.h) * CH - 1;
 	const flameY = foot - 62;
 	for (let y = r.y * CH; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
-		const far = d(x - cx, (y - flameY) * 0.8);
+		const far = d(x - cx, (y - flameY) * 0.8) - reach;
 		if ((far < 20 && (x + y) % 3 === 0) || (far < 34 && x % 4 === 0 && y % 4 === 0) || (far < 46 && x % 8 === 0 && y % 8 === 4)) p.set(x, y, 7);
 	}
 	const turned = (from: number, to: number, half: (t: number) => number, ink: (x: number, w: number) => number) => {
@@ -107,22 +112,32 @@ function lamp(g: Grid, r: Rect) {
 		const t = (y - (foot - 96)) / 54, w = Math.round(5 + 8 * Math.exp(-(((t - 0.72) / 0.24) ** 2)));
 		p.set(cx - w, y, 4); p.set(cx + w, y, 3); if (t > 0.35 && t < 0.9) p.set(cx - w + 3, y, 5);
 	}
-	for (let y = -16; y <= 9; y++) {
-		const w = y > 0 ? Math.sqrt(Math.max(0, 81 - y * y)) * 0.62 : 5.6 * (1 + y / 17) ** 1.4;
-		for (let x = -Math.round(w); x <= Math.round(w); x++) p.set(cx + x, flameY + y + 8, d(x, (y - 3) * 0.55) < 2.4 ? 5 : d(x, (y - 1) * 0.6) < 4.2 ? 6 : 7);
+	const tip = 16 + rise;
+	for (let y = -tip; y <= 9; y++) {
+		const w = y > 0 ? Math.sqrt(Math.max(0, 81 - y * y)) * 0.62 : 5.6 * Math.max(0, 1 + y / (tip + 1)) ** 1.4;
+		const bend = y < 0 ? Math.round(lean * 2 * (y / tip) ** 2) : 0;
+		for (let x = -Math.round(w); x <= Math.round(w); x++) p.set(cx + x + bend, flameY + y + 8, d(x, (y - 3) * 0.55) < 2.4 ? 5 : d(x, (y - 1) * 0.6) < 4.2 ? 6 : 7);
 	}
 	p.paint();
 }
 
-export function shelf(g: Grid, open: (id: string) => void, foot: { label: string; note: string; tap: () => void }) {
+/** Share out the room on a shelf: every book thickens by turns until the run fills it. */
+function thicknesses(books: Volume[], room: number): number[] {
+	const w = books.map((b) => b.wide);
+	for (let n = 0, spare = room - w.reduce((a, b) => a + b, 0); spare > 0 && n < books.length * 6; n++, spare--) w[n % w.length]++;
+	return w;
+}
+
+export function shelf(g: Grid, open: (id: string) => void, foot: { label: string; note: string; tap: () => void }, moment = 0) {
 	g.clear(s.ink, 0);
 	const wide = g.cols >= 76;
 	const rows = wide ? [VOLUMES] : [VOLUMES.slice(0, 5), VOLUMES.slice(5)];
 	const post = 2;
-	const inner = wide ? 68 : 32;
+	// a phone's screen is filled edge to edge; a laptop shows the whole case on one board
+	const inner = wide ? 68 : Math.max(32, g.cols - post * 2);
 	const caseW = inner + post * 2;
 	const x0 = Math.floor((g.cols - caseW) / 2);
-	const bay = Math.min(19, Math.floor((g.rows - 6) / rows.length));
+	const bay = Math.min(wide ? 19 : 30, Math.floor((g.rows - 6) / rows.length));
 	const tall = bay - 3;
 	const total = 4 + bay * rows.length + 2;
 	const y0 = Math.max(0, Math.floor((g.rows - total) / 2));
@@ -130,16 +145,20 @@ export function shelf(g: Grid, open: (id: string) => void, foot: { label: string
 	grain(g, { x: x0 + post, y: y0 + 4, w: inner, h: bay * rows.length }, 1, 0, 5, 7);
 	rows.forEach((books, row) => {
 		const top = y0 + 4 + row * bay, floor = top + bay - 2;
-		let x = x0 + post + (wide ? 1 : row ? 0 : Math.floor((inner - books.reduce((a, b) => a + b.wide, 0)) / 2));
-		books.forEach((b) => {
+		const last = row === rows.length - 1;
+		const widths = wide ? books.map((b) => b.wide) : thicknesses(books, inner - (last ? 7 : 0));
+		const used = widths.reduce((a, b) => a + b, 0);
+		let x = x0 + post + (wide ? 1 : last ? 0 : Math.floor((inner - used) / 2));
+		books.forEach((b, n) => {
 			if (wide && b.id === 'grimoire') x += 1;
-			const h = tall - b.short;
-			const r = { x, y: floor - h, w: b.wide, h };
+			// (on a tall screen the books differ more in height, as real ones do)
+			const h = tall - b.short * (tall > 20 ? 2 : 1);
+			const r = { x, y: floor - h, w: widths[n], h };
 			spine(g, r, b);
 			g.hit(r, () => open(b.id));
-			x += b.wide;
+			x += widths[n];
 		});
-		if (row === rows.length - 1) lamp(g, { x: x0 + post + inner - 7, y: top, w: 7, h: bay - 2 });
+		if (last) lamp(g, { x: x0 + post + inner - 7, y: top, w: 7, h: bay - 2 }, moment);
 		board(g, { x: x0, y: floor, w: caseW, h: 2 });
 	});
 
