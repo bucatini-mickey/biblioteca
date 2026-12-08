@@ -82,7 +82,10 @@ if (existsSync(atlasFile)) {
 	});
 }
 
-const all = { profile: { joined: profile['Date Joined'], user: profile.Username, favourites }, diary, reviews, films, watchlist, lists, moods, picks };
+// the user's custom posters, made 8-bit by tools/make-posters.py (keys 'Title|Year')
+const postersFile = join(root, 'data/reel-posters.json');
+const posters = existsSync(postersFile) ? JSON.parse(readFileSync(postersFile, 'utf8')) : {};
+const all = { profile: { joined: profile['Date Joined'], user: profile.Username, favourites }, diary, reviews, films, watchlist, lists, moods, picks, posters };
 const at = Date.now();
 writeFileSync(join(root, 'data/reel-import.json'), JSON.stringify({ reel: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { at, value: v }])) }));
 console.log(`owned ${ownSet.size}, high priority ${hiSet.size}`);

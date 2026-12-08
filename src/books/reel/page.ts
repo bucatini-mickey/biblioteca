@@ -8,6 +8,7 @@
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { Plate } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 
@@ -103,13 +104,33 @@ export function reel(): Book {
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
 		g.text(r.x, y++, 'Four favourites', s.accent);
-		const each = Math.floor(r.w / 2);
-		p.favourites.slice(0, 4).forEach((f, i) => {
-			const x = r.x + (i % 2) * each, at = y + Math.floor(i / 2) * 3;
-			wrap(f.t, each - 2).slice(0, 2).forEach((l, j) => g.text(x, at + j, l, s.ink));
-			g.text(x, at + 2, String(f.y ?? ''), s.dim);
-		});
-		y += 7;
+		const posters = get<Record<string, { w: number; h: number; px: string }>>(h, 'posters') ?? {};
+		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
+		// four across, each as wide as the row allows (up to its own 72 px), sampled down if it must be
+		const pw = Math.min(9, Math.floor((r.w - 3) / 4)), gap = Math.floor((r.w - pw * 4) / 3);
+		if (art.every(Boolean)) {
+			// the user's own posters, 8-bit in the ledger's inks
+			const plate = new Plate(g, CW, CH);
+			let tall = 0;
+			favs.forEach((f, i) => {
+				const a = art[i]!, tw = Math.min(a.w, pw * CW), th = Math.round((a.h * tw) / a.w);
+				const x0 = (r.x + i * (pw + gap)) * CW, y0 = (y + 1) * CH;
+				for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, parseInt(a.px[Math.floor((j * a.h) / th) * a.w + Math.floor((k2 * a.w) / tw)], 16));
+				name(g, r.x + i * (pw + gap), y + 1, f.t);
+				tall = Math.max(tall, th);
+			});
+			plate.paint();
+			y += 2 + Math.ceil(tall / CH);
+		} else {
+			const each = Math.floor(r.w / 2);
+			favs.forEach((f, i) => {
+				const x = r.x + (i % 2) * each, at = y + Math.floor(i / 2) * 3;
+				wrap(f.t, each - 2).slice(0, 2).forEach((l, j) => g.text(x, at + j, l, s.ink));
+				g.text(x, at + 2, String(f.y ?? ''), s.dim);
+			});
+			y += 7;
+		}
+		if (y + 7 > r.y + r.h) return; // no room left for the ratings (a short window)
 		// how the ratings fall: one bar per half star, drawn to scale
 		g.text(r.x, y++, 'Ratings', s.accent);
 		const counts = Array.from({ length: 10 }, (_, i) => films.filter((f) => f.r === (i + 1) / 2).length);
