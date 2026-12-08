@@ -8,6 +8,7 @@ declare const logic: {
 	KNOWN: Record<string, { name: string; unit: string }>;
 	parseQuick(text: string): { key: string; name: string; qty: number; unit: string | null } | null;
 	displayName(key: string, typed?: string): string;
+	canonKey(name: string): string;
 	fmtQty(q: number): string;
 	daysLeft(it: Stock, today?: Date): number | null;
 	adjustQty(q: number, delta: number): number;

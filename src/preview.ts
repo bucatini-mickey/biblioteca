@@ -8,6 +8,8 @@ import { hours } from './books/hours/page.ts';
 import { addChore, chores, dayOf, strike } from './books/hours/model.ts';
 import { forrester } from './books/forrester/page.ts';
 import { rosettaBook } from './books/rosetta/page.ts';
+import { dispatch } from './books/dispatch/page.ts';
+import { reel } from './books/reel/page.ts';
 import type { Book } from './shell/book.ts';
 import type { Collection } from './store/store.ts';
 
@@ -18,11 +20,24 @@ const books: Book[] = [
 	larder(),
 	hours(),
 	forrester(),
-	rosettaBook()
+	rosettaBook(),
+	reel(),
+	dispatch()
 ];
 
 void start(books, (store) => {
 	for (const [name, records] of Object.entries(FIELD ?? {})) void store.absorb(name, records);
+	// a made-up day for the calendar leaf (the real one comes from Rosemary's copy)
+	if (!store.get('calendar', 'week')) {
+		const d = new Date(), at = (days: number, hm: string) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + days); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}T${hm}`; };
+		store.put('calendar', 'week', { fetched: Date.now() - 2 * 3600000, events: [
+			{ start: at(0, '00:00'), end: at(1, '00:00'), title: 'Bin day', allDay: true },
+			{ start: at(0, '09:30'), end: at(0, '10:30'), title: 'Supervisor meeting', allDay: false },
+			{ start: at(0, '13:00'), end: at(0, '14:00'), title: 'Lunch with Ana', allDay: false },
+			{ start: at(0, '18:30'), end: at(0, '20:00'), title: 'Climbing', allDay: false },
+			{ start: at(1, '11:00'), end: at(1, '12:00'), title: 'Dentist', allDay: false }
+		] });
+	}
 	if (Object.keys(store.raw('pantry')).length) return;
 	const today = new Date();
 	[['Water the plants', 0], ['Descale the kettle', 1], ['Sort photo backup', 1], ['Book bike service', 2], ['Return books', 2]]

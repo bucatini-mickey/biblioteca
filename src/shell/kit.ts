@@ -4,7 +4,7 @@
  * when they will not fit. Nothing scrolls.
  */
 import type { Grid, Rect } from '../core/pterm.ts';
-import { button, name, pic, rule, wrap, CW, CH, type Dialect } from '../core/widgets.ts';
+import { big, button, name, pic, rule, wrap, CW, CH, type Dialect } from '../core/widgets.ts';
 import type { Host } from './book.ts';
 
 export interface Block { text: string; ink?: number; gap?: boolean; indent?: number }
@@ -46,6 +46,25 @@ export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, ite
 		g.text(at + Math.floor((n - it.label.length) / 2), y, it.label, it.on ? (s.dark ? 0 : 5) : s.ink, it.on ? s.accent : s.ground);
 		name(g, at, y, it.label);
 		g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, it.tap);
+	});
+}
+
+export interface Gauge { n: string | number; label: string; ink?: number; tap?: () => void }
+
+/**
+ * The dashboard line every book keeps under its title: a few numbers that matter today, lettered double
+ * size, each with a short label under it. Three rows tall; a tap on one opens what it counts.
+ */
+export function gauges(g: Grid, s: Dialect, x: number, y: number, w: number, items: Gauge[]) {
+	const each = Math.floor(w / items.length);
+	items.forEach((it, i) => {
+		const at = x + i * each, n = String(it.n);
+		const p = pic(g);
+		big(p, at * CW, y * CH, n, 2);
+		p.ink(it.ink ?? s.accent);
+		name(g, at, y, `${n} ${it.label}`);
+		g.text(at, y + 2, it.label.slice(0, each - 1), s.dim);
+		if (it.tap) g.hit({ x: at, y, w: each, h: 3 }, it.tap);
 	});
 }
 

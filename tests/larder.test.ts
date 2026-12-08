@@ -75,7 +75,7 @@ test('the pages, drawn and tapped with no screen', async () => {
 		};
 		draw();
 		press('Pantry');
-		press('Add food');
+		press('Tell the larder');
 		typed = '3 rice';
 		draw();
 		assert.match(g.toText(), /3 rice_/);

@@ -6,12 +6,15 @@ import { Grid, shade, type Rect } from '../../core/pterm.ts';
 import { blackletter, grain, heading, leaf, rule, wrap, LAMP } from '../../core/widgets.ts';
 import { has } from '../../core/face.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, kit } from '../../shell/kit.ts';
+import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 import * as M from './model.ts';
 
 type Tab = 'Pantry' | 'Cook' | 'Shop' | 'Recipes';
 const TABS: Tab[] = ['Pantry', 'Cook', 'Shop', 'Recipes'];
-const KITCHENS: [string, string][] = [['Japanese', 'japan'], ['Mexican', 'americas'], ['Italian', 'italy']];
+/** Names for the recipe chapters; a chapter not named here shows under its own id, so new cuisines appear by themselves. */
+const CUISINE: Record<string, string> = { japan: 'Japanese', americas: 'Latin Am.', italy: 'Italian', other: 'Elsewhere', staples: 'Staples', india: 'Indian', china: 'Chinese', korea: 'Korean', thai: 'Thai', france: 'French', spain: 'Spanish', greece: 'Greek', levant: 'Levant', ethiopia: 'Ethiopian', vietnam: 'Vietnamese', mexico: 'Mexican' };
+const kitchens = (all: { ch?: string }[]): [string, string][] => [...new Set(all.map((r) => r.ch ?? 'other'))]
+	.sort((a, b) => (CUISINE[a] ? 0 : 1) - (CUISINE[b] ? 0 : 1) || a.localeCompare(b)).map((id) => [CUISINE[id] ?? id[0].toUpperCase() + id.slice(1), id]);
 const s = LAMP;
 
 export function larder(): Book {
@@ -41,18 +44,24 @@ export function larder(): Book {
 
 	function pantry(g: Grid, h: Host, r: Rect) {
 		const items = M.stock(h.store);
-		tap(g, h, r.x, r.y + r.h - 1, 'Add food', () => ask(h, 'Add food', 'such as: 2 tins chickpeas', '', (v) => { if (v.trim() && !M.addFood(h.store, v, h.today())) return 'Name a food to add.'; }), true);
+		tap(g, h, r.x, r.y + r.h - 1, 'Tell the larder', () => ask(h, 'Tell the larder', 'maybe half a can of coconut milk / out of eggs / bought 6 eggs, best before friday / used 200g flour', '', (v) => {
+			if (!v.trim()) return;
+			const told = M.tell(h.store, v, h.today());
+			if (!told.heard) return 'I could not find a food in that.';
+			note = { text: told.lines.join(' '), undo: told.undo };
+		}), true);
 		const list = { ...r, h: r.h - 2 };
 		if (!items.length) return nothing(g, list, 'Nothing in the pantry yet.');
 		const [from, to] = pager(g, h, list, 'pantry', items.length, 2);
 		items.slice(from, to).forEach(([key, it], i) => {
 			const y = r.y + i * 2, plus = r.x + r.w - 3, minus = plus - 4;
-			const a = M.amount(it), left = M.L.daysLeft(it, h.today());
-			const when = left === null ? '' : left < 0 ? 'past' : left === 0 ? 'today' : left <= 14 ? `${left} d` : it.expires!.slice(8) + '/' + it.expires!.slice(5, 7);
+			const est = M.estimate(it, h.today()), guess = it.rough || est !== it.qty;
+			const a = (guess && est > 0 ? '~' : '') + M.amount({ ...it, qty: est }), left = M.L.daysLeft(it, h.today()), runs = M.lasts(it, h.today());
+			const when = est <= 0 ? '' : left === null ? (runs !== null && runs <= 14 && est > 0 ? `~${runs} d` : '') : left < 0 ? 'past' : left === 0 ? 'today' : left <= 14 ? `${left} d` : it.expires!.slice(8) + '/' + it.expires!.slice(5, 7);
 			const nameW = minus - r.x - a.length - (when ? when.length + 1 : 0) - 2;
 			g.text(r.x, y, it.name.slice(0, nameW), it.qty > 0 ? s.ink : s.dim);
 			g.text(minus - 1 - a.length, y, a, it.qty > 0 ? s.ink : s.warn);
-			g.text(minus - 2 - a.length - when.length, y, when, left !== null && left <= 3 ? s.warn : s.dim);
+			g.text(minus - 2 - a.length - when.length, y, when, (left ?? runs ?? 99) <= 3 ? s.warn : s.dim);
 			g.hit({ x: r.x, y, w: minus - r.x, h: 2 }, () => look(h, { item: key }));
 			tap(g, h, minus, y, '-', () => M.nudge(h.store, key, -1, h.today()));
 			tap(g, h, plus, y, '+', () => M.nudge(h.store, key, 1, h.today()));
@@ -60,9 +69,8 @@ export function larder(): Book {
 	}
 
 	function cook(g: Grid, h: Host, r: Rect) {
-		let x = r.x;
-		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; k.turn('cook'); }, kitchen === id) + (r.w >= 34 ? 1 : 0);
-		const list = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 };
+		const top = k.row(g, h, { ...r, h: 4 }, kitchens(M.recipes(h.store)).map(([label, id]) => ({ label, on: kitchen === id, tap: () => { kitchen = kitchen === id ? '' : id; k.turn('cook'); } })));
+		const list = { x: r.x, y: top, w: r.w, h: r.y + r.h - top };
 		const found = M.cookable(h.store, h.today()).filter((c) => !kitchen || c.r.ch === kitchen);
 		if (!found.length) return nothing(g, list, M.recipes(h.store).length ? 'Nothing within two ingredients of what you have.' : 'No recipes yet.');
 		const [from, to] = pager(g, h, list, 'cook', found.length, 2);
@@ -93,9 +101,8 @@ export function larder(): Book {
 
 	function shelfOfRecipes(g: Grid, h: Host, r: Rect) {
 		const all = M.recipes(h.store).filter((x) => !kitchen || x.ch === kitchen);
-		let x = r.x;
-		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; k.turn('recipes'); }, kitchen === id) + (r.w >= 34 ? 1 : 0);
-		const list = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 };
+		const top = k.row(g, h, { ...r, h: 4 }, kitchens(M.recipes(h.store)).map(([label, id]) => ({ label, on: kitchen === id, tap: () => { kitchen = kitchen === id ? '' : id; k.turn('recipes'); } })));
+		const list = { x: r.x, y: top, w: r.w, h: r.y + r.h - top };
 		if (!all.length) return nothing(g, list, 'No recipes yet.');
 		const [from, to] = pager(g, h, list, 'recipes', all.length, 2);
 		all.slice(from, to).forEach((rec, i) => {
@@ -190,9 +197,22 @@ export function larder(): Book {
 		rule(g, s, x, y + 5, w);
 		y += 6;
 		const end = left.y + left.h;
+		const typing = h.typing();
+		if (!detail && typing === null) {
+			const now = h.today(), stock = M.stock(h.store);
+			const soon = stock.filter(([, it]) => { const e = M.estimate(it, now); if (e <= 0) return false; const l = M.L.daysLeft(it, now), r = M.lasts(it, now); return (l !== null && l <= 3) || (r !== null && r <= 3); }).length;
+			const ready = M.cookable(h.store, now, 0).length;
+			const buy = Object.keys(M.shopping(h.store)).length;
+			gauges(g, s, x, y, w, [
+				{ n: soon, label: 'use soon', ink: soon ? s.warn : s.dim, tap: () => { tab = 'Pantry'; look(h, {}); } },
+				{ n: ready, label: 'cook now', ink: s.good, tap: () => { tab = 'Cook'; look(h, {}); } },
+				{ n: buy, label: 'to buy', tap: () => { tab = 'Shop'; look(h, {}); } }
+			]);
+			rule(g, s, x, y + 3, w);
+			y += 4;
+		}
 		let body = { x, y, w, h: end - 3 - y };
 
-		const typing = h.typing();
 		if (typing !== null && prompt) {
 			heading(g, s, x, y, w, prompt.label);
 			g.text(x, y + 2, (typing + '_').slice(-w), s.ink);

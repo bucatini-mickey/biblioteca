@@ -8,7 +8,8 @@ import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
 import { pic, blackletter, name, wrap, CW, CH } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, kit, type Block } from '../../shell/kit.ts';
+import { corner, dock, gauges, kit, type Block } from '../../shell/kit.ts';
+import type { Appt } from './ics.ts';
 import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, RAVEN } from './art.ts';
 import * as M from './model.ts';
 
@@ -20,9 +21,15 @@ const KOANS = [
 	{ lines: ['A monk asked Joshu why the', 'founder came from the west.', 'Joshu said: The oak tree in', 'the garden.'], from: 'Gateless Gate, case 37' }
 ];
 
+/** The canonical hours a clock time falls in, so the day's appointments read as a horarium. */
+const HORARIUM: [string, number][] = [['Vigils', 0], ['Lauds', 6], ['Terce', 9], ['Sext', 12], ['None', 15], ['Vespers', 18], ['Compline', 21]];
+const hourOf = (hhmm: string) => { const h = Number(hhmm.slice(0, 2)); return [...HORARIUM].reverse().find(([, from]) => h >= from)![0]; };
+
 export function hours(): Book {
 	const west = kit(WEST), east = kit(EAST);
-	let leaf: 'work' | 'sit' = 'work';
+	let leaf: 'work' | 'day' | 'sit' = 'work';
+	/** On a wide screen the right-hand leaf: the day's appointments or the practice. */
+	let right: 'day' | 'sit' = 'sit';
 	let picked = '';
 	let adding: number | null = null;
 	let section = '';
@@ -233,6 +240,57 @@ export function hours(): Book {
 		if (routine) east.tap(g, h, x, r.y + r.h - 1, 'Before you start', () => { safety = true; east.turn('safety'); });
 	}
 
+	/** The day as a horarium: appointments under the hour they fall in, titles only, then tomorrow in brief. */
+	function day(g: Grid, h: Host, r: Rect) {
+		const s = WEST, { x, w } = r;
+		const cal = h.store.get<{ fetched: number; events: Appt[] }>('calendar', 'week');
+		const today = M.dayOf(h.today()), now = h.today();
+		const tomorrow = M.dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+		let y = r.y;
+		if (!cal) {
+			const lines = [
+				'No calendar yet.',
+				'',
+				'In Google Calendar on a computer: Settings, your calendar, "Secret address in iCal format". Copy it into the file calendar-url.txt in the Library data folder on Rosemary.',
+				'',
+				'Rosemary then copies the next two weeks here: times and titles only, nothing else.'
+			];
+			for (const l of lines.flatMap((t) => (t ? wrap(t, w) : ['']))) g.text(x, y++, l, l === 'No calendar yet.' ? s.accent : s.ink);
+			return;
+		}
+		const on = (d: string) => cal.events.filter((e) => e.start.slice(0, 10) <= d && e.end.slice(0, 10) >= d && !(e.end.slice(0, 10) === d && e.end.slice(11) === '00:00' && e.start.slice(0, 10) < d));
+		const mine = on(today), next = mine.find((e) => !e.allDay && e.end.slice(11) > `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` && e.start.slice(0, 10) === today);
+		gauges(g, s, x, y, w, [
+			{ n: mine.length, label: 'today' },
+			{ n: next ? next.start.slice(11) : '-', label: next ? 'next' : 'nothing left', ink: next ? s.accent : s.dim }
+		]);
+		y += 4;
+		const end = r.y + r.h - 4;
+		const room = Math.max(1, end - y);
+		const lines: [string, string, number][] = [];
+		for (const e of mine.filter((e) => e.allDay)) lines.push(['all day', e.title, s.ink]);
+		let hourShown = '';
+		for (const e of mine.filter((e) => !e.allDay)) {
+			const name_ = hourOf(e.start.slice(0, 10) < today ? '00:00' : e.start.slice(11));
+			if (name_ !== hourShown) { lines.push([name_, '', s.accent]); hourShown = name_; }
+			lines.push([e.start.slice(0, 10) < today ? '...' : e.start.slice(11), e.title, s.ink]);
+		}
+		if (!lines.length) lines.push(['', 'Nothing in the calendar today.', s.dim]);
+		const shown = lines.length > room ? lines.slice(0, room - 1) : lines;
+		for (const [left, text, ink] of shown) {
+			if (!text) { g.text(x, y++, left, ink); continue; }
+			g.text(x + 1, y, left, s.dim);
+			g.text(x + 9, y++, text.slice(0, w - 9), ink);
+		}
+		if (lines.length > shown.length) g.text(x + 9, y++, `and ${lines.length - shown.length} more`, s.dim);
+		const tom = on(tomorrow);
+		const foot = r.y + r.h - 3;
+		g.text(x, foot, `Tomorrow: ${tom.length ? tom.length + ' in the calendar' : 'clear'}`, s.accent);
+		if (tom[0]) g.text(x, foot + 1, `${tom[0].allDay ? 'all day' : tom[0].start.slice(11)} ${tom[0].title}`.slice(0, w), s.dim);
+		const age = Math.round((Date.now() - cal.fetched) / 3600000);
+		g.text(x, foot + 2, age < 1 ? 'copied within the hour' : `copied ${age} h ago`, s.dim);
+	}
+
 	function head(g: Grid, h: Host, wide: boolean, x: number, w: number) {
 		const s = !wide && leaf === 'sit' ? EAST : WEST;
 		// one step back at a time, from whatever the page in view has open
@@ -242,33 +300,39 @@ export function hours(): Book {
 		corner(g, s, x, 1, () => { picked = section = ''; safety = false; timer = null; h.go('shelf'); }, back);
 		blackletter(g, { x, y: 2, w }, 'Book of Hours', s.accent);
 		if (wide) return;
-		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));
+		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));
 	}
 
 	return {
 		id: 'hours',
 		title: 'Book of Hours',
-		dialect: () => (leaf === 'work' ? WEST : EAST),
+		dialect: () => (leaf === 'sit' ? EAST : WEST),
 		draw(g: Grid, h: Host) {
 			const wide = g.cols >= 76;
 			if (!wide) {
-				const s = leaf === 'work' ? WEST : EAST;
+				const s = leaf === 'sit' ? EAST : WEST;
 				g.clear(s.ink, s.ground);
 				head(g, h, false, 1, g.cols - 2);
 				if (leaf === 'work') {
 					cloister(g, 0, g.cols, 5);
 					work(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
+				} else if (leaf === 'day') {
+					cloister(g, 0, g.cols, 5);
+					day(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
 				} else sit(g, h, { x: 1, y: 6, w: g.cols - 2, h: g.rows - 10 });
 				return;
 			}
 			const half = Math.floor(g.cols / 2);
 			g.clear(WEST.ink, WEST.ground);
-			g.fill({ x: half, y: 0, w: g.cols - half, h: g.rows }, ' ', EAST.ink, EAST.ground);
+			const rs = right === 'sit' ? EAST : WEST;
+			g.fill({ x: half, y: 0, w: g.cols - half, h: g.rows }, ' ', rs.ink, rs.ground);
 			const w = Math.min(34, half - 4), x = Math.floor((half - w) / 2);
 			head(g, h, true, x, w);
 			cloister(g, 0, half, 4);
 			work(g, h, { x, y: 5, w, h: g.rows - 5 });
-			sit(g, h, { x: half + x, y: 2, w, h: g.rows - 3 });
+			if (right === 'sit') sit(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
+			else day(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
+			dock(g, rs, half + x, w, g.rows, ([['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === right, tap: () => { right = key; } })));
 		}
 	};
 }

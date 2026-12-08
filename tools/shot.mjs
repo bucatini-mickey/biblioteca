@@ -48,7 +48,7 @@ const tap = async (label) => {
 
 for (const [w, h] of [[390, 780], [1280, 800]]) {
 	await size(w, h);
-	for (const p of ['shelf', 'larder', 'hours', 'forrester', 'rosetta', 'keys']) {
+	for (const p of ['shelf', 'larder', 'hours', 'forrester', 'rosetta', 'keys', 'reel', 'dispatch']) {
 		await open(p === 'shelf' ? '' : `#${p}`);
 		await save(`${p}-${w}.png`);
 	}
@@ -57,11 +57,12 @@ for (const [w, h] of [[390, 780], [1280, 800]]) {
 await size(390, 780);
 await open('');
 await tap('Larder and Stove');
-await tap('Add food');
-await send('Input.insertText', { text: '2 tins coconut milk' });
+await tap('Tell the larder');
+await send('Input.insertText', { text: 'I now have maybe half a can of coconut milk, and we are out of eggs' });
 await sleep(200);
 await save('walk-typing.png');
 await tap('Save');
+await save('walk-told.png');
 await tap('Cook');
 await save('walk-cook.png');
 const ready = (await send('Runtime.evaluate', { expression: `!!window.library.where('ready')`, returnByValue: true })).result.value;
@@ -149,6 +150,30 @@ await tap('Send');
 await save('morse-send.png');
 await tap('Table');
 await save('morse-table.png');
+
+// the new books: the day's calendar, the film ledger and the queue's scroll
+await open('#hours');
+await tap('Day');
+await save('hours-day.png');
+await open('#reel');
+await tap('Diary');
+await save('reel-diary.png');
+await tap('Lists');
+await tap('Action');
+await save('reel-list.png');
+await tap('Pick');
+await save('reel-moods.png');
+await tap('Botanical & honey');
+await save('reel-picks.png');
+await tap('Pick one for me');
+await save('reel-card.png');
+await open('#dispatch');
+await tap('Queue');
+await save('dispatch-queue.png');
+await tap('Decide');
+await save('dispatch-decide.png');
+await tap('Done');
+await save('dispatch-done.png');
 
 // what was added is still there after the page is closed and opened again
 await open('#larder');
@@ -266,6 +291,8 @@ await sheet('sheet-course', 4, 390, [['Welsh card', 'course-card.png'], ['Shown'
 await sheet('sheet-new', 4, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-added.png'], ['Hours: Sit', 'sit-390.png'], ['Practice', 'sit-timer.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 4, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png'], ['Shelf, linked', 'shelf-synced.png']]);
+await sheet('sheet-books', 4, 390, [['Told the larder', 'walk-told.png'], ['Hours: Day', 'hours-day.png'], ['Reel Ledger', 'reel-390.png'], ['Diary', 'reel-diary.png'], ['A list', 'reel-list.png'], ['Moods', 'reel-moods.png'], ['Picks', 'reel-picks.png'], ['Picked', 'reel-card.png'], ['The Dispatch', 'dispatch-390.png'], ['Queue', 'dispatch-queue.png'], ['Decide', 'dispatch-decide.png'], ['Done', 'dispatch-done.png']]);
+await sheet('sheet-wide', 2, 640, [['Reel Ledger', 'reel-1280.png'], ['The Dispatch', 'dispatch-1280.png'], ['Larder', 'larder-1280.png'], ['Hours', 'hours-1280.png']]);
 await sheet('sheet-laptop', 2, 640, [['Shelf', 'shelf-1280.png'], ['Hours', 'hours-1280.png'], ['Larder', 'larder-1280.png'], ['Keys', 'keys-1280.png']]);
 
 ws.close();
