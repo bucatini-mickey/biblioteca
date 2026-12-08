@@ -78,7 +78,7 @@ if (existsSync(atlasFile)) {
 		picks[m.id] = unseen.map((f) => ({ f, s: B64.indexOf(f[col.moods][i] ?? 'A') / 63 }))
 			.filter((x) => x.s > 0 && (!m.rt_max || x.f[col.rt] <= m.rt_max))
 			.map((x) => ({ ...x, k: 0.55 * x.s + 0.3 * x.f[col.taste] + 0.15 * x.f[col.qual] })).sort((a, b) => b.k - a.k).slice(0, 30)
-			.map(({ f, s }) => { const k = key(f[col.t], f[col.y]); return { t: f[col.t], y: f[col.y], rt: f[col.rt], dir: f[col.dir] || undefined, c: f[col.c] || undefined, wl: f[col.wl] || wlSet.has(k) ? 1 : undefined, seen: seenSet.has(k) ? 1 : undefined, own: ownSet.has(k) ? 1 : undefined, hi: hiSet.has(k) ? 1 : undefined, s: Math.round(s * 100) }; });
+			.map(({ f, s }) => { const k = key(f[col.t], f[col.y]); return { t: f[col.t], y: f[col.y], lb: f[col.lb] || undefined, rt: f[col.rt], dir: f[col.dir] || undefined, c: f[col.c] || undefined, wl: f[col.wl] || wlSet.has(k) ? 1 : undefined, seen: seenSet.has(k) ? 1 : undefined, own: ownSet.has(k) ? 1 : undefined, hi: hiSet.has(k) ? 1 : undefined, s: Math.round(s * 100) }; });
 	});
 }
 

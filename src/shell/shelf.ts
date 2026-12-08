@@ -38,7 +38,7 @@ const TOOLS: Record<string, Tool> = {
 
 export interface Volume { id: string; lines: string[]; leather: number; ink?: number; label: number; wide: number; short: number }
 export const VOLUMES: Volume[] = [
-	{ id: 'larder', lines: ['Penus'], leather: 11, label: 9, wide: 6, short: 0 },
+	{ id: 'larder', lines: ['Cellarium'], leather: 11, label: 9, wide: 6, short: 0 },
 	{ id: 'forrester', lines: ['Sylva'], leather: 15, label: 11, wide: 6, short: 0 },
 	{ id: 'reel', lines: ['Reel', 'Ledger'], leather: 13, label: 0, wide: 6, short: 1 },
 	{ id: 'rosetta', lines: ['Rosetta'], leather: 2, label: 0, wide: 6, short: 0 },
@@ -270,6 +270,32 @@ function andon(g: Grid, r: Rect, moment: number, lit = true) {
 	p.paint();
 }
 
+/** A small chest with gilt corners and a hasp: padlocked when shut; open, its lid thrown back and gold inside. */
+function chest(g: Grid, r: Rect, open: boolean) {
+	const p = new Plate(g, CW, CH, r);
+	const W = Math.min(r.w * CW - 8, 44), x0 = Math.round((r.x + r.w / 2) * CW - W / 2), foot = (r.y + r.h) * CH - 2, H = 20, top = foot - H;
+	const box = (x: number, y: number, w: number, h: number, ink: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.set(x + i, y + j, ink); };
+	// the body: wood, dark edges, a gilt band and gilt corners
+	box(x0, top, W, H, LACQUER); box(x0 + 2, top + 2, W - 4, H - 4, REVEAL);
+	for (let i = 2; i < W - 2; i += 5) box(x0 + i, top + 2, 1, H - 4, LACQUER); // its boards
+	box(x0, top + 8, W, 2, GILT);
+	for (const cx of [x0, x0 + W - 4]) { box(cx, top, 4, 4, GILT); box(cx, foot - 3, 4, 4, GILT); }
+	if (open) {
+		// the lid thrown back, and the glint of what is inside
+		box(x0 + 1, top - 12, W - 2, 3, LACQUER); box(x0 + 3, top - 9, W - 6, 9, IRON);
+		for (let i = 6; i < W - 6; i += 4) box(x0 + i, top - 4 + ((i / 4) % 2), 3, 2, GILT);
+		box(x0 + 2, top - 1, W - 4, 1, GILT_DARK);
+	} else {
+		// the lid shut, the hasp down, a padlock on it
+		box(x0 - 1, top - 4, W + 2, 4, LACQUER); box(x0, top - 3, W, 2, REVEAL);
+		const cx = x0 + Math.floor(W / 2);
+		box(cx - 2, top - 2, 4, 9, GILT_DARK);
+		box(cx - 4, top + 5, 9, 7, GILT); p.set(cx, top + 8, IRON); p.set(cx, top + 9, IRON);
+		for (let t = 0; t <= 10; t++) { const a = Math.PI * (t / 10); p.set(cx + Math.round(Math.cos(a) * 3), top + 4 - Math.round(Math.sin(a) * 4), GILT_DARK); }
+	}
+	p.paint();
+}
+
 /** A bonsai in a shallow glazed pot: a leaning pine, its foliage in clouds. */
 function bonsai(g: Grid, r: Rect) {
 	const p = new Plate(g, CW, CH, r);
@@ -323,14 +349,14 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 		});
 		if (kept) {
 			post(g, { x: x0 + room, y, w: 1, h: bay });
-			// the lantern is the lock: dark while the key is shut, lit once it is open; a tap does what is due
-			const nr = { x: x0 + room + 1, y, w: kept, h: bay };
-			andon(g, nr, moment, foot.act?.label !== 'Unlock');
+			// the lantern stands on a small locked chest: the chest is the lock, shut while the key is, its lid up
+			// once it is open; a tap does what is due (unlock, or sync)
+			const low = 3, nr = { x: x0 + room + 1, y, w: kept, h: bay - low }, cr = { x: nr.x, y: y + bay - low, w: kept, h: low };
+			andon(g, nr, moment);
+			chest(g, cr, foot.act?.label !== 'Unlock');
 			if (foot.act) {
-				const word = foot.act.label.slice(0, kept);
-				g.text(nr.x + Math.floor((kept - word.length) / 2), y + 1, word, 6, 0);
-				name(g, nr.x, y + 1, foot.act.label);
-				g.hit(nr, foot.act.tap);
+				name(g, cr.x, cr.y, foot.act.label);
+				g.hit(cr, foot.act.tap);
 			}
 		}
 		rail(g, { x: 0, y: y + bay, w: W, h: 1 });

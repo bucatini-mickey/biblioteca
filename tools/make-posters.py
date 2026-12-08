@@ -1,4 +1,4 @@
-# py tools/make-posters.py <image> <"Title|Year"> [<image> <"Title|Year"> ...]
+# py tools/make-posters.py [--banner] <image> <"Title|Year"> [<image> <"Title|Year"> ...]
 # Rosemary only: the user's custom Letterboxd posters as small 8-bit pictures. Each is cut to 36 x 56 (drawn with
 # each pixel doubled), lifted a little in contrast and colour, cut down to its own 16 colours chosen from the
 # 150-colour cube the app knows (src/core/tiles.ts CUBE), and dithered with a light ordered (Bayer) pattern, the
@@ -23,8 +23,12 @@ def cube_of(rgb):
 		return (STEPS[0].index(v), STEPS[1].index(v), STEPS[2].index(v))
 	return tuple(near(ch, c) for ch, c in enumerate(rgb))
 
-def poster(path):
+def poster(path, W=W, H=H):
 	im = Image.open(path).convert('RGB')
+	# cut to the picture's shape about its middle (a banner from a 16:9 backdrop keeps its centre band)
+	iw, ih = im.size
+	if iw * H > ih * W: cw = ih * W // H; im = im.crop(((iw - cw) // 2, 0, (iw - cw) // 2 + cw, ih))
+	elif iw * H < ih * W: chh = iw * H // W; top = (ih - chh) * 2 // 5; im = im.crop((0, top, iw, top + chh))
 	im = ImageEnhance.Contrast(im).enhance(1.12)
 	im = ImageEnhance.Color(im).enhance(1.1)
 	im = im.resize((W, H), Image.LANCZOS)
@@ -56,7 +60,10 @@ if __name__ == '__main__':
 	out_path = Path(__file__).resolve().parent.parent / 'data' / 'reel-posters.json'
 	out = json.loads(out_path.read_text('utf-8')) if out_path.exists() else {}
 	args = sys.argv[1:]
+	# --banner: a wide strip (176 x 56, doubled) for the ledger's home, from a film's backdrop
+	size = (176, 56) if args[:1] == ['--banner'] else (W, H)
+	if args[:1] == ['--banner']: args = args[1:]
 	for img, key in zip(args[::2], args[1::2]):
-		out[key] = poster(img)
+		out[key] = poster(img, *size)
 		print(key, len(out[key]['pal']), 'colours')
 	out_path.write_text(json.dumps(out), 'utf-8')

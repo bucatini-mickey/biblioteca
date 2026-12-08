@@ -103,8 +103,34 @@ function rake(p: Plate, area: { x0: number; y0: number; x1: number; y1: number }
 		} else if (at && near < 10 && near >= 0) {
 			const ring = Math.round(near);
 			if (ring % 3 === 2) p.set(px, py, ring === 2 && at.waits ? 6 : 3);
-		} else if (near >= 11.5 && (py - area.y0) % 8 === 4 && (px >> 1) % 7) p.set(px, py, 3);
+		} else if (near >= 11.5 && ((py - area.y0 + Math.round(2 * Math.sin(px / 37))) % 8 + 8) % 8 === 4 && (px >> 1) % 7) p.set(px, py, 3);
 	}
+	// the kerb: a border of dark river pebbles laid round the gravel
+	const W = area.x1 - area.x0, H = area.y1 - area.y0;
+	const pebble = (cx: number, cy: number, n: number) => {
+		const rx = 3 + (n % 3), ry = 2 + (n % 2), ink = [1, 2, 0, 2][n % 4];
+		for (let j = -ry; j <= ry; j++) for (let i = -rx; i <= rx; i++) if ((i / rx) ** 2 + (j / ry) ** 2 <= 1) p.set(cx + i, cy + j, j < -ry / 2 && i < 0 ? 3 : ink);
+	};
+	let n = 0;
+	for (let x = area.x0 + 4; x < area.x1 - 3; x += 7 + (n % 3)) { pebble(x, area.y0 + 3, n++); pebble(x + 2, area.y1 - 4, n++); }
+	for (let y = area.y0 + 10; y < area.y1 - 8; y += 6 + (n % 3)) { pebble(area.x0 + 3, y, n++); pebble(area.x1 - 4, y + 2, n++); }
+	void W; void H;
+}
+
+/** A pine bough in sumi reaching in from a corner: its branch, then fans of needles. */
+function bough(p: Plate, x0: number, y0: number, len: number, dir: 1 | -1) {
+	let x = x0, y = y0;
+	const fan = (fx: number, fy: number, size: number) => {
+		// a cloud of needles: strokes fanned up and out from a point, darkest at the heart
+		for (let a = -1.35; a <= 1.35; a += 0.12) for (let r2 = 2; r2 < size; r2++) if ((r2 + Math.round(a * 10)) % 3) p.set(fx + Math.round(Math.sin(a) * r2 * 1.3), fy - Math.round(Math.cos(a) * r2 * 0.55), r2 > size - 3 ? 2 : r2 > size / 2 ? 1 : 0);
+	};
+	for (let t = 0; t < len; t++) {
+		x += dir; y -= 0.18 + Math.sin(t / 13) * 0.35;
+		const w = Math.max(1, Math.round(5 * (1 - t / len)));
+		for (let i = 0; i < w; i++) p.set(x, y + i, i === 0 ? 1 : 0);
+		if (t % 23 === 7) { const twig = t % 2 ? -1 : 1; for (let u = 0; u < 9; u++) p.set(x + dir * u, y + twig * u * 0.7, 0); fan(x + dir * 9, y + twig * 6, 12); }
+	}
+	fan(x, y, 14);
 }
 
 /** The queue's state as a vermilion seal: 進 go, 止 hold, 休 away. */
@@ -166,26 +192,33 @@ export function dispatch(): Book {
 	// ---- Garden ----------------------------------------------------------------------------------------------
 	function garden(g: Grid, h: Host, snap: Snapshot, r: Rect) {
 		const all = projectsOf(snap).sort((a, b) => weight(h, snap, b) - weight(h, snap, a) || a.localeCompare(b));
-		const per = r.w >= 34 ? 4 : 3, each = Math.floor(r.w / per), tall = 4;
+		const per = r.w >= 34 ? 4 : 3, each = Math.floor(r.w / per);
 		const held = rack(h, snap).muted;
-		const rows = Math.floor(r.h / tall);
+		// the stones take the room there is: taller rows (and bigger stones) when the screen has space for them
+		const need = Math.ceil(all.length / per), tall = Math.max(4, Math.min(9, Math.floor((r.h - 2) / Math.max(1, need))));
+		const rows = Math.floor((r.h - 1) / tall);
 		const shown = all.slice(0, rows * per);
-		const at = (i: number) => ({ x: r.x + (i % per) * each, y: r.y + Math.floor(i / per) * tall });
+		const at = (i: number) => ({ x: r.x + (i % per) * each, y: r.y + 1 + Math.floor(i / per) * tall });
+		const big = Math.min(tall / 4, (each * CW) / 2 / 13), used = Math.ceil(shown.length / per) * tall + 2;
 		// the gravel first, then the words over it, so each label sits on a clean patch
 		const plate = new Plate(g, CW, CH, r);
-		rake(plate, { x0: r.x * CW, y0: r.y * CH, x1: (r.x + r.w) * CW, y1: (r.y + Math.ceil(shown.length / per) * tall) * CH }, shown.map((p, i) => {
+		// the gravel runs to the foot of the page; a pine reaches over what the stones leave clear
+		const area = { x0: r.x * CW, y0: r.y * CH, x1: (r.x + r.w) * CW, y1: (r.y + r.h - 1) * CH };
+		rake(plate, area, shown.map((p, i) => {
 			const { x, y } = at(i), w = weight(h, snap, p);
-			return { cx: (x + each / 2) * CW, cy: (y + 1) * CH + 6, rx: 3.5 + w * 0.85, ry: 2 + w * 0.35, tall: 3 + w * 0.8, seed: hash(p) % 7, moss: MOSS[hash(p) % MOSS.length], waits: snap.items.some((it) => it.project === p), held: held.includes(p) };
+			return { cx: (x + each / 2) * CW, cy: (y + tall - 2) * CH - 6, rx: (3.5 + w * 0.85) * big, ry: (2 + w * 0.35) * big, tall: (3 + w * 0.8) * big, seed: hash(p) % 7, moss: MOSS[hash(p) % MOSS.length], waits: snap.items.some((it) => it.project === p), held: held.includes(p) };
 		}));
+		// a pine bough reaching over the gravel below the stones, where there is room
+		if (r.h - used >= 6) bough(plate, area.x1 - 6, area.y1 - 14, Math.min(200, (r.w * CW) * 0.6), -1);
 		plate.paint();
 		shown.forEach((p, i) => {
 			const { x, y } = at(i);
 			const waits = snap.items.filter((it) => it.project === p).length, ready = snap.tasks.filter((t) => t.project === p && t.status === 'queued').length;
 			const label = short(snap, p).slice(0, each - 1);
-			g.text(x + Math.floor((each - label.length) / 2), y + 2, label, held.includes(p) ? s.dim : s.ink);
-			name(g, x + Math.floor((each - label.length) / 2), y + 2, label);
+			g.text(x + Math.floor((each - label.length) / 2), y + tall - 2, label, held.includes(p) ? s.dim : s.ink);
+			name(g, x + Math.floor((each - label.length) / 2), y + tall - 2, label);
 			const [ch, n, ink] = held.includes(p) ? ['止', '', s.dim] : waits ? ['待', String(waits), s.accent] : ready ? ['備', String(ready), s.dim] : ['', '', 0];
-			if (ch) counted(g, x + Math.floor((each - 2 - n.length) / 2), y + 3, ch, n, ink);
+			if (ch) counted(g, x + Math.floor((each - 2 - n.length) / 2), y + tall - 1, ch, n, ink);
 			g.hit({ x, y, w: each, h: tall }, () => { project = p; task = ''; k.turn('ptasks'); h.redraw(); });
 		});
 	}

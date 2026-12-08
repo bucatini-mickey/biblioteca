@@ -43,6 +43,7 @@ export interface Fungus {
 }
 export interface Tree {
 	name: string; latin: string;
+	habit?: Told; bark?: Told; twig?: Told;
 	leaf?: Told; bud?: Told; flower_fruit?: Told; season?: Told; where?: Told; confused_with?: Told;
 	fungi?: { name: string; group?: string; note?: string }[];
 }
@@ -57,6 +58,8 @@ const GROUPS = {
 };
 const ORDER = ['deadly', 'avoid', 'table', 'dubious', 'protected'];
 const PART_NAMES: Record<string, string> = { cap: 'cap', gills: 'gills', underside: 'under', stem: 'stem', base: 'base', flesh: 'flesh', smell: 'smell', body: 'body', inside: 'inside', key: 'signs' };
+/** Words in a fungus's hosts that mean a tree here (conifers name the planted ones; broadleaf names none: too wide). */
+const TREE_WORDS: Record<string, string[]> = { 'english-oak': ['oak'], 'common-beech': ['beech'], 'silver-birch': ['birch'], 'scots-pine': ['pine', 'conifer'], 'norway-spruce': ['spruce', 'conifer'], 'european-larch': ['larch', 'conifer'], 'sweet-chestnut': ['chestnut'], 'goat-willow': ['willow'], 'small-leaved-lime': ['lime'] };
 const say = (t: Told | string | undefined) => (typeof t === 'string' ? t : t?.text ?? '');
 
 export function forrester(): Book {
@@ -79,10 +82,21 @@ export function forrester(): Book {
 	const keep = (h: Host, id: string, change: (r: Forage) => Forage) => h.store.put('forage', id, change(record(h, id)));
 	const month = (h: Host) => h.today().getMonth() + 1;
 	const today = (h: Host) => { const d = h.today(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-	/** The trees a fungus grows with: those whose page names it, or that its hosts name. */
-	function treesFor(h: Host, f: Fungus): [string, Tree][] {
+	/**
+	 * The trees a fungus grows with, in the order its hosts name them (the ones it grows with most first), then any
+	 * whose page names it. `main` marks those named before 'also', 'sometimes', 'occasionally' or 'rarely'.
+	 */
+	function treesFor(h: Host, f: Fungus): { id: string; t: Tree; main: boolean }[] {
 		const hosts = say(f.hosts).toLowerCase(), first = f.name.toLowerCase().split(/[ /]/)[0];
-		return trees(h).filter(([, t]) => (t.fungi ?? []).some((x) => x.name.toLowerCase().includes(first)) || t.name.toLowerCase().split(/[ ,(]/).some((w) => w.length > 3 && hosts.includes(w)));
+		const lesser = hosts.search(/\b(also|some|sometimes|occasionally|rarely|other)\b/);
+		const out: { id: string; t: Tree; main: boolean; at: number }[] = [];
+		for (const [id, t] of trees(h)) {
+			const words = [...t.name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && !['common', 'english', 'european', 'norway', 'scots', 'silver', 'small', 'leaved', 'sweet', 'goat'].includes(w)), ...(TREE_WORDS[id] ?? [])];
+			const at = Math.min(...words.map((w) => { const i = hosts.search(new RegExp(`\\b${w}`)); return i < 0 ? Infinity : i; }));
+			const named = (t.fungi ?? []).some((x) => x.name.toLowerCase().includes(first));
+			if (at < Infinity || named) out.push({ id, t, main: at < Infinity && (lesser < 0 || at < lesser), at: at < Infinity ? at : 1e6 });
+		}
+		return out.sort((a, b) => a.at - b.at || a.t.name.localeCompare(b.t.name));
 	}
 
 	// ---- one fungus to find: Find, Trees, Beware, Look, Record
@@ -97,6 +111,24 @@ export function forrester(): Book {
 			g.text(r.x + 7, y++, `${span(f.months) || '?'}${now ? ', in season now' : ''}`.slice(0, r.w - 7), now ? s.good : s.ink);
 			for (const l of wrap(say(f.season), r.w - 2).slice(0, 4)) g.text(r.x + 2, y++, l, s.dim);
 			y++;
+			// the trees to seek, each a tap to its page: what the wood you want looks like
+			const seek = treesFor(h, f);
+			if (seek.length) {
+				g.text(r.x, y, 'Seek', s.accent);
+				let tx = r.x + 7, lesser = false;
+				for (const { id: tid, t, main } of seek) {
+					const plain = t.name.replace(/ \(.*\)/, '').replace(/^(Common|English|European|Norway|Silver|Small-leaved|Goat) /, '');
+					const word = plain[0].toUpperCase() + plain.slice(1);
+					// the trees it grows with most first; then, after 'also', the rest
+					if (!main && !lesser) { lesser = true; y += 2; tx = r.x + 7; g.text(r.x + 1, y, 'also', s.dim); }
+					if (tx + word.length + 2 > r.x + r.w) { y += 2; tx = r.x + 7; }
+					if (y >= r.y + r.h - 4) break;
+					tx = k.tap(g, h, tx, y, word, () => { lookAt({ tree: tid }); h.redraw(); }, main) + 1;
+				}
+				y += 2;
+				for (const l of wrap('Tap a tree to learn to know it.', r.w).slice(0, 2)) g.text(r.x, y++, l, s.dim);
+				y++;
+			}
 			const blocks: Block[] = [
 				{ text: 'Where', ink: s.accent }, { text: say(f.habitat) || 'Not written.' },
 				...(f.hosts ? [{ text: 'With', ink: s.accent, gap: true }, { text: say(f.hosts) }] : []),
@@ -106,16 +138,27 @@ export function forrester(): Book {
 		} else if (leafOf === 'Trees') {
 			const list = treesFor(h, f);
 			let y = r.y;
-			for (const l of wrap(say(f.hosts) || 'No trees named: it grows in the open.', r.w).slice(0, 3)) g.text(r.x, y++, l, s.dim);
+			// the wood to look for, then each tree: where it grows, and how to know it (leaf, then bark)
+			for (const l of wrap(say(f.habitat), r.w).slice(0, 2)) g.text(r.x, y++, l, s.ink);
+			for (const l of wrap(say(f.hosts) || 'No trees named: it grows in the open.', r.w).slice(0, 2)) g.text(r.x, y++, l, s.dim);
 			y++;
-			const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-			const [from, to] = k.pager(g, h, body, 'leaf', list.length, 2);
-			list.slice(from, to).forEach(([tid, t], i) => {
-				const at = y + i * 2;
-				g.text(r.x, at, t.name.slice(0, r.w), s.ink);
-				g.text(r.x, at + 1, (t.fungi?.find((x) => x.name.toLowerCase().includes(f.name.toLowerCase().split(/[ /]/)[0]))?.note ?? t.latin).slice(0, r.w), s.dim);
+			const each = 7, body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
+			const [from, to] = k.pager(g, h, body, 'leaf', list.length, each);
+			const first = f.name.toLowerCase().split(/[ /]/)[0];
+			list.slice(from, to).forEach(({ id: tid, t, main }, i) => {
+				const at = y + i * each;
+				g.text(r.x, at, t.name.slice(0, r.w - 6), main ? s.good : s.ink);
+				g.text(r.x + r.w - 5, at, 'see >', s.accent);
+				g.text(r.x + 2, at + 1, t.latin.slice(0, r.w - 2), s.dim);
+				const note = t.fungi?.find((x) => x.name.toLowerCase().includes(first))?.note;
+				const lines = [
+					...wrap(`Where: ${say(t.where)}`, r.w - 2).slice(0, 2),
+					...wrap(`Know it: ${[say(t.leaf), say(t.bark)].filter(Boolean).join(' Bark: ')}`, r.w - 2).slice(0, note ? 2 : 3),
+					...(note ? wrap(note, r.w - 2).slice(0, 1) : [])
+				];
+				lines.slice(0, 5).forEach((l, j) => g.text(r.x + 2, at + 2 + j, l, j < 2 ? s.ink : s.dim));
 				name(g, r.x, at, t.name);
-				g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ tree: tid }); h.redraw(); });
+				g.hit({ x: r.x, y: at, w: r.w, h: each - 1 }, () => { lookAt({ tree: tid }); h.redraw(); });
 			});
 		} else if (leafOf === 'Beware') {
 			const like = f.lookalikes ?? [];
@@ -281,7 +324,7 @@ export function forrester(): Book {
 		rule(g, s, x, y, w);
 		y += 1;
 		const whole = id === 'english-oak' ? 'oak' : id === 'silver-birch' ? 'birch' : null;
-		const told: [string, Told | undefined][] = [['leaf', t.leaf], ['bud', t.bud], ['fruit', t.flower_fruit], ['season', t.season], ['where', t.where], ['like', t.confused_with]];
+		const told: [string, Told | undefined][] = [['where', t.where], ['leaf', t.leaf], ['bark', t.bark], ['shape', t.habit], ['bud', t.bud], ['twig', t.twig], ['fruit', t.flower_fruit], ['season', t.season], ['like', t.confused_with]];
 		const names = [...told.filter(([, v]) => v).map(([key]) => key), ...(t.fungi?.length ? ['fungi'] : []), ...(whole ? ['whole'] : [])];
 		if (!names.includes(part)) part = names[0];
 		const foot = g.rows - 3;

@@ -22,18 +22,63 @@ const s = INTERTITLE;
 
 interface Film { t: string; y?: number; r?: number; on?: string; u?: string }
 interface Entry { d: string; t: string; y?: number; r?: number; re?: boolean; tg?: string[] }
-interface List { id: string; name: string; about?: string; tg?: string[]; url?: string; films: Film[] }
+interface List { id: string; name: string; about?: string; on?: string; tg?: string[]; url?: string; films: Film[] }
 /** A custom poster made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal, pal
  * numbers in the picture cube (ink PICTURE + n); s how many screen pixels each of its pixels wants. Older ones have no pal. */
 interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string }
 const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
 interface Mood { id: string; name: string; group: string; blurb: string }
-interface Pick { t: string; y: number; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
+interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
 const STANDING = [['hi', 10, 'soon'], ['own', 6, 'owned'], ['wl', 8, 'watchlist'], ['seen', 7, 'seen']] as const;
 const standing = (f: Pick) => STANDING.find(([k]) => f[k]);
 
 type Tab = 'Home' | 'Diary' | 'Films' | 'Lists' | 'Pick';
+
+/**
+ * How the lists are shelved, after the old Film page on the hobby site: sections, then folds, then lists. A node
+ * picks its lists by tag (a tag catches its deeper tags, 'picks' catches 'picks:genre', unless exact); 'rest'
+ * skips lists already shown earlier in the same fold. Decades and Challenges are made from the lists themselves,
+ * and the two tag trees nest by colon.
+ */
+interface Shelf { t: string; kids?: Shelf[]; q?: (l: List) => boolean; rest?: boolean; sort?: (a: List, b: List) => number; make?: 'decades' | 'challenges' | 'list-tags' | 'film-tags' | 'other'; id?: string }
+const has = (l: List, tag: string, exact = false) => (l.tg ?? []).some((g) => g === tag || (!exact && g.startsWith(tag + ':')));
+const tagged = (tag: string, exact = false) => (l: List) => has(l, tag, exact);
+const DECADE = /^(\d{4})s top 4$/i;
+const SEASONS = ['spring', 'summer', 'autumn', 'winter'];
+const SHELVES: Shelf[] = [
+	{ t: 'Favourites', kids: [
+		{ t: '4 favourites', id: '4-favourites' },
+		{ t: 'Top 4s', kids: [
+			{ t: 'By decade', q: (l) => DECADE.test(l.name.trim()) },
+			{ t: 'Other top 4s', q: tagged('top4'), rest: true }] },
+		{ t: 'Decade favourites', q: tagged('era') },
+		{ t: 'My personal picks', q: tagged('picks', true) },
+		{ t: 'Genre favourites', q: tagged('picks:genre') },
+		{ t: 'Nation or culture', q: tagged('picks:culture') }] },
+	{ t: 'Decades', make: 'decades' },
+	{ t: 'Browse', kids: [
+		{ t: 'Featured', q: tagged('featured') },
+		{ t: 'Particular moods', q: tagged('browse:moods') },
+		{ t: 'Story archetypes', q: tagged('browse:archetype') },
+		{ t: 'Seasons', q: tagged('browse:seasons'), sort: (a, b) => SEASONS.findIndex((x) => a.name.toLowerCase().includes(x)) - SEASONS.findIndex((x) => b.name.toLowerCase().includes(x)) }] },
+	{ t: 'Challenges', make: 'challenges' },
+	{ t: 'Rankings', kids: [
+		{ t: 'Directors', q: (l) => has(l, 'rank:director') || /^ranking/i.test(l.id) && !has(l, 'rank:series') },
+		{ t: 'Series', q: tagged('rank:series') },
+		{ t: 'Other rankings', q: tagged('rank'), rest: true }] },
+	{ t: 'Collection', kids: [
+		{ t: 'My physical collection', id: 'my-physical-collection' },
+		{ t: 'Blu-ray wishlists', q: tagged('wishlist') }] },
+	{ t: 'For friends', q: tagged('recom:friends') },
+	{ t: 'Every list tag', make: 'list-tags' },
+	{ t: 'Every film tag', make: 'film-tags' },
+	{ t: 'Other lists', make: 'other' }
+];
+/** A challenge's month, from its name's pun (Gothtober, Lovember) or the day it was made. */
+const PUNS: [RegExp, number][] = [[/uary$/i, 1], [/march$/i, 3], [/pril$/i, 4], [/may$/i, 5], [/june$/i, 6], [/july$/i, 7], [/gust$/i, 8], [/tember$/i, 9], [/tober$/i, 10], [/vember$/i, 11], [/ember$/i, 12]];
+const challenge = (l: List) => PUNS.some(([re]) => re.test(l.name.trim())) || has(l, 'challenge') || has(l, 'event');
+const monthOf = (l: List) => PUNS.find(([re]) => re.test(l.name.trim()))?.[1] ?? Number((l.on ?? '').slice(5, 7) || 1);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** A five-pointed star in one cell; `half` keeps its left side only. */
@@ -88,7 +133,6 @@ export function reel(): Book {
 	let order: 'Best' | 'A-Z' | 'Newest' = 'Best';
 	let drawn: Pick | null = null;
 	let path: string[] = [];
-	let by: 'Lists' | 'Tags' = 'Lists';
 
 	const get = <T,>(h: Host, key: string) => h.store.get<T>('reel', key);
 
@@ -100,6 +144,39 @@ export function reel(): Book {
 		stars(g, x + w - right + 1, y, f.r);
 	}
 
+	/** Pictures in a row, each as wide as the row allows (up to its own size), sampled down if it must be; returns the rows used. */
+	function pictures(g: Grid, r: Rect, y: number, items: { a: Poster; label: string }[], across = 4) {
+		const pw = Math.min(9, Math.floor((r.w - (across - 1)) / across)), gap = across > 1 ? Math.floor((r.w - pw * across) / (across - 1)) : 0;
+		const plate = new Plate(g, CW, CH);
+		let tall = 0;
+		items.slice(0, across).forEach(({ a, label }, i) => {
+			const tw = Math.min(a.w * (a.s ?? 1), pw * CW), th = Math.round((a.h * tw) / a.w);
+			const x0 = (r.x + i * (pw + gap)) * CW, y0 = y * CH;
+			for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, inkAt(a, Math.floor((k2 * a.w) / tw), Math.floor((j * a.h) / th)));
+			name(g, r.x + i * (pw + gap), y, label);
+			tall = Math.max(tall, th);
+		});
+		plate.paint();
+		return Math.ceil(tall / CH);
+	}
+
+	/** A wide picture across the page: one favourite's backdrop, a different one each day. */
+	function banner(g: Grid, h: Host, r: Rect, y: number, favs: Film[], posters: Record<string, Poster>) {
+		const day = Math.floor(h.today().getTime() / 864e5);
+		const have = favs.filter((f) => posters[`banner:${f.t}|${f.y}`]);
+		if (!have.length) return 0;
+		const f = have[day % have.length], a = posters[`banner:${f.t}|${f.y}`];
+		const tw = Math.min(a.w * (a.s ?? 1), r.w * CW), th = Math.round((a.h * tw) / a.w), x0 = r.x * CW + Math.floor((r.w * CW - tw) / 2);
+		const plate = new Plate(g, CW, CH);
+		for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) plate.set(x0 + i, y * CH + j, inkAt(a, Math.floor((i * a.w) / tw), Math.floor((j * a.h) / th)));
+		plate.paint();
+		const rows = Math.ceil(th / CH);
+		const cap = `${f.t}, ${f.y}`;
+		g.text(r.x + r.w - Math.min(cap.length, r.w), y + rows, cap.slice(0, r.w), s.dim);
+		name(g, r.x, y, cap);
+		return rows + 1;
+	}
+
 	function profile(g: Grid, h: Host, r: Rect) {
 		const p = get<{ joined: string; user: string; favourites: Film[] }>(h, 'profile');
 		const films = get<Film[]>(h, 'films') ?? [];
@@ -107,24 +184,15 @@ export function reel(): Book {
 		if (!p) return void g.text(r.x, y, 'No films yet.', s.dim);
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
-		g.text(r.x, y++, 'Four favourites', s.accent);
 		const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
 		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
-		// four across, each as wide as the row allows (up to its own 72 px), sampled down if it must be
-		const pw = Math.min(9, Math.floor((r.w - 3) / 4)), gap = Math.floor((r.w - pw * 4) / 3);
+		// a banner only when the page is tall enough to keep the favourites and the ratings under it
+		if (r.h >= 34) { y += banner(g, h, r, y, favs, posters); y++; }
+		g.text(r.x, y++, 'Four favourites', s.accent);
 		if (art.every(Boolean)) {
 			// the user's own posters, 8-bit in the ledger's inks
-			const plate = new Plate(g, CW, CH);
-			let tall = 0;
-			favs.forEach((f, i) => {
-				const a = art[i]!, tw = Math.min(a.w * (a.s ?? 1), pw * CW), th = Math.round((a.h * tw) / a.w);
-				const x0 = (r.x + i * (pw + gap)) * CW, y0 = (y + 1) * CH;
-				for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, inkAt(a, Math.floor((k2 * a.w) / tw), Math.floor((j * a.h) / th)));
-				name(g, r.x + i * (pw + gap), y + 1, f.t);
-				tall = Math.max(tall, th);
-			});
-			plate.paint();
-			y += 2 + Math.ceil(tall / CH);
+			y += 1 + pictures(g, r, y + 1, favs.map((f, i) => ({ a: art[i]!, label: f.t })));
+			y++;
 		} else {
 			const each = Math.floor(r.w / 2);
 			favs.forEach((f, i) => {
@@ -180,9 +248,13 @@ export function reel(): Book {
 		const open = all.find((l) => l.id === list);
 		if (open) {
 			let y = r.y;
-			g.text(r.x, y++, open.name.slice(0, r.w), s.accent);
+			wrap(open.name.trim(), r.w).slice(0, 2).forEach((l) => g.text(r.x, y++, l, s.accent));
 			if (open.tg?.length) g.text(r.x, y++, open.tg.filter((t) => !t.startsWith('with:')).join('  ').slice(0, r.w), s.dim);
-			if (open.url && h.open) { k.tap(g, h, r.x, y, 'Open on Letterboxd', () => h.open!(open.url!)); y += 2; }
+			if (open.url && h.open) { k.tap(g, h, r.x, y + 1, 'Open on Letterboxd', () => h.open!(open.url!)); y += 3; }
+			// a short list (a top 4) shows its films' posters, where Rosemary has made them
+			const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
+			const art = open.films.map((f) => ({ a: posters[`${f.t}|${f.y}`], label: f.t })).filter((x) => x.a) as { a: Poster; label: string }[];
+			if (open.films.length <= 8 && art.length >= Math.min(4, open.films.length) && r.y + r.h - y > 14) { y++; y += pictures(g, r, y, art) + 1; }
 			const about = open.about ? wrap(open.about, r.w).slice(0, 3) : [];
 			about.forEach((l) => g.text(r.x, y++, l, s.dim));
 			y++;
@@ -191,33 +263,71 @@ export function reel(): Book {
 			open.films.slice(from, to).forEach((f, i) => line(g, r.x, y + i, r.w, f, `${String(from + i + 1).padStart(3)} `));
 			return;
 		}
-		tree(g, h, r, all);
+		shelves(g, h, r, all);
 	}
 
-	/** Lists and film tags as a tree: 'rank:director' files a list under rank, then director. */
-	function tree(g: Grid, h: Host, r: Rect, all: List[]) {
-		let y = k.row(g, h, { ...r, h: 2 }, (['Lists', 'Tags'] as const).map((b) => ({ label: `By ${b === 'Lists' ? 'list tag' : 'film tag'}`, on: by === b, tap: () => { by = b; path = []; k.turn('tree'); } })));
-		// what is filed where: each item under each of its tags (private 'with:' tags left out)
-		type Item = { name: string; n?: number; id?: string; film?: Film };
-		const filed: [string[], Item][] = [];
-		if (by === 'Lists') for (const l of all) for (const t of l.tg?.length ? l.tg : ['untagged']) filed.push([t.split(':'), { name: l.name, n: l.films.length, id: l.id }]);
-		else {
-			const seen = new Map<string, Entry>();
-			for (const e of get<Entry[]>(h, 'diary') ?? []) for (const t of e.tg ?? []) {
-				if (t.startsWith('with:')) continue;
-				const id = `${t}|${e.t}|${e.y}`;
-				if (!seen.has(id)) { seen.set(id, e); filed.push([t.split(':'), { name: e.t, film: e }]); }
+	/** What a shelf holds: folds under it and lists in it. */
+	function inside(node: Shelf, all: List[], h: Host): { folds: Shelf[]; lists: List[] } {
+		if (node.kids) return { folds: node.kids, lists: [] };
+		if (node.id) return { folds: [], lists: all.filter((l) => l.id === node.id) };
+		if (node.make === 'decades') {
+			// each decade, and every list that belongs to it: its top 4, its favourites, any list tagged with it
+			const of = (l: List) => [...(l.tg ?? []).map((t) => /^(?:top)?(\d{4}s)$/.exec(t)?.[1]), DECADE.exec(l.name.trim())?.[1] && DECADE.exec(l.name.trim())![1] + 's'].filter(Boolean) as string[];
+			const ds = [...new Set(all.flatMap(of))].sort();
+			return { folds: ds.map((d) => ({ t: d, q: (l: List) => of(l).includes(d) })), lists: [] };
+		}
+		if (node.make === 'challenges') {
+			const ev = all.filter(challenge);
+			const years = [...new Set(ev.map((l) => (l.on ?? '').slice(0, 4)))].sort().reverse();
+			return { folds: years.map((y) => ({ t: y, kids: [...new Set(ev.filter((l) => l.on?.startsWith(y)).map(monthOf))].sort((a, b) => a - b).map((m) => ({ t: MONTHS[m - 1], q: (l: List) => challenge(l) && !!l.on?.startsWith(y) && monthOf(l) === m })) })), lists: [] };
+		}
+		if (node.make === 'other') {
+			const placed = new Set<List>();
+			// every list some shelf above already holds (the tag trees and this fold left out)
+			const walk = (n: Shelf) => { const c = resolve(n, all, h); c.lists.forEach((l) => placed.add(l)); c.folds.forEach((f) => { f.xs.forEach((l) => placed.add(l)); if (!f.n.q && !f.n.make?.endsWith('tags')) walk(f.n); }); };
+			walk({ t: '', kids: SHELVES.filter((n) => n.make !== 'other' && !n.make?.endsWith('tags')) });
+			return { folds: [], lists: all.filter((l) => !placed.has(l)).sort((a, b) => a.name.localeCompare(b.name)) };
+		}
+		return { folds: [], lists: [] };
+	}
+
+	/** Lists inside a fold, 'rest' folds skipping what an earlier sibling showed. */
+	function resolve(parent: Shelf, all: List[], h: Host) {
+		const { folds, lists: own } = inside(parent, all, h);
+		const used = new Set<List>(own);
+		const out = folds.map((n) => {
+			if (n.q) {
+				const xs = all.filter((l) => n.q!(l) && !(n.rest && used.has(l))).sort(n.sort ?? ((a, b) => a.name.trim().localeCompare(b.name.trim(), undefined, { numeric: true })));
+				xs.forEach((l) => used.add(l));
+				return { n, xs, count: xs.length };
 			}
+			const c = count(n, all, h);
+			return { n, xs: [] as List[], count: c };
+		}).filter((x) => x.count > 0);
+		return { folds: out, lists: own };
+	}
+	const count = (n: Shelf, all: List[], h: Host): number => {
+		if (n.make === 'list-tags') return all.length;
+		if (n.make === 'film-tags') return new Set((get<Entry[]>(h, 'diary') ?? []).flatMap((e) => (e.tg ?? []).filter((t) => !t.startsWith('with:')))).size;
+		const r = resolve(n, all, h);
+		return r.lists.length + r.folds.reduce((a, f) => a + (f.n.q ? f.count : f.count), 0);
+	};
+
+	/** The shelves: a path of fold names from the top, each step tappable; the tag trees take over below their fold. */
+	function shelves(g: Grid, h: Host, r: Rect, all: List[]) {
+		let y = r.y;
+		// find where the path leads
+		let node: Shelf = { t: 'Lists', kids: SHELVES };
+		let picked: List[] | null = null, depth = 0;
+		for (const step of path) {
+			if (node.make === 'list-tags' || node.make === 'film-tags') break;
+			const here = resolve(node, all, h).folds.find((f) => f.n.t === step);
+			if (!here) break;
+			depth++;
+			node = here.n;
+			picked = here.n.q ? here.xs : null;
 		}
-		const here = filed.filter(([p]) => path.every((seg, i) => p[i] === seg));
-		const branches = new Map<string, number>();
-		const leaves: Item[] = [];
-		for (const [p, item] of here) {
-			if (p.length > path.length) branches.set(p[path.length], (branches.get(p[path.length]) ?? 0) + 1);
-			else leaves.push(item);
-		}
-		// where you are, each step tappable
-		const crumbs = [by === 'Lists' ? 'All lists' : 'All tags', ...path];
+		const crumbs = ['Lists', ...path];
 		let cx = r.x;
 		crumbs.forEach((c, i) => {
 			const last = i === crumbs.length - 1, text = (i ? ' > ' : '') + c;
@@ -227,25 +337,66 @@ export function reel(): Book {
 			cx += text.length;
 		});
 		y += 2;
+		if (node.make === 'list-tags' || node.make === 'film-tags') return tagTree(g, h, { ...r, y, h: r.y + r.h - y }, all, node.make, path.slice(depth));
+		type Row = { fold: string; n: number } | List;
+		const rows: Row[] = picked ? picked : (() => { const c = resolve(node, all, h); return [...c.folds.map((f) => ({ fold: f.n.t, n: f.count })), ...c.lists]; })();
+		const body = { ...r, y, h: r.y + r.h - y };
+		// a blank line between rows: the folds are easier to read and to tap
+		const [from, to] = k.pager(g, h, body, 'tree', rows.length, 2);
+		rows.slice(from, to).forEach((row, i) => {
+			const at = y + i * 2;
+			if ('fold' in row) {
+				g.text(r.x, at, `${row.fold} >`.slice(0, r.w - 5), s.accent);
+				g.text(r.x + r.w - 4, at, String(row.n).padStart(4), s.dim);
+				name(g, r.x, at, row.fold);
+				g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { path = [...path, row.fold]; k.turn('tree'); h.redraw(); });
+			} else {
+				g.text(r.x + 1, at, row.name.trim().slice(0, r.w - 6), s.ink);
+				g.text(r.x + r.w - 4, at, String(row.films.length).padStart(4), s.dim);
+				name(g, r.x + 1, at, row.name);
+				g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { list = row.id; k.turn('list'); h.redraw(); });
+			}
+		});
+	}
+
+	/** Lists or film tags as a tree by colon: 'rank:director' files a list under rank, then director. */
+	function tagTree(g: Grid, h: Host, r: Rect, all: List[], which: 'list-tags' | 'film-tags', at: string[]) {
+		type Item = { name: string; n?: number; id?: string; film?: Film };
+		const filed: [string[], Item][] = [];
+		if (which === 'list-tags') for (const l of all) for (const t of l.tg?.length ? l.tg : ['untagged']) { if (!t.startsWith('with:')) filed.push([t.split(':'), { name: l.name.trim(), n: l.films.length, id: l.id }]); }
+		else {
+			const seen = new Set<string>();
+			for (const e of get<Entry[]>(h, 'diary') ?? []) for (const t of e.tg ?? []) {
+				if (t.startsWith('with:')) continue;
+				const id = `${t}|${e.t}|${e.y}`;
+				if (!seen.has(id)) { seen.add(id); filed.push([t.split(':'), { name: e.t, film: e }]); }
+			}
+		}
+		const here = filed.filter(([p]) => at.every((seg, i) => p[i] === seg));
+		const branches = new Map<string, number>();
+		const leaves: Item[] = [];
+		for (const [p, item] of here) {
+			if (p.length > at.length) branches.set(p[at.length], (branches.get(p[at.length]) ?? 0) + 1);
+			else leaves.push(item);
+		}
 		const rows: ({ branch: string; n: number } | Item)[] = [
 			...[...branches].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([branch, n]) => ({ branch, n })),
 			...leaves.sort((a, b) => a.name.localeCompare(b.name))
 		];
-		const body = { ...r, y, h: r.y + r.h - y };
-		const [from, to] = k.pager(g, h, body, 'tree', rows.length, 1);
+		const [from, to] = k.pager(g, h, r, 'tree', rows.length, 2);
 		rows.slice(from, to).forEach((row, i) => {
-			const at = y + i;
+			const y = r.y + i * 2;
 			if ('branch' in row) {
-				g.text(r.x, at, `${row.branch}/`.slice(0, r.w - 5), s.accent);
-				g.text(r.x + r.w - 4, at, String(row.n).padStart(4), s.dim);
-				name(g, r.x, at, row.branch);
-				g.hit({ x: r.x, y: at, w: r.w, h: 1 }, () => { path = [...path, row.branch]; k.turn('tree'); h.redraw(); });
-			} else if (row.film) line(g, r.x + 1, at, r.w - 1, row.film);
+				g.text(r.x, y, `${row.branch} >`.slice(0, r.w - 5), s.accent);
+				g.text(r.x + r.w - 4, y, String(row.n).padStart(4), s.dim);
+				name(g, r.x, y, row.branch);
+				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { path = [...path, row.branch]; k.turn('tree'); h.redraw(); });
+			} else if (row.film) line(g, r.x + 1, y, r.w - 1, row.film);
 			else {
-				g.text(r.x + 1, at, row.name.slice(0, r.w - 6), s.ink);
-				g.text(r.x + r.w - 4, at, String(row.n).padStart(4), s.dim);
-				name(g, r.x + 1, at, row.name);
-				g.hit({ x: r.x, y: at, w: r.w, h: 1 }, () => { list = row.id!; k.turn('list'); h.redraw(); });
+				g.text(r.x + 1, y, row.name.slice(0, r.w - 6), s.ink);
+				g.text(r.x + r.w - 4, y, String(row.n).padStart(4), s.dim);
+				name(g, r.x + 1, y, row.name);
+				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { list = row.id!; k.turn('list'); h.redraw(); });
 			}
 		});
 	}
@@ -258,12 +409,13 @@ export function reel(): Book {
 			const rows: ({ head: string } | Mood)[] = [];
 			let group = '';
 			for (const m of moods) { if (m.group !== group) { rows.push({ head: m.group }); group = m.group; } rows.push(m); }
-			const [from, to] = k.pager(g, h, r, 'moods', rows.length, 1);
+			// a blank line between moods, as between the list folds: easier to read and to tap
+			const [from, to] = k.pager(g, h, r, 'moods', rows.length, 2);
 			rows.slice(from, to).forEach((row, i) => {
-				const y = r.y + i;
+				const y = r.y + i * 2;
 				if ('head' in row) return void g.text(r.x, y, row.head, s.accent);
 				g.text(r.x + 1, y, row.name.slice(0, r.w - 1), s.ink);
-				g.hit({ x: r.x, y, w: r.w, h: 1 }, () => { mood = row.id; drawn = null; k.turn('picks'); h.redraw(); });
+				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { mood = row.id; drawn = null; k.turn('picks'); h.redraw(); });
 			});
 			return;
 		}

@@ -31,7 +31,7 @@ writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
 	name: 'Library', short_name: 'Library', start_url: './', scope: './', display: 'standalone', background_color: '#17100a', theme_color: '#17100a',
 	icons: [192, 512].map((n) => ({ src: `icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })),
 	// a long press on the home-screen icon (Android) offers these, straight into the book
-	shortcuts: [['Horarium', 'hours'], ['Dispatch', 'dispatch'], ['Commonplace', 'notes'], ['Penus', 'larder']].map(([name, id]) => ({ name, short_name: name, url: `./#${id}`, icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }))
+	shortcuts: [['Horarium', 'hours'], ['Dispatch', 'dispatch'], ['Commonplace', 'notes'], ['Cellarium', 'larder']].map(([name, id]) => ({ name, short_name: name, url: `./#${id}`, icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }] }))
 }));
 for (const n of [192, 512]) writeFileSync(join(out, `icon-${n}.png`), icon(n));
 const version = createHash('sha256').update(js).digest('hex').slice(0, 10);

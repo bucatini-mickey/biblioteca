@@ -1,5 +1,5 @@
 /**
- * Penus (the Larder and Stove; Latin for a household's store of food, kept by the Penates): the pantry, what can be cooked from it, the shopping list and the recipes. On a phone
+ * Cellarium (the Larder and Stove; the monastery's store-room, kept by the cellarer): the pantry, what can be cooked from it, the shopping list and the recipes. On a phone
  * one leaf; on a wide screen two, the second showing what the first points at.
  */
 import { Grid, shade, type Rect } from '../../core/pterm.ts';
@@ -193,7 +193,7 @@ export function larder(): Book {
 		const { x, w } = left;
 		let y = left.y;
 		corner(g, s, x, y + 1, () => { look(h, {}); h.go('shelf'); }, !wide && detail ? { label: '< Back', tap: () => look(h, {}) } : undefined);
-		blackletter(g, { x, y: y + 2, w }, 'Penus', s.accent);
+		blackletter(g, { x, y: y + 2, w }, 'Cellarium', s.accent);
 		rule(g, s, x, y + 5, w);
 		y += 6;
 		const end = left.y + left.h;
@@ -247,5 +247,5 @@ export function larder(): Book {
 		}
 	}
 
-	return { id: 'larder', title: 'Penus', dialect: () => s, draw };
+	return { id: 'larder', title: 'Cellarium', dialect: () => s, draw };
 }
