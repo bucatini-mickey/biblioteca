@@ -23,7 +23,7 @@ def cube_of(rgb):
 		return (STEPS[0].index(v), STEPS[1].index(v), STEPS[2].index(v))
 	return tuple(near(ch, c) for ch, c in enumerate(rgb))
 
-def poster(path, W=W, H=H):
+def poster(path, W=W, H=H, strength=STRENGTH, K=K):
 	im = Image.open(path).convert('RGB')
 	# cut to the picture's shape about its middle (a banner from a 16:9 backdrop keeps its centre band)
 	iw, ih = im.size
@@ -50,20 +50,25 @@ def poster(path, W=W, H=H):
 	for y in range(H):
 		for x in range(W):
 			r, g, b = im.getpixel((x, y))
-			t = (BAYER[y % 4][x % 4] / 15 - 0.5) * STRENGTH
+			t = (BAYER[y % 4][x % 4] / 15 - 0.5) * strength
 			r, g, b = r + t, g + t, b + t
 			best = min(range(len(rgbs)), key=lambda i: (rgbs[i][0] - r) ** 2 * 0.3 + (rgbs[i][1] - g) ** 2 * 0.59 + (rgbs[i][2] - b) ** 2 * 0.11)
 			px.append('0123456789abcdefghijklmnopqrstuvwxyz'[best])
-	return {'w': W, 'h': H, 's': 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'px': ''.join(px)}
+	return {'w': W, 'h': H, 's': 1 if W > 100 else 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'px': ''.join(px)}
 
 if __name__ == '__main__':
 	out_path = Path(__file__).resolve().parent.parent / 'data' / 'reel-posters.json'
 	out = json.loads(out_path.read_text('utf-8')) if out_path.exists() else {}
 	args = sys.argv[1:]
-	# --banner: a wide strip (176 x 56, doubled) for the ledger's home, from a film's backdrop
-	size = (176, 56) if args[:1] == ['--banner'] else (W, H)
-	if args[:1] == ['--banner']: args = args[1:]
+	# --banner: a wide strip for the ledger's home, from a film's backdrop. Both kinds are made fine: one picture
+	# pixel per screen pixel (72 x 112, banner 352 x 112) with a fine ordered pattern over up to 36 colours, plus
+	# a coarse 36 x 56 copy ('sm', doubled pixels, light pattern) that reads better when a poster is drawn small.
+	banner = args[:1] == ['--banner']
+	if banner: args = args[1:]
 	for img, key in zip(args[::2], args[1::2]):
-		out[key] = poster(img, *size)
+		if banner: out[key] = poster(img, 352, 112, 40, 30)
+		else:
+			out[key] = poster(img, 72, 112, 40, 30); out[key]['s'] = 1
+			out[key]['sm'] = poster(img)
 		print(key, len(out[key]['pal']), 'colours')
 	out_path.write_text(json.dumps(out), 'utf-8')

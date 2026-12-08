@@ -25,7 +25,12 @@ interface Entry { d: string; t: string; y?: number; r?: number; re?: boolean; tg
 interface List { id: string; name: string; about?: string; on?: string; tg?: string[]; url?: string; films: Film[] }
 /** A custom poster made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal, pal
  * numbers in the picture cube (ink PICTURE + n); s how many screen pixels each of its pixels wants. Older ones have no pal. */
-interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string }
+/** A picture: px one base-36 digit per pixel into pal (cube numbers); s screen pixels per picture pixel. A fine
+ * poster (one pixel each, fine pattern) carries sm, a coarse copy for when it is drawn small, where the fine
+ * pattern would break up when sampled down. */
+interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; sm?: Poster }
+/** The copy that suits a picture drawn w screen pixels wide. */
+const fit = (a: Poster, w: number) => (a.sm && w < a.w * (a.s ?? 1) * 0.75 ? a.sm : a);
 const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
 interface Mood { id: string; name: string; group: string; blurb: string }
 interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
@@ -149,7 +154,8 @@ export function reel(): Book {
 		const pw = Math.min(9, Math.floor((r.w - (across - 1)) / across)), gap = across > 1 ? Math.floor((r.w - pw * across) / (across - 1)) : 0;
 		const plate = new Plate(g, CW, CH);
 		let tall = 0;
-		items.slice(0, across).forEach(({ a, label }, i) => {
+		items.slice(0, across).forEach(({ a: full, label }, i) => {
+			const a = fit(full, pw * CW);
 			const tw = Math.min(a.w * (a.s ?? 1), pw * CW), th = Math.round((a.h * tw) / a.w);
 			const x0 = (r.x + i * (pw + gap)) * CW, y0 = y * CH;
 			for (let j = 0; j < th; j++) for (let k2 = 0; k2 < tw; k2++) plate.set(x0 + k2, y0 + j, inkAt(a, Math.floor((k2 * a.w) / tw), Math.floor((j * a.h) / th)));
