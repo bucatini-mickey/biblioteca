@@ -14,7 +14,7 @@ import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
-export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'reel', 'reelnotes'];
+export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'dispatchout', 'reel', 'reelnotes'];
 const s = LAMP;
 
 const SAYS = { off: 'this device only', waiting: 'to send', busy: 'sending', done: 'saved', offline: 'offline', key: 'key refused' };

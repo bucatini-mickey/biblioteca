@@ -1,16 +1,22 @@
 /**
- * The Dispatch: the queue on Rosemary seen as a sumi scroll. Washi paper, one black ink in four strengths,
- * and a vermilion seal. Every brush mark is a number: the enso closes as the five-hour window is used, the
- * bamboo grows a node for each tenth of the week, and the seal says whether the queue may run.
+ * The Dispatch: the queue on Rosemary as a sumi scroll. Washi paper, one black ink in four strengths and a
+ * vermilion seal. Every mark is a number: the enso closes as the five-hour window is used, the bamboo grows a
+ * joint for each tenth of the week, each project is a stone whose size is its weight, ringed in vermilion
+ * when something of it waits on the user.
  *
- * It reads `dispatch/now`, a copy of the queue's own state that Rosemary writes (tools/make-dispatch.mjs).
- * It does not answer the queue yet: answers stay in the old Dispatch until a channel back exists.
+ * Garden: the stones; a stone opens its project (weight, hold, notes, new work, its tasks).
+ * Queue: what will run, in order; a task can be pinned first or run now.
+ * Decide: what waits on the user, with its options as buttons.
+ * Console: the control room (after the old RBMK board): a rod per project, the fuel left, hold and push.
+ *
+ * Reads `dispatch/now` (Rosemary's copy of the queue, tools/make-dispatch.mjs). Writes what the user asks into
+ * `dispatchout` (requests, and the `rack` and `control` settings); Rosemary's bridge hands them to the planner.
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
-import { big, name, pic, rule, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, gauges, kit } from '../../shell/kit.ts';
+import { corner, dock, kit } from '../../shell/kit.ts';
 
 export const SUMI: Dialect = {
 	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 washi, 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
@@ -20,178 +26,340 @@ export const SUMI: Dialect = {
 };
 const s = SUMI;
 
+export interface Task { id: string; title: string; project: string; status: string; score?: number; model?: string; size?: string; kind?: string; note?: string }
 export interface Snapshot {
 	updated: string;
 	usage: { five: number; week: number; five_reset?: string; week_reset?: string; why?: string };
 	next?: string; cadence?: string; hold?: boolean; away?: boolean;
 	forecast?: { ready: number };
-	tasks: { id: string; title: string; project: string; status: string; score?: number; model?: string; size?: string }[];
+	tasks: Task[];
 	items: { id: string; type: string; project: string; date: string; text: string; detail?: string; options?: string[]; default?: string }[];
 	results: { date: string; text: string; project: string }[];
 	projects?: Record<string, string>;
+	weights?: Record<string, number>;
+	rack?: { weights?: Record<string, number>; muted?: string[]; pins?: string[] };
+	control?: { mode?: string; hold?: boolean; tempo?: string };
 }
+interface Out { kind: 'note' | 'task' | 'answer' | 'run' | 'push'; project?: string; task?: string; item?: string; text?: string; created: string; status: 'new' | 'done' }
+interface Rack { weights: Record<string, number>; muted: string[]; pins: string[] }
 
-type Tab = 'Now' | 'Queue' | 'Decide' | 'Done';
+type Tab = 'Garden' | 'Queue' | 'Decide' | 'Console';
 
 /** A brush circle left open: the stroke runs clockwise from the top for `share` of the way round. */
 function enso(p: Plate, cx: number, cy: number, R: number, share: number) {
-	// the whole circle in the palest wash, so a short stroke still reads as part of one
-	for (let t = 0; t < Math.PI * 2; t += 0.01) if (Math.round(t * 100) % 3) p.set(cx + R * Math.cos(t), cy + R * Math.sin(t), 3);
+	for (let t = 0; t < Math.PI * 2; t += 0.03) if (Math.round(t * 33) % 3 === 0) p.set(cx + R * Math.cos(t), cy + R * Math.sin(t), 3);
 	const sweep = Math.max(0.04, Math.min(1, share)) * Math.PI * 2 * 0.94;
-	for (let t = 0; t <= sweep; t += 0.004) {
-		const u = t / sweep;
-		// the brush presses in, then lifts and dries towards the end
-		const w = 1.5 + 5 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.3)), 0.6) * (1 - 0.5 * u);
+	for (let t = 0; t <= sweep; t += 0.008) {
+		const u = t / sweep, w = 1 + 1.6 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.3)), 0.6) * (1 - 0.5 * u);
 		const a = -Math.PI / 2 + t;
-		for (let d = -w / 2; d <= w / 2; d += 0.5) {
-			const dry = u > 0.6 && (Math.abs(d) > w / 4) && ((Math.round(t * 400) + Math.round(d * 7)) % 5 === 0);
-			if (dry) continue;
-			p.set(cx + (R + d) * Math.cos(a), cy + (R + d) * Math.sin(a), u > 0.85 ? 1 : 0);
-		}
+		for (let d = -w / 2; d <= w / 2; d += 0.5) p.set(cx + (R + d) * Math.cos(a), cy + (R + d) * Math.sin(a), u > 0.85 ? 1 : 0);
 	}
 }
 
-/** A bamboo culm of ten joints: a joint inked for each tenth of the week used, the rest drawn in outline. */
+/** A culm of ten joints: inked for each tenth of the week used, the rest a pale outline; a leaf at the top joint. */
 function bamboo(p: Plate, x: number, top: number, h: number, share: number) {
 	const joint = h / 10, filled = Math.round(Math.min(1, share) * 10);
 	for (let j = 0; j < 10; j++) {
 		const y1 = top + h - (j + 1) * joint, y2 = top + h - j * joint;
-		for (let y = Math.ceil(y1) + 1; y < y2 - 1; y++) {
-			if (j < filled) for (let i = 0; i < 5; i++) p.set(x + i, y, i === 0 ? 1 : 0);
-			else { p.set(x, y, 3); p.set(x + 4, y, 3); }
+		for (let y = Math.ceil(y1) + 1; y < y2; y++) {
+			if (j < filled) { p.set(x, y, 1); p.set(x + 1, y, 0); p.set(x + 2, y, 0); }
+			else { p.set(x, y, 3); p.set(x + 2, y, 3); }
 		}
-		// the node: a ring a little wider than the stem
-		for (let i = -1; i < 6; i++) p.set(x + i, Math.round(y1), j < filled ? 0 : 3);
+		p.set(x - 1, Math.round(y1), j < filled ? 0 : 3); p.set(x + 3, Math.round(y1), j < filled ? 0 : 3);
 	}
-	// leaves at the joint reached so far
-	const at = top + h - filled * joint;
-	for (let i = 0; i < 16; i++) {
-		const t = i / 16, k = Math.round(2.4 * Math.sin(Math.PI * t));
-		for (let w = 0; w < k; w++) { p.set(x + 6 + i, at - Math.round(i * 0.45) + w, 0); p.set(x - 2 - i, at - Math.round(i * 0.3) + 2 + w, 1); }
+	const at = Math.round(top + h - filled * joint);
+	for (let i = 0; i < 7; i++) p.set(x + 4 + i, at - Math.round(i * 0.4), 0);
+}
+
+/** A stone in the raked garden. */
+interface Rock { cx: number; cy: number; rx: number; ry: number; seed: number; moss: number; waits: boolean; held: boolean }
+
+const MOSS = [9, 10, 8, 14, 12, 15, 11, 13];
+const hash = (t: string) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/**
+ * Raked gravel over the whole area: straight furrows every eight pixels, which part round each stone into three
+ * ripples (the nearest vermilion when the project waits on you). Each stone is lit from the upper left, with a
+ * patch of moss in its project's own colour on the shaded side; a held project is only an outline.
+ */
+function rake(p: Plate, area: { x0: number; y0: number; x1: number; y1: number }, rocks: Rock[]) {
+	for (let py = area.y0; py < area.y1; py++) for (let px = area.x0; px < area.x1; px++) {
+		let near = Infinity, at: Rock | null = null, nx = 0, ny = 0, e = 0;
+		for (const r of rocks) {
+			const dx = (px - r.cx) / r.rx, dy = (py - r.cy) / r.ry, a = Math.atan2(dy, dx);
+			const lobe = 1 + 0.09 * Math.sin(2 * a + r.seed) + 0.05 * Math.sin(3 * a + r.seed * 1.7);
+			const ee = Math.hypot(dx, dy) / lobe, d = (ee - 1) * (r.rx + r.ry) / 2;
+			if (d < near) { near = d; at = r; nx = dx; ny = dy; e = ee; }
+		}
+		if (at && near < 0) {
+			if (at.held) { if (e > 0.78) p.set(px, py, 2); continue; }
+			const side = nx + ny;
+			p.set(px, py, e > 0.82 && side > 0.15 ? 0 : side < -0.75 && e < 0.62 ? 2 : ny > 0.1 && nx < 0.35 && e > 0.42 ? at.moss : 1);
+		} else if (at && near < 10) {
+			const ring = Math.round(near);
+			if (ring % 3 === 2) p.set(px, py, ring === 2 && at.waits ? 6 : 3);
+		} else if (near >= 11.5 && (py - area.y0) % 8 === 4 && (px >> 1) % 7) p.set(px, py, 3);
 	}
 }
 
-/** The seal in the corner: GO when the queue may run, HOLD when it is held, AWAY while the user is away. */
 function seal(g: Grid, x: number, y: number, word: string) {
-	g.fill({ x, y, w: word.length + 2, h: 2 }, ' ', 5, 6);
-	const p = pic(g);
-	big(p, (x + 1) * CW, y * CH + 8, word, 1);
-	// the cut edge of a stone seal, uneven
-	for (let i = 0; i < (word.length + 2) * CW; i += 3) if ((i * 7) % 5 < 2) p.dot(x * CW + i, y * CH);
-	p.ink(5);
+	g.fill({ x, y, w: word.length + 2, h: 1 }, ' ', 5, 6);
+	g.text(x + 1, y, word, 5, 6);
 	name(g, x, y, word);
 }
 
 export function dispatch(): Book {
 	const k = kit(s);
-	let tab: Tab = 'Now';
+	let tab: Tab = 'Garden';
+	let project = '';
 	let open = '';
+	let task = '';
+	let typing: { label: string; send: (text: string) => void } | null = null;
 
-	function picture(g: Grid, snap: Snapshot, r: Rect) {
+	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
+	const send = (h: Host, o: Omit<Out, 'created' | 'status'>) => h.store.put('dispatchout', `r${Date.now().toString(36)}`, { ...o, created: new Date().toISOString(), status: 'new' });
+	function rack(h: Host, snap: Snapshot): Rack {
+		const mine = h.store.get<Rack>('dispatchout', 'rack');
+		return { weights: { ...(snap.rack?.weights ?? {}), ...(mine?.weights ?? {}) }, muted: mine?.muted ?? snap.rack?.muted ?? [], pins: mine?.pins ?? snap.rack?.pins ?? [] };
+	}
+	const weight = (h: Host, snap: Snapshot, p: string) => rack(h, snap).weights[p] ?? snap.weights?.[p] ?? 5;
+	const setRack = (h: Host, snap: Snapshot, change: (r: Rack) => void) => { const r = rack(h, snap); change(r); h.store.put('dispatchout', 'rack', r); };
+	const control = (h: Host, snap: Snapshot) => ({ ...(snap.control ?? {}), ...(h.store.get<{ hold?: boolean }>('dispatchout', 'control') ?? {}) });
+	const title = (snap: Snapshot, p: string) => snap.projects?.[p] ?? p;
+	const short = (snap: Snapshot, p: string) => title(snap, p).split(/[ ,:(]/)[0];
+	const projectsOf = (snap: Snapshot) => Object.keys({ ...(snap.weights ?? {}), ...(snap.projects ?? {}) });
+	const sent = (h: Host, p?: string) => outs(h).filter((o) => o.status === 'new' && (!p || o.project === p)).length;
+
+	function ask(h: Host, label: string, done: (text: string) => void) {
+		typing = { label, send: done };
+		h.ask('', (v) => { const t = typing; typing = null; if (v && v.trim() && t) t.send(v.trim()); });
+	}
+
+	// ---- Garden ----------------------------------------------------------------------------------------------
+	function garden(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		const all = projectsOf(snap).sort((a, b) => weight(h, snap, b) - weight(h, snap, a) || a.localeCompare(b));
+		const per = r.w >= 34 ? 4 : 3, each = Math.floor(r.w / per), tall = 4;
+		const held = rack(h, snap).muted;
+		const rows = Math.floor(r.h / tall);
+		const shown = all.slice(0, rows * per);
+		const at = (i: number) => ({ x: r.x + (i % per) * each, y: r.y + Math.floor(i / per) * tall });
+		// the gravel first, then the words over it, so each label sits on a clean patch
 		const plate = new Plate(g, CW, CH, r);
-		const R = Math.min(r.h * CH / 2 - 6, 44);
-		const cx = r.x * CW + R + 10, cy = r.y * CH + r.h * CH / 2;
-		enso(plate, cx, cy, R, snap.usage.five / 100);
-		bamboo(plate, (r.x + r.w) * CW - 40, r.y * CH + 4, r.h * CH - 8, snap.usage.week / 100);
+		rake(plate, { x0: r.x * CW, y0: r.y * CH, x1: (r.x + r.w) * CW, y1: (r.y + Math.ceil(shown.length / per) * tall) * CH }, shown.map((p, i) => {
+			const { x, y } = at(i), w = weight(h, snap, p);
+			return { cx: (x + each / 2) * CW, cy: (y + 1) * CH + 2, rx: 4 + w, ry: 2.5 + w * 0.45, seed: hash(p) % 7, moss: MOSS[hash(p) % MOSS.length], waits: snap.items.some((it) => it.project === p), held: held.includes(p) };
+		}));
 		plate.paint();
-		const word = snap.away ? 'AWAY' : snap.hold ? 'HOLD' : 'GO';
-		seal(g, r.x + Math.round((2 * R + 20) / CW) + 1, r.y + r.h - 2, word);
-	}
-
-	function now(g: Grid, h: Host, snap: Snapshot, r: Rect) {
-		let y = r.y;
-		const say = (t: string, ink = s.ink, indent = 0) => { for (const l of wrap(t, r.w - indent)) if (y < r.y + r.h) g.text(r.x + indent, y++, l, ink); };
-		if (snap.next) say(`Next look ${new Date(snap.next).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`, s.accent);
-		if (snap.cadence) say(snap.cadence, s.dim);
-		if (snap.usage.why) say(snap.usage.why, s.dim);
-		y++;
-		say('Lately', s.accent);
-		for (const res of snap.results.slice(0, 4)) { say(`${res.date}, ${snap.projects?.[res.project] ?? res.project}`, s.dim); say(res.text, s.ink, 1); y++; }
-		void h;
-	}
-
-	function queue(g: Grid, h: Host, snap: Snapshot, r: Rect) {
-		const list = snap.tasks.filter((t) => t.status !== 'done').sort((a, b) => (a.status === 'queued' ? 0 : 1) - (b.status === 'queued' ? 0 : 1) || (b.score ?? 0) - (a.score ?? 0));
-		if (!list.length) return void g.text(r.x, r.y, 'Nothing queued.', s.dim);
-		const [from, to] = k.pager(g, h, r, 'queue', list.length, 2);
-		list.slice(from, to).forEach((t, i) => {
-			const y = r.y + i * 2;
-			g.text(r.x, y, t.title.slice(0, r.w), t.status === 'queued' ? s.ink : s.dim);
-			g.text(r.x + 1, y + 1, `${snap.projects?.[t.project] ?? t.project}, ${t.status}${t.model ? ', ' + t.model : ''}`.slice(0, r.w - 6), s.dim);
-			if (t.score !== undefined) g.text(r.x + r.w - 4, y + 1, String(Math.round(t.score)).padStart(4), s.accent);
+		shown.forEach((p, i) => {
+			const { x, y } = at(i);
+			const waits = snap.items.filter((it) => it.project === p).length, ready = snap.tasks.filter((t) => t.project === p && t.status === 'queued').length;
+			const label = short(snap, p).slice(0, each - 1);
+			g.text(x + Math.floor((each - label.length) / 2), y + 2, label, held.includes(p) ? s.dim : s.ink);
+			name(g, x + Math.floor((each - label.length) / 2), y + 2, label);
+			const sub = held.includes(p) ? 'held' : waits ? `${waits} ask${waits > 1 ? 's' : ''}` : ready ? `${ready} ready` : '';
+			if (sub) g.text(x + Math.floor((each - sub.length) / 2), y + 3, sub.slice(0, each - 1), waits ? s.accent : s.dim);
+			g.hit({ x, y, w: each, h: tall }, () => { project = p; task = ''; k.turn('ptasks'); h.redraw(); });
 		});
 	}
 
+	function weigh(g: Grid, h: Host, snap: Snapshot, x: number, y: number, w: number, p: string) {
+		const v = weight(h, snap, p);
+		const rods = pic(g);
+		for (let i = 0; i < 10; i++) rods.rect((x + i) * CW + 2, y * CH + (i < v ? 3 : 11), 4, i < v ? 10 : 2);
+		rods.ink(s.ink);
+		g.text(x + 11, y, `${v}`, s.accent);
+		k.tap(g, h, x + w - 8, y, ' - ', () => setRack(h, snap, (r) => { r.weights[p] = Math.max(0, v - 1); }));
+		k.tap(g, h, x + w - 4, y, ' + ', () => setRack(h, snap, (r) => { r.weights[p] = Math.min(10, v + 1); }));
+	}
+
+	function projectPage(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		const p = project, held = rack(h, snap).muted.includes(p);
+		let y = r.y;
+		for (const l of wrap(title(snap, p), r.w).slice(0, 2)) g.text(r.x, y++, l, s.accent);
+		y++;
+		weigh(g, h, snap, r.x, y, r.w, p);
+		y += 2;
+		y = k.row(g, h, { x: r.x, y, w: r.w, h: 4 }, [
+			{ label: 'Add note', tap: () => ask(h, `A note for ${short(snap, p)}`, (t) => send(h, { kind: 'note', project: p, text: t })) },
+			{ label: 'Add work', tap: () => ask(h, `New work for ${short(snap, p)}`, (t) => send(h, { kind: 'task', project: p, text: t })) },
+			{ label: held ? 'Release' : 'Hold', on: held, tap: () => setRack(h, snap, (x) => { x.muted = held ? x.muted.filter((m) => m !== p) : [...x.muted, p]; }) }
+		]);
+		const n = sent(h, p);
+		if (n) g.text(r.x, y, `${n} sent, for Rosemary's next look`, s.good);
+		y += 2;
+		taskList(g, h, snap, { x: r.x, y, w: r.w, h: r.y + r.h - y }, snap.tasks.filter((t) => t.project === p), 'ptasks');
+	}
+
+	function taskList(g: Grid, h: Host, snap: Snapshot, r: Rect, list: Task[], key: string) {
+		const pins = rack(h, snap).pins;
+		const order = [...list].sort((a, b) => (pins.includes(b.id) ? 1 : 0) - (pins.includes(a.id) ? 1 : 0) || (a.status === 'queued' ? 0 : 1) - (b.status === 'queued' ? 0 : 1) || (b.score ?? 0) - (a.score ?? 0));
+		if (!order.length) return void g.text(r.x, r.y, 'Nothing queued.', s.dim);
+		const [from, to] = k.pager(g, h, r, key, order.length, 3);
+		order.slice(from, to).forEach((t, i) => {
+			const y = r.y + i * 3, pinned = pins.includes(t.id);
+			g.text(r.x, y, pinned ? '*' : '.', pinned ? s.accent : s.rule);
+			g.text(r.x + 2, y, t.title.slice(0, r.w - 7), t.status === 'queued' ? s.ink : s.dim);
+			if (t.score !== undefined) g.text(r.x + r.w - 4, y, String(Math.round(t.score)).padStart(4), s.dim);
+			if (task === t.id) {
+				const end = k.tap(g, h, r.x + 2, y + 1, pinned ? 'Unpin' : 'Pin first', () => setRack(h, snap, (x) => { x.pins = pinned ? x.pins.filter((q) => q !== t.id) : [t.id, ...x.pins]; }));
+				k.tap(g, h, end + 1, y + 1, 'Run now', () => { send(h, { kind: 'run', task: t.id, project: t.project }); task = ''; });
+			} else {
+				g.text(r.x + 2, y + 1, `${key === 'queue' ? short(snap, t.project) + ' . ' : ''}${t.status}${t.model ? ' . ' + t.model : ''}${t.note ? ' . ' + t.note : ''}`.slice(0, r.w - 2), s.dim);
+				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { task = t.id; h.redraw(); });
+			}
+		});
+	}
+
+	// ---- Decide ----------------------------------------------------------------------------------------------
 	function decide(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		const answered = new Set(outs(h).filter((o) => o.kind === 'answer').map((o) => o.item));
 		const it = snap.items.find((x) => x.id === open);
 		if (it) {
-			k.flow(g, h, { ...r, h: r.h - 2 }, 'item', [
-				{ text: `${snap.projects?.[it.project] ?? it.project}, ${it.date}`, ink: s.dim },
+			const choices = it.options?.length ? it.options : it.type === 'check' ? ['Looks right', 'Not right'] : ['Yes', 'No'];
+			const items = [
+				...choices.map((c) => ({ label: c.slice(0, r.w - 2), tap: () => { send(h, { kind: 'answer', item: it.id, project: it.project, text: c }); open = ''; } })),
+				{ label: 'Say more', tap: () => ask(h, 'Your answer', (t) => { send(h, { kind: 'answer', item: it.id, project: it.project, text: t }); open = ''; }) }
+			];
+			const tall = Math.min(8, 2 * items.length);
+			k.row(g, h, { x: r.x, y: r.y + r.h - tall, w: r.w, h: tall }, items);
+			k.flow(g, h, { ...r, h: r.h - tall - 1 }, 'item', [
+				{ text: `${title(snap, it.project)}, ${it.date}`, ink: s.dim },
 				{ text: it.text, gap: true },
 				...(it.detail ? [{ text: it.detail, ink: s.dim, gap: true }] : []),
-				...(it.options ? [{ text: it.options.join('   '), ink: s.accent, gap: true }] : []),
-				...(it.default ? [{ text: `If left: ${it.default}`, ink: s.dim }] : []),
-				{ text: 'Answer it in the old Dispatch for now; this page cannot reach the queue yet.', ink: s.dim, gap: true }
+				...(it.default ? [{ text: `If left: ${it.default}`, ink: s.dim, gap: true }] : [])
 			]);
 			return;
 		}
-		if (!snap.items.length) return void g.text(r.x, r.y, 'Nothing waits on you.', s.dim);
-		const [from, to] = k.pager(g, h, r, 'decide', snap.items.length, 3);
-		snap.items.slice(from, to).forEach((x, i) => {
-			const y = r.y + i * 3;
-			g.text(r.x, y, x.type === 'decide' ? 'decide' : 'check', x.type === 'decide' ? s.accent : s.good);
-			g.text(r.x + 7, y, (snap.projects?.[x.project] ?? x.project).slice(0, r.w - 7), s.dim);
-			wrap(x.text, r.w - 1).slice(0, 2).forEach((l, j) => g.text(r.x + 1, y + 1 + j, l, s.ink));
+		const left = snap.items.filter((x) => !answered.has(x.id));
+		if (!left.length) return void g.text(r.x, r.y, 'Nothing waits on you.', s.dim);
+		const [from, to] = k.pager(g, h, r, 'decide', left.length, 4);
+		left.slice(from, to).forEach((x, i) => {
+			const y = r.y + i * 4;
+			g.text(r.x, y, short(snap, x.project), x.type === 'decide' ? s.accent : s.good);
+			g.text(r.x + r.w - x.date.length, y, x.date, s.dim);
+			wrap(x.text, r.w - 2).slice(0, 2).forEach((l, j) => g.text(r.x + 2, y + 1 + j, l, s.ink));
 			g.hit({ x: r.x, y, w: r.w, h: 3 }, () => { open = x.id; k.turn('item'); h.redraw(); });
 		});
 	}
 
-	function done(g: Grid, h: Host, snap: Snapshot, r: Rect) {
-		k.flow(g, h, r, 'done', snap.results.flatMap((x) => [{ text: `${x.date}, ${snap.projects?.[x.project] ?? x.project}`, ink: s.accent, gap: true }, { text: x.text, indent: 1 }]));
+	// ---- Console ---------------------------------------------------------------------------------------------
+	function console_(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		let y = r.y;
+		// fuel: the window and the week as two scales with their ticks
+		const scale = (label: string, share: number, at: number) => {
+			g.text(r.x, at, label, s.dim);
+			const p = pic(g), x0 = (r.x + 7) * CW, w = (r.w - 12) * CW;
+			for (let i = 0; i <= 10; i++) p.rect(x0 + Math.round((i * (w - 1)) / 10), at * CH + (i % 5 ? 11 : 9), 1, i % 5 ? 2 : 4);
+			p.rect(x0, at * CH + 13, w, 1);
+			p.rect(x0, at * CH + 5, Math.max(1, Math.round(w * Math.min(1, share))), 3);
+			p.ink(share > 0.8 ? s.warn : s.ink);
+			g.text(r.x + r.w - 4, at, `${Math.round(share * 100)}%`.padStart(4), s.accent);
+		};
+		scale('Window', snap.usage.five / 100, y++);
+		scale('Week', snap.usage.week / 100, y++);
+		y++;
+		// the rods: one per project, lowered into the core by its weight; a tap picks it
+		const all = projectsOf(snap);
+		const colW = Math.max(2, Math.floor(r.w / all.length)), tall = 5;
+		const x0 = r.x + Math.floor((r.w - colW * all.length) / 2);
+		const rods = new Plate(g, CW, CH, { x: r.x, y, w: r.w, h: tall + 1 });
+		const held = rack(h, snap).muted;
+		// the core: a pale band the rods drop into
+		for (let px = x0 * CW; px < (x0 + colW * all.length) * CW; px += 2) { rods.set(px, (y + tall) * CH - 3, 3); }
+		all.forEach((p, i) => {
+			const x = x0 + i * colW, w = weight(h, snap, p), cx = x * CW + Math.floor((colW * CW) / 2) - 2;
+			for (let j = 0; j < tall * CH - 4; j += 2) { rods.set(cx - 1, y * CH + j, 3); rods.set(cx + 4, y * CH + j, 3); }
+			const depth = Math.round(((tall * CH - 6) * w) / 10);
+			for (let j = 0; j < depth; j++) for (let q = 0; q < 4; q++) rods.set(cx + q, y * CH + j, held.includes(p) ? 2 : p === project ? 6 : 0);
+			const tag = short(snap, p).slice(0, Math.max(1, Math.min(3, colW - 1))).toUpperCase();
+			g.text(x + Math.floor((colW - tag.length) / 2), y + tall, tag, p === project ? s.accent : s.dim);
+			g.hit({ x, y, w: colW, h: tall + 1 }, () => { project = project === p ? '' : p; h.redraw(); });
+		});
+		rods.paint();
+		y += tall + 2;
+		if (project) {
+			g.text(r.x, y, short(snap, project).slice(0, r.w), s.accent);
+			weigh(g, h, snap, r.x, y + 1, r.w, project);
+		} else g.text(r.x, y, 'Tap a rod to set its weight.', s.dim);
+		y += 3;
+		const c = control(h, snap);
+		y = k.row(g, h, { x: r.x, y, w: r.w, h: 4 }, [
+			{ label: c.hold ? 'Release queue' : 'Hold queue', on: !!c.hold, tap: () => h.store.put('dispatchout', 'control', { hold: !c.hold }) },
+			{ label: 'Push one', tap: () => send(h, { kind: 'push', text: '1' }) }
+		]);
+		g.text(r.x, y++, [c.mode, c.tempo].filter(Boolean).join(' . ').slice(0, r.w), s.dim);
+		if (snap.next) g.text(r.x, y++, `next look ${new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, s.dim);
+		const n = sent(h);
+		if (n) g.text(r.x, y++, `${n} sent, for Rosemary's next look`, s.good);
+	}
+
+	// ---- the scroll head: enso, seal, bamboo ------------------------------------------------------------------
+	function head(g: Grid, h: Host, snap: Snapshot, x: number, y: number, w: number) {
+		const band = { x, y, w, h: 3 };
+		const plate = new Plate(g, CW, CH, band);
+		enso(plate, x * CW + 20, y * CH + 24, 18, snap.usage.five / 100);
+		bamboo(plate, (x + w) * CW - 20, y * CH + 2, 3 * CH - 4, snap.usage.week / 100);
+		plate.paint();
+		g.hit({ x, y, w: 6, h: 3 }, () => { tab = 'Console'; project = ''; });
+		g.hit({ x: x + w - 4, y, w: 4, h: 3 }, () => { tab = 'Console'; project = ''; });
+		const c = control(h, snap);
+		const word = snap.away ? 'AWAY' : c.hold ? 'HOLD' : 'GO';
+		seal(g, x + 7, y, word);
+		g.text(x + 7, y + 1, `window ${snap.usage.five}% . week ${snap.usage.week}%`.slice(0, w - 12), s.dim);
+		const waiting = snap.items.filter((it) => !outs(h).some((o) => o.item === it.id)).length;
+		if (waiting) {
+			const t = `${waiting} for you`;
+			g.text(x + 7, y + 2, t, s.accent);
+			g.hit({ x: x + 7, y: y + 2, w: t.length, h: 1 }, () => { tab = 'Decide'; open = ''; project = ''; });
+			name(g, x + 7, y + 2, t);
+		} else g.text(x + 7, y + 2, `${snap.tasks.filter((t) => t.status === 'queued').length} queued`, s.dim);
 	}
 
 	function draw(g: Grid, h: Host) {
 		g.clear(s.ink, s.ground);
 		const snap = h.store.get<Snapshot>('dispatch', 'now');
 		const wide = g.cols >= 76;
-		const pw = wide ? Math.min(38, Math.floor(g.cols / 2) - 2) : g.cols - 4;
-		const x = wide ? Math.floor(g.cols / 2) - pw - 1 : 2, w = pw;
-		corner(g, s, x, 1, () => { open = ''; h.go('shelf'); }, open ? { label: '< Back', tap: () => { open = ''; } } : undefined);
+		const w = Math.min(wide ? 96 : 56, g.cols - 4), x = Math.floor((g.cols - w) / 2);
+		const inner = project && tab === 'Garden' ? () => { project = ''; task = ''; } : open ? () => { open = ''; } : task ? () => { task = ''; } : null;
+		corner(g, s, x, 1, () => { project = open = task = ''; h.go('shelf'); }, inner ? { label: '< Back', tap: inner } : undefined);
 		const p = pic(g);
-		big(p, x * CW, 3 * CH, 'The Dispatch', 2);
+		big(p, x * CW, 3 * CH, 'Dispatch', 2);
 		p.ink(s.ink);
-		name(g, x, 3, 'The Dispatch');
+		name(g, x, 3, 'Dispatch');
 		let y = 6;
+		if (typing) {
+			g.text(x, y, typing.label, s.accent);
+			wrap(`${h.typing() ?? ''}_`, Math.min(w, 56)).forEach((l, i) => g.text(x, y + 2 + i, l, s.ink));
+			const end = k.tap(g, h, x, y + 6, 'Send', () => h.finish(true), true);
+			k.tap(g, h, end + 1, y + 6, 'Cancel', () => h.finish(false));
+			return;
+		}
 		if (!snap) {
-			for (const l of wrap('Nothing from Rosemary yet. The queue writes its state here once the copy is switched on (tools/make-dispatch.mjs).', w)) g.text(x, y++, l, s.dim);
+			for (const l of wrap('Nothing from Rosemary yet. The queue writes its state here once the copy is switched on.', w)) g.text(x, y++, l, s.dim);
 			return;
 		}
-		const ready = snap.forecast?.ready ?? snap.tasks.filter((t) => t.status === 'queued').length;
-		const waiting = snap.items.length;
-		gauges(g, s, x, y, w, [
-			{ n: `${snap.usage.five}%`, label: 'window' },
-			{ n: `${snap.usage.week}%`, label: 'week', ink: snap.usage.week > 80 ? s.warn : s.ink },
-			{ n: waiting, label: 'for you', ink: waiting ? s.accent : s.dim, tap: () => { tab = 'Decide'; open = ''; } }
-		]);
-		y += 4;
-		const art = { x, y, w, h: wide ? 10 : Math.min(9, Math.max(6, g.rows - 34)) };
-		picture(g, snap, art);
-		y += art.h;
-		const age = Math.round((Date.now() - Date.parse(snap.updated)) / 60000);
-		g.text(x, y, `written ${age < 90 ? age + ' min' : Math.round(age / 60) + ' h'} ago, ${ready} ready`, s.dim);
-		rule(g, s, x, y + 1, w);
-		y += 2;
-		const pages: Record<Tab, typeof now> = { Now: now, Queue: queue, Decide: decide, Done: done };
+		const bottom = g.rows - 3;
 		if (wide) {
-			now(g, h, snap, { x, y, w, h: g.rows - y - 1 });
-			const rx = Math.floor(g.cols / 2) + 1, rw = pw;
-			const show = tab === 'Now' ? 'Decide' : tab;
-			pages[show](g, h, snap, { x: rx, y: 3, w: rw, h: g.rows - 7 });
-			dock(g, s, rx, rw, g.rows, (['Queue', 'Decide', 'Done'] as Tab[]).map((t) => ({ label: t === 'Decide' && waiting ? `Decide ${waiting}` : t, on: t === show, tap: () => { tab = t; open = ''; } })));
-			return;
+			// the garden always open on the left; the scroll head and the tab on the right
+			const half = Math.floor((w - 4) / 2);
+			head(g, h, snap, x + half + 4, y, half);
+			const left = { x, y, w: half, h: bottom - y - 1 }, right = { x: x + half + 4, y: y + 4, w: half, h: bottom - y - 5 };
+			for (let yy = y; yy < bottom - 1; yy += 2) g.text(x + half + 1, yy, ':', s.rule);
+			garden(g, h, snap, left);
+			if (tab === 'Garden') project ? projectPage(g, h, snap, right) : g.text(right.x, right.y, 'Tap a stone to open its project.', s.dim);
+			else if (tab === 'Queue') taskList(g, h, snap, right, snap.tasks, 'queue');
+			else if (tab === 'Decide') decide(g, h, snap, right);
+			else console_(g, h, snap, right);
+		} else {
+			head(g, h, snap, x, y, w);
+			y += 4;
+			const body = { x, y, w, h: bottom - y - 1 };
+			if (tab === 'Garden') (project ? projectPage : garden)(g, h, snap, body);
+			else if (tab === 'Queue') taskList(g, h, snap, body, snap.tasks, 'queue');
+			else if (tab === 'Decide') decide(g, h, snap, body);
+			else console_(g, h, snap, body);
 		}
-		pages[tab](g, h, snap, { x, y, w, h: g.rows - y - 4 });
-		dock(g, s, x, w, g.rows, (['Now', 'Queue', 'Decide', 'Done'] as Tab[]).map((t) => ({ label: t === 'Decide' && waiting ? `Decide ${waiting}` : t, on: t === tab, tap: () => { tab = t; open = ''; } })));
+		dock(g, s, x, w, g.rows, (['Garden', 'Queue', 'Decide', 'Console'] as Tab[]).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; project = open = task = ''; } })));
 	}
 
 	return { id: 'dispatch', title: 'The Dispatch', dialect: () => s, draw };
