@@ -7,7 +7,7 @@ import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
 import { blackletter, name, rule, wrap, LAMP, CW, CH, type Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { kit, type Block } from '../../shell/kit.ts';
+import { corner, dock, kit, type Block } from '../../shell/kit.ts';
 import { bark, scene } from './art.ts';
 import { fungus, leafStudy } from './forms.ts';
 
@@ -127,8 +127,8 @@ export function forrester(): Book {
 		const f = h.store.get<Fungus>('fungi', id);
 		if (!f) return lookAt({});
 		const group = GROUPS[f.group];
-		k.tap(g, h, x, 0, '< Back', () => lookAt({}));
-		let y = 2;
+		leave(g, h, x);
+		let y = 3;
 		for (const l of wrap(f.name, w)) g.text(x, y++, l, s.accent);
 		g.text(x, y++, f.latin.slice(0, w), s.dim);
 		g.fill({ x, y, w, h: 1 }, ' ', group.fg, group.bg);
@@ -136,17 +136,22 @@ export function forrester(): Book {
 		const checked = f.check?.status === 'checked';
 		g.text(x, y++, (checked ? 'Checked in two sources.' : 'Not yet checked in two sources.').slice(0, w), checked ? s.good : s.warn);
 		y++;
-		const foot = g.rows - 2;
+		const foot = g.rows - (wide ? 3 : 5);
 		warning(g, x, foot, w);
 		if (wide) {
 			k.flow(g, h, { x, y, w, h: foot - y - 1 }, 'facts', facts(h, f));
 			specimen(g, h, { x: x + w + 3, y: 1, w: g.cols - x * 2 - w - 3, h: g.rows - 2 }, id, f);
 			return;
 		}
-		y = k.row(g, h, { x, y, w, h: 2 }, (['Look', 'Facts'] as const).map((v) => ({ label: v, on: view === v, tap: () => { view = v; } })));
+		dock(g, s, x, w, g.rows, (['Look', 'Facts'] as const).map((v) => ({ label: v, on: view === v, tap: () => { view = v; } })));
 		const body = { x, y, w, h: foot - y - 1 };
 		if (view === 'Look') specimen(g, h, body, id, f);
 		else k.flow(g, h, body, 'facts', facts(h, f));
+	}
+
+	/** The corner of a close look: out to the shelf, or back to the list. */
+	function leave(g: Grid, h: Host, x: number) {
+		corner(g, s, x, 1, () => { lookAt({}); h.go('shelf'); }, { label: '< Back', tap: () => lookAt({}) });
 	}
 
 	// ---- one tree
@@ -155,8 +160,8 @@ export function forrester(): Book {
 		const id = open.tree!;
 		const t = h.store.get<Tree>('trees', id);
 		if (!t) return lookAt({});
-		k.tap(g, h, x, 0, '< Back', () => lookAt({}));
-		let y = 2;
+		leave(g, h, x);
+		let y = 3;
 		for (const l of wrap(t.name, w)) g.text(x, y++, l, s.accent);
 		for (const l of wrap(t.latin, w)) g.text(x, y++, l, s.dim);
 		rule(g, s, x, y, w);
@@ -165,7 +170,7 @@ export function forrester(): Book {
 		const told: [string, Told | undefined][] = [['leaf', t.leaf], ['bud', t.bud], ['fruit', t.flower_fruit], ['season', t.season], ['where', t.where], ['like', t.confused_with]];
 		const names = [...told.filter(([, v]) => v).map(([key]) => key), ...(t.fungi?.length ? ['fungi'] : []), ...(whole ? ['whole'] : [])];
 		if (!names.includes(part)) part = names[0];
-		const foot = g.rows - 2;
+		const foot = g.rows - 3;
 		warning(g, x, foot, w);
 		const picture = wide ? { x: x + w + 3, y: 1, w: g.cols - x * 2 - w - 3, h: g.rows - 2 } : { x, y, w, h: Math.max(8, Math.floor((foot - y) * 0.52)) };
 		if (part === 'whole' && whole) scene(g, picture, whole);
@@ -284,17 +289,11 @@ export function forrester(): Book {
 			const x = 2, w = wide ? 36 : g.cols - 4;
 			if (open.fungus) return closeFungus(g, h, x, w, wide);
 			if (open.tree) return closeTree(g, h, x, w, wide);
-			k.tap(g, h, x, 0, '< Library', () => h.go('shelf'));
-			blackletter(g, { x, y: 1, w }, 'The Forrester', s.accent);
-			let tx = x;
-			for (const t of ['Fungi', 'Trees', 'Key', 'Safety'] as const) {
-				g.text(tx, 4, t, t === tab ? 0 : s.dim, t === tab ? s.accent : s.ground);
-				name(g, tx, 4, t);
-				g.hit({ x: tx, y: 3, w: t.length + 1, h: 3 }, () => { tab = t; h.redraw(); });
-				tx += t.length + 3;
-			}
+			corner(g, s, x, 1, () => h.go('shelf'));
+			blackletter(g, { x, y: 2, w }, 'The Forrester', s.accent);
 			rule(g, s, x, 5, w);
-			const foot = g.rows - 2;
+			dock(g, s, x, w, g.rows, (['Fungi', 'Trees', 'Key', 'Safety'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; } })));
+			const foot = g.rows - 5;
 			warning(g, x, foot, w);
 			const r = { x, y: 6, w, h: foot - 7 };
 			const empty = !Object.keys(h.store.all('fungi')).length;

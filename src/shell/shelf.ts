@@ -128,7 +128,7 @@ function thicknesses(books: Volume[], room: number): number[] {
 	return w;
 }
 
-export function shelf(g: Grid, open: (id: string) => void, foot: { label: string; note: string; tap: () => void }, moment = 0) {
+export function shelf(g: Grid, open: (id: string) => void, foot: { label: string; note: string; tap: () => void; act?: { label: string; tap: () => void } }, moment = 0) {
 	g.clear(s.ink, 0);
 	const wide = g.cols >= 76;
 	const rows = wide ? [VOLUMES] : [VOLUMES.slice(0, 5), VOLUMES.slice(5)];
@@ -189,8 +189,17 @@ export function shelf(g: Grid, open: (id: string) => void, foot: { label: string
 	const base = { x: x0, y: y0 + 4 + bay * rows.length, w: caseW, h: Math.min(2, g.rows - (y0 + 4 + bay * rows.length)) };
 	grain(g, base, 15, shade(15, 2), 3);
 	if (base.h > 0) {
-		const end = button(g, s, x0 + 1, base.y, foot.label);
-		g.hit({ x: x0 + 1, y: base.y, w: end - x0 - 1, h: base.h }, foot.tap);
-		g.text(x0 + caseW - 1 - foot.note.length, base.y, foot.note, 4);
+		// the thing done often (sync, or unlock) on the left, the settings on the right, how it stands between
+		const right = x0 + caseW - 1 - (foot.label.length + 2);
+		button(g, s, right, base.y, foot.label);
+		g.hit({ x: right, y: base.y, w: foot.label.length + 2, h: base.h }, foot.tap);
+		let left = x0 + 1;
+		if (foot.act) {
+			const end = button(g, s, left, base.y, foot.act.label, true);
+			g.hit({ x: left, y: base.y, w: end - left, h: base.h }, foot.act.tap);
+			left = end + 1;
+		}
+		if (foot.note.length <= right - left - 1) g.text(left, base.y, foot.note, 4);
+		else if (base.h > 1) g.text(x0 + 1, base.y + 1, foot.note, 4);
 	}
 }

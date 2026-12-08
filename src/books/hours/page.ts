@@ -8,7 +8,7 @@ import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
 import { pic, blackletter, name, wrap, CW, CH } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { kit, type Block } from '../../shell/kit.ts';
+import { corner, dock, kit, type Block } from '../../shell/kit.ts';
 import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, RAVEN } from './art.ts';
 import * as M from './model.ts';
 
@@ -75,15 +75,14 @@ export function hours(): Book {
 				{ label: c.struck ? 'Not done' : 'Done', on: true, tap: () => { M.strike(h.store, id, today); picked = ''; } },
 				{ label: 'Later hour', tap: () => M.change(h.store, id, { hour: (c.hour + 1) % 3 }) },
 				{ label: c.daily ? 'Just once' : 'Every day', tap: () => M.change(h.store, id, { daily: !c.daily }) },
-				{ label: 'Remove', tap: () => { h.store.remove('chores', id); picked = ''; } },
-				{ label: '< Back', tap: () => { picked = ''; } }
+				{ label: 'Remove', tap: () => { h.store.remove('chores', id); picked = ''; } }
 			]);
 			return;
 		}
 
-		const tall = r.h >= 28;
+		const tall = r.h >= 26;
 		let y = r.y;
-		const rows = tall ? 8 : 6, each = Math.floor(w / 3);
+		const rows = tall ? (r.h >= 30 ? 8 : 7) : 6, each = Math.floor(w / 3);
 		const glass = new Plate(g, CW, CH);
 		const W = Math.min(64, each * CW - 10);
 		HOURS.forEach((_, i) => {
@@ -156,8 +155,7 @@ export function hours(): Book {
 		const routine = M.routine(h.store)!;
 		const part = routine.sections.find((p) => p.id === section)!;
 		const stage = M.stage(h.store);
-		east.tap(g, h, x, r.y, '< Back', () => { section = ''; timer = null; });
-		let y = r.y + 2;
+		let y = r.y;
 		g.text(x, y++, part.name, s.accent);
 		y = east.row(g, h, { x, y: y + 1, w, h: 2 }, Object.keys(routine.stages).map((k) => ({ label: k, on: k === stage, tap: () => M.setStage(h.store, k) })));
 		g.text(x, y++, (routine.stages[stage] ?? '').slice(0, w), s.dim);
@@ -189,13 +187,12 @@ export function hours(): Book {
 	function before(g: Grid, h: Host, r: Rect) {
 		const s = EAST;
 		const routine = M.routine(h.store)!;
-		east.tap(g, h, r.x, r.y, '< Back', () => { safety = false; });
 		const blocks: Block[] = [{ text: 'Before you start', ink: s.accent }];
 		for (const [title, list] of Object.entries(routine.safety)) {
 			blocks.push({ text: title.replace(/_/g, ' '), ink: s.accent, gap: true });
 			for (const item of list) blocks.push({ text: typeof item === 'string' ? item : item.text });
 		}
-		east.flow(g, h, { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 }, 'safety', blocks);
+		east.flow(g, h, r, 'safety', blocks);
 	}
 
 	function sit(g: Grid, h: Host, r: Rect) {
@@ -238,18 +235,14 @@ export function hours(): Book {
 
 	function head(g: Grid, h: Host, wide: boolean, x: number, w: number) {
 		const s = !wide && leaf === 'sit' ? EAST : WEST;
-		const k = s === EAST ? east : west;
-		k.tap(g, h, x, 0, '< Library', () => { picked = section = ''; safety = false; timer = null; h.go('shelf'); });
-		blackletter(g, { x, y: 1, w }, 'Book of Hours', s.accent);
+		// one step back at a time, from whatever the page in view has open
+		const inWork = (wide || leaf === 'work') && picked;
+		const inSit = (wide || leaf === 'sit') && (section || safety);
+		const back = inWork ? { label: '< Back', tap: () => { picked = ''; } } : inSit ? { label: '< Back', tap: () => { section = ''; safety = false; timer = null; } } : undefined;
+		corner(g, s, x, 1, () => { picked = section = ''; safety = false; timer = null; h.go('shelf'); }, back);
+		blackletter(g, { x, y: 2, w }, 'Book of Hours', s.accent);
 		if (wide) return;
-		let tx = x;
-		for (const [label, key] of [['Work', 'work'], ['Sit', 'sit']] as const) {
-			const on = key === leaf;
-			g.text(tx, 4, label, on ? (s.dark ? 9 : 5) : s.dim, on ? s.accent : s.ground);
-			name(g, tx, 4, label);
-			g.hit({ x: tx, y: 4, w: label.length + 2, h: 2 }, () => { leaf = key; h.redraw(); });
-			tx += label.length + 4;
-		}
+		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));
 	}
 
 	return {
@@ -264,8 +257,8 @@ export function hours(): Book {
 				head(g, h, false, 1, g.cols - 2);
 				if (leaf === 'work') {
 					cloister(g, 0, g.cols, 5);
-					work(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 6 });
-				} else sit(g, h, { x: 1, y: 6, w: g.cols - 2, h: g.rows - 7 });
+					work(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
+				} else sit(g, h, { x: 1, y: 6, w: g.cols - 2, h: g.rows - 10 });
 				return;
 			}
 			const half = Math.floor(g.cols / 2);

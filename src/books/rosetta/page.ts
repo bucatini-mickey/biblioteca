@@ -9,7 +9,7 @@ import { pic, big, blackletter, button, CW, CH, type Dialect } from '../../core/
 import { rune, line } from './runes.ts';
 import { wrap, name as label } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { kit } from '../../shell/kit.ts';
+import { corner, dock, kit } from '../../shell/kit.ts';
 import * as M from './morse.ts';
 import * as C from './cards.ts';
 
@@ -17,11 +17,6 @@ export type Open = (page: string) => void;
 
 const noise = (a: number, b: number) => ((Math.imul(a * 374761393 + b * 668265263 + 1013, 1274126177) >>> 0) % 1000) / 1000;
 const seeded = (seed: number) => { let n = 0; return () => noise(seed, ++n); };
-
-function back(g: Grid, s: Dialect, x: number, y: number, open: Open, to = 'shelf', label = '< Library') {
-	button(g, s, x, y, label);
-	g.hit({ x, y, w: label.length + 2, h: 2 }, () => open(to));
-}
 
 const dialect = (palette: string[], dark = true): Dialect => ({ palette, ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark });
 
@@ -131,7 +126,7 @@ export function rosetta(g: Grid, s: Dialect, open: Open) {
 	granite(g);
 	serpent(g, s, 'rosetta');
 	const wide = g.cols >= 76;
-	back(g, s, 4, 2, open);
+	corner(g, s, 4, 2, () => open('shelf'));
 	const title = pic(g);
 	[...'rosetta'].forEach((c, i) => rune(title, Math.floor((g.cols * CW - 7 * 18) / 2) + i * 18, 3 * CH + 6, c, 2));
 	title.ink(s.ink);
@@ -156,7 +151,7 @@ export function course(g: Grid, s: Dialect, c: Course, open: Open) {
 	const band = pic(g);
 	for (let x = 0; x < g.cols * CW; x += 32) { c.motif(band, x, 2 * CH); c.motif(band, x, g.rows * CH - 3 * CH); }
 	band.ink(c.ink);
-	back(g, s, 1, 0, open, 'rosetta', '< Courses');
+	corner(g, s, 2, 0, () => open('shelf'), { label: '< Courses', tap: () => open('rosetta') });
 	const mid = (str: string, y: number, fg: number) => g.text(Math.floor((g.cols - str.length) / 2), y, str, fg);
 	mid(c.name, 6, s.accent);
 	const p = pic(g);
@@ -194,20 +189,22 @@ export function rosettaBook(): Book {
 	/** A course: today's words as cards, and the lessons to read. */
 	function study(g: Grid, h: Host, c: Course, data: C.Lessons) {
 		granite(g);
-		const band = pic(g);
-		for (let x = 0; x < g.cols * CW; x += 32) c.motif(band, x, g.rows * CH - 2 * CH);
-		band.ink(c.ink);
-		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 3;
+		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 4;
+		const shelf = () => { reading = -1; shown = false; at = ''; h.go('shelf'); };
 		const lang = LANG_OF[c.id];
 		if (reading >= 0) {
 			const l = data.lessons[reading];
-			k.tap(g, h, x, 0, '< Lessons', () => { reading = -1; });
-			k.flow(g, h, { x, y: 2, w, h: bottom - 2 }, 'lesson', [{ text: l.title, ink: s.accent }, { text: l.sub, ink: s.dim }, ...l.lines.map((text, i) => ({ text, gap: i === 0 || !text.startsWith('- ') }))]);
+			corner(g, s, x, 1, shelf, { label: '< Lessons', tap: () => { reading = -1; } });
+			k.flow(g, h, { x, y: 3, w, h: g.rows - 4 }, 'lesson', [{ text: l.title, ink: s.accent }, { text: l.sub, ink: s.dim }, ...l.lines.map((text, i) => ({ text, gap: i === 0 || !text.startsWith('- ') }))]);
 			return;
 		}
-		k.tap(g, h, x, 0, '< Courses', () => { at = 'rosetta'; shown = false; });
-		g.text(x, 2, c.name, s.accent);
-		let y = k.row(g, h, { x, y: 4, w, h: 2 }, (['Words', 'Lessons'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; shown = false; } })));
+		corner(g, s, x, 1, shelf, { label: '< Courses', tap: () => { at = 'rosetta'; shown = false; } });
+		g.text(x, 3, c.name, s.accent);
+		const band = pic(g);
+		for (let bx = 0; bx < g.cols * CW; bx += 32) c.motif(band, bx, 4 * CH);
+		band.ink(c.ink);
+		dock(g, s, x, w, g.rows, (['Words', 'Lessons'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; shown = false; } })));
+		let y = 7;
 		if (tab === 'Lessons') {
 			const body = { x, y, w, h: bottom - y };
 			const [from, to] = k.pager(g, h, body, 'lessons', data.lessons.length, 2);
@@ -302,7 +299,7 @@ export function rosettaBook(): Book {
 		g.text(x, y, (marks.split('').join(' ') || ' ').slice(0, w), s.accent);
 		g.text(x, y + 1, result, result.startsWith('Right') ? s.good : s.warn);
 		y += 3;
-		const key = { x, y, w, h: Math.max(4, Math.min(10, g.rows - y - 3)) };
+		const key = { x, y, w, h: Math.max(4, Math.min(10, g.rows - y - 4)) };
 		g.fill(key, ' ', s.ink, down ? s.accent : 1);
 		g.text(x + Math.floor((w - 3) / 2), key.y + Math.floor(key.h / 2), 'KEY', down ? 0 : s.ink, down ? s.accent : 1);
 		h.hold?.(key, (on) => {
@@ -330,7 +327,7 @@ export function rosettaBook(): Book {
 
 	function table(g: Grid, h: Host, x: number, y: number, w: number) {
 		const all = Object.keys(M.CODE).sort((a, b) => Number(/\d/.test(a)) - Number(/\d/.test(b)) || a.localeCompare(b));
-		const body = { x, y, w, h: g.rows - y - 2 };
+		const body = { x, y, w, h: g.rows - y - 4 };
 		const across = Math.max(2, Math.floor(w / 11));
 		const [from, to] = k.pager(g, h, { ...body, h: body.h }, 'table', Math.ceil(all.length / across), 2);
 		all.slice(from * across, to * across).forEach((c, i) => {
@@ -353,12 +350,13 @@ export function rosettaBook(): Book {
 			if (at === 'morse') {
 				granite(g);
 				const w = Math.min(40, g.cols - 6), x = Math.floor((g.cols - w) / 2);
-				k.tap(g, h, x, 1, '< Courses', () => { at = 'rosetta'; asked = answered = result = marks = ''; });
+				const clear = () => { asked = answered = result = marks = ''; };
+				corner(g, s, x, 1, () => { clear(); at = ''; h.go('shelf'); }, { label: '< Courses', tap: () => { clear(); at = 'rosetta'; } });
 				g.text(x, 3, 'Morse', s.accent);
-				k.row(g, h, { x, y: 5, w, h: 2 }, (['Hear', 'Send', 'Table'] as const).map((r) => ({ label: r, on: room === r, tap: () => { room = r; asked = answered = result = marks = ''; } })));
-				if (room === 'Hear') hear(g, h, x, 8, w);
-				else if (room === 'Send') send(g, h, x, 8, w);
-				else table(g, h, x, 8, w);
+				dock(g, s, x, w, g.rows, (['Hear', 'Send', 'Table'] as const).map((r) => ({ label: r, on: room === r, tap: () => { room = r; clear(); } })));
+				if (room === 'Hear') hear(g, h, x, 5, w);
+				else if (room === 'Send') send(g, h, x, 5, w);
+				else table(g, h, x, 5, w);
 				return;
 			}
 			const c = COURSES.find((x) => x.id === at);

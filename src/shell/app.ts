@@ -10,6 +10,7 @@ import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
 import { shelf, FLAMES, VOLUMES } from './shelf.ts';
+import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
@@ -171,10 +172,10 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 			g.hit({ x: bx, y, w: end - bx, h: 2 }, fn);
 			return end + 1;
 		};
-		tap(x, 0, '< Library', () => go('shelf'));
-		let y = 2;
+		corner(g, s, x, 1, () => go('shelf'));
+		let y = 3;
 		const say_ = (text: string, ink = s.ink) => { for (const l of wrap(text, w)) g.text(x, y++, l, ink); };
-		heading(g, s, x, y, w, 'Keys and data'); y += 2;
+		const group = (title: string) => { heading(g, s, x, y, w, title); y += 2; };
 		if (term?.editing) {
 			// kept high on the page: a phone's keyboard covers the lower half
 			say_(asking, s.accent); y++;
@@ -187,6 +188,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 			return;
 		}
 		if (pending) {
+			group('A new key');
 			say_('Key read. With a lock, you unlock after opening the app, when you want to sync. With no lock, this device simply stays linked.');
 			y++;
 			if (canFinger) { tap(x, y, 'Fingerprint or face', () => void useFinger(pending)); y += 2; }
@@ -196,16 +198,23 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 			if (message) say_(message, s.warn);
 			return;
 		}
+		group('Sync');
 		say_(`Copy: ${shut() ? 'locked, not syncing' : SAYS[sync.state]}.`, shut() || sync.state === 'key' || sync.state === 'offline' ? s.warn : s.good);
 		if (sync.message) say_(sync.message, s.warn);
+		if (shut() || connected) {
+			y++;
+			if (shut()) tap(x, y, 'Unlock', byFinger(stored) ? () => void openByFinger() : unlockKey);
+			else tap(x, y, 'Sync now', () => void sync.run(true));
+			y += 2;
+		}
 		y++;
+		group('Key on this device');
 		if (stored) say_(byFinger(stored) ? 'The key kept here opens with your fingerprint or face.' : isLocked(stored) ? 'The key kept here is locked with your passphrase.' : 'This device stays linked: the key has no lock.', s.dim);
 		else say_(`Your data lives in the private repository ${REPO}. The key is yours: a fine-grained token for that one repository, contents read and write.`, s.dim);
 		y++;
 		let bx = x;
 		if (preview) { say_('This is the preview: it takes no key. The real app will.', s.warn); y++; }
 		else {
-			if (shut()) { tap(x, y, 'Unlock', byFinger(stored) ? () => void openByFinger() : unlockKey); y += 2; }
 			bx = tap(x, y, 'Paste key', () => void pasteKey());
 			if (stored) tap(bx, y, 'Forget key', () => void forgetKey());
 			y += 2;
@@ -218,7 +227,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 				y += 2;
 			}
 		}
-		if (connected) { tap(x, y, 'Sync now', () => void sync.run(true)); y += 2; }
+		y++;
+		group('Copies');
 		bx = preview ? x : tap(x, y, 'Save a copy', saveCopy);
 		tap(bx, y, 'Load a copy', loadCopy);
 		y += 3;
@@ -229,8 +239,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	function unwritten(g: Grid, id: string) {
 		g.clear(s.ink, s.ground);
 		const box = leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows });
-		const end = button(g, s, box.x + 1, 0, '< Library');
-		g.hit({ x: box.x + 1, y: 0, w: end - box.x - 1, h: 2 }, () => go('shelf'));
+		corner(g, s, box.x + 1, 1, () => go('shelf'));
 		const title = VOLUMES.find((v) => v.id === id)!.lines.join(' ');
 		g.text(Math.floor((g.cols - title.length) / 2), Math.floor(g.rows / 2) - 1, title, s.accent);
 		g.text(Math.floor((g.cols - 16) / 2), Math.floor(g.rows / 2) + 1, 'Not written yet.', s.dim);
@@ -239,7 +248,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const draw = (g: Grid) => {
 		forget(g);
 		const b = book();
-		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys') }, flame);
+		const act = shut() ? { label: 'Unlock', tap: byFinger(stored) ? () => void openByFinger() : () => go('keys') }
+			: connected ? { label: 'Sync', tap: () => void sync.run(true) } : undefined;
+		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys'), act }, flame);
 		else if (page === 'keys') keys(g);
 		else if (b) b.draw(g, host);
 		else unwritten(g, page);

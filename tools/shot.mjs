@@ -97,6 +97,7 @@ await tap('Safety');
 await save('field-safety.png');
 await size(1280, 800);
 await open('#forrester');
+await tap(' > ');
 await tap('Death cap');
 await save('field-wide.png');
 await size(390, 780);
@@ -226,6 +227,10 @@ await tap('Unlock');
 await sleep(800);
 await save('lock-finger.png');
 await expect(await shows('Sync now'), 'the fingerprint did not open the key');
+await tap('< Library');
+await save('shelf-synced.png');
+await expect(await shows('Sync'), 'no sync button on the shelf');
+await tap('Keys and data');
 await tap('Remove lock');
 await expect((await onDevice()) === token, 'the lock was not removed');
 await keys();
@@ -260,7 +265,7 @@ await sheet('sheet-morse', 5, 390, [['Tall phone shelf', 'shelf-412.png'], ['Tal
 await sheet('sheet-course', 4, 390, [['Welsh card', 'course-card.png'], ['Shown', 'course-shown.png'], ['A lesson', 'course-lesson.png'], ['Japanese', 'course-ja.png']]);
 await sheet('sheet-new', 4, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-added.png'], ['Hours: Sit', 'sit-390.png'], ['Practice', 'sit-timer.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
-await sheet('sheet-others', 3, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png']]);
+await sheet('sheet-others', 4, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png'], ['Shelf, linked', 'shelf-synced.png']]);
 await sheet('sheet-laptop', 2, 640, [['Shelf', 'shelf-1280.png'], ['Hours', 'hours-1280.png'], ['Larder', 'larder-1280.png'], ['Keys', 'keys-1280.png']]);
 
 ws.close();

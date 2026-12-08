@@ -3,9 +3,10 @@
  * one leaf; on a wide screen two, the second showing what the first points at.
  */
 import { Grid, shade, type Rect } from '../../core/pterm.ts';
-import { blackletter, button, grain, heading, leaf, rule, wrap, LAMP } from '../../core/widgets.ts';
+import { blackletter, grain, heading, leaf, rule, wrap, LAMP } from '../../core/widgets.ts';
 import { has } from '../../core/face.ts';
 import type { Book, Host } from '../../shell/book.ts';
+import { corner, dock, kit } from '../../shell/kit.ts';
 import * as M from './model.ts';
 
 type Tab = 'Pantry' | 'Cook' | 'Shop' | 'Recipes';
@@ -17,12 +18,12 @@ export function larder(): Book {
 	let tab: Tab = 'Pantry';
 	let open: { recipe?: string; item?: string } = {};
 	let kitchen = '';
-	const pages: Record<string, number> = {};
+	const k = kit(s), { tap, pager } = k;
 	/** What is being typed for. */
 	let prompt: { label: string; hint: string } | null = null;
 	let note: { text: string; undo?: () => void } | null = null;
 
-	const look = (h: Host, what: typeof open) => { open = what; pages.detail = 0; note = null; h.redraw(); };
+	const look = (h: Host, what: typeof open) => { open = what; k.turn('detail'); note = null; h.redraw(); };
 
 	function ask(h: Host, label: string, hint: string, initial: string, done: (v: string) => string | void) {
 		prompt = { label, hint };
@@ -32,26 +33,6 @@ export function larder(): Book {
 			const complaint = v === null ? null : done(v);
 			if (complaint) note = { text: complaint };
 		});
-	}
-
-	/** A button with a finger's worth of room under it. */
-	function tap(g: Grid, h: Host, x: number, y: number, label: string, fn: () => void, on = false): number {
-		const end = button(g, s, x, y, label, on);
-		g.hit({ x, y, w: end - x, h: 2 }, () => { fn(); h.redraw(); });
-		return end;
-	}
-
-	/** Which of `total` entries fit, each `tall` rows; turning buttons on the last row if they do not all. */
-	function pager(g: Grid, h: Host, r: Rect, key: string, total: number, tall: number): [number, number] {
-		let per = Math.max(1, Math.floor(r.h / tall));
-		if (total <= per) return [0, total];
-		per = Math.max(1, Math.floor((r.h - 2) / tall));
-		const count = Math.ceil(total / per), at = Math.min(pages[key] ?? 0, count - 1), y = r.y + r.h - 1;
-		const label = `${at + 1} of ${count}`;
-		g.text(r.x + Math.floor((r.w - label.length) / 2), y, label, s.dim);
-		if (at > 0) tap(g, h, r.x, y, '<', () => (pages[key] = at - 1));
-		if (at < count - 1) tap(g, h, r.x + r.w - 3, y, '>', () => (pages[key] = at + 1));
-		return [at * per, Math.min(total, (at + 1) * per)];
 	}
 
 	function nothing(g: Grid, r: Rect, text: string) {
@@ -80,7 +61,7 @@ export function larder(): Book {
 
 	function cook(g: Grid, h: Host, r: Rect) {
 		let x = r.x;
-		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; pages.cook = 0; }, kitchen === id) + (r.w >= 34 ? 1 : 0);
+		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; k.turn('cook'); }, kitchen === id) + (r.w >= 34 ? 1 : 0);
 		const list = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 };
 		const found = M.cookable(h.store, h.today()).filter((c) => !kitchen || c.r.ch === kitchen);
 		if (!found.length) return nothing(g, list, M.recipes(h.store).length ? 'Nothing within two ingredients of what you have.' : 'No recipes yet.');
@@ -113,7 +94,7 @@ export function larder(): Book {
 	function shelfOfRecipes(g: Grid, h: Host, r: Rect) {
 		const all = M.recipes(h.store).filter((x) => !kitchen || x.ch === kitchen);
 		let x = r.x;
-		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; pages.recipes = 0; }, kitchen === id) + (r.w >= 34 ? 1 : 0);
+		for (const [label, id] of KITCHENS) x = tap(g, h, x, r.y, label, () => { kitchen = kitchen === id ? '' : id; k.turn('recipes'); }, kitchen === id) + (r.w >= 34 ? 1 : 0);
 		const list = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 2 };
 		if (!all.length) return nothing(g, list, 'No recipes yet.');
 		const [from, to] = pager(g, h, list, 'recipes', all.length, 2);
@@ -204,32 +185,26 @@ export function larder(): Book {
 		const detail = !!(open.recipe || open.item);
 		const { x, w } = left;
 		let y = left.y;
-		const back = !wide && detail;
-		tap(g, h, x, y, back ? '< Back' : '< Library', () => (back ? look(h, {}) : h.go('shelf')));
-		blackletter(g, { x, y: y + 1, w }, 'Larder and Stove', s.accent);
-		y += 4;
-		let tx = x;
-		for (const c of TABS) {
-			const on = c === tab;
-			const n = c === 'Shop' ? Object.keys(M.shopping(h.store)).length : 0;
-			const label = n ? `${c} ${n}` : c;
-			g.text(tx, y, label, on ? 0 : s.dim, on ? s.accent : s.ground);
-			g.hit({ x: tx, y: y - 0, w: label.length, h: 2 }, () => { tab = c; look(h, {}); });
-			tx += label.length + 2;
-		}
-		rule(g, s, x, y + 1, w);
-		y += 2;
-		let body = { x, y, w, h: left.y + left.h - 1 - y };
+		corner(g, s, x, y + 1, () => { look(h, {}); h.go('shelf'); }, !wide && detail ? { label: '< Back', tap: () => look(h, {}) } : undefined);
+		blackletter(g, { x, y: y + 2, w }, 'Larder and Stove', s.accent);
+		rule(g, s, x, y + 5, w);
+		y += 6;
+		const end = left.y + left.h;
+		let body = { x, y, w, h: end - 3 - y };
 
 		const typing = h.typing();
 		if (typing !== null && prompt) {
 			heading(g, s, x, y, w, prompt.label);
 			g.text(x, y + 2, (typing + '_').slice(-w), s.ink);
 			g.text(x, y + 3, prompt.hint, s.dim);
-			const end = tap(g, h, x, y + 5, 'Save', () => h.finish(true), true);
-			tap(g, h, end + 1, y + 5, 'Cancel', () => h.finish(false));
+			const next = tap(g, h, x, y + 5, 'Save', () => h.finish(true), true);
+			tap(g, h, next + 1, y + 5, 'Cancel', () => h.finish(false));
 			return;
 		}
+		dock(g, s, x, w, end, TABS.map((c) => {
+			const n = c === 'Shop' ? Object.keys(M.shopping(h.store)).length : 0;
+			return { label: n ? `${c} ${n}` : c, on: c === tab, tap: () => { tab = c; look(h, {}); } };
+		}));
 		if (note) {
 			const lines = wrap(note.text, w - 8).slice(0, 3);
 			lines.forEach((l, i) => g.text(x, body.y + i, l, s.good));

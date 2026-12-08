@@ -1,12 +1,53 @@
 /**
- * kit.ts - what every book does on a page: a button with a finger's worth of room, a list that turns its
- * pages when it will not fit, and running text laid out the same way. Nothing scrolls.
+ * kit.ts - what every book does on a page: the corner that leads out, the dock at the bottom that holds the
+ * book's sections, a button with a finger's worth of room, and lists and running text that turn their pages
+ * when they will not fit. Nothing scrolls.
  */
 import type { Grid, Rect } from '../core/pterm.ts';
-import { button, wrap, type Dialect } from '../core/widgets.ts';
+import { button, name, pic, rule, wrap, CW, CH, type Dialect } from '../core/widgets.ts';
 import type { Host } from './book.ts';
 
 export interface Block { text: string; ink?: number; gap?: boolean; indent?: number }
+
+export interface Way { label: string; tap: () => void }
+
+/**
+ * The top corner, a row clear of the screen's edge: three small books lead to the shelf, and beside them,
+ * deeper inside a book, the way back.
+ */
+export function corner(g: Grid, s: Dialect, x: number, y: number, library: () => void, back?: Way) {
+	const p = pic(g), px = x * CW, py = y * CH;
+	p.rect(px, py + 3, 4, 11);
+	p.rect(px + 5, py + 1, 4, 13);
+	p.rect(px + 10, py + 5, 4, 9);
+	p.rect(px, py + 15, 15, 1);
+	p.ink(s.accent);
+	g.text(x + 3, y, 'Library', s.dim, s.ground);
+	name(g, x, y, '< Library');
+	const top = Math.max(0, y - 1);
+	g.hit({ x, y: top, w: 11, h: y + 2 - top }, library);
+	if (!back) return;
+	const end = button(g, s, x + 12, y, back.label);
+	g.hit({ x: x + 11, y: top, w: end - x - 10, h: y + 2 - top }, back.tap);
+}
+
+/** The book's own sections, spread along the bottom where a thumb reaches. It takes the three rows above `end`. */
+export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, items: (Way & { on?: boolean })[]) {
+	rule(g, s, x, end - 3, w);
+	const y = end - 2;
+	// the room left over is shared evenly, so a long name never crowds its neighbour
+	const spare = Math.max(0, w - items.reduce((a, it) => a + it.label.length + 2, 0)) / items.length;
+	let across = x;
+	items.forEach((it, i) => {
+		const n = it.label.length + 2, from = Math.round(across), at = Math.round(across + spare / 2);
+		across += n + spare;
+		const to = i === items.length - 1 ? x + w : Math.round(across);
+		if (it.on) g.fill({ x: at, y, w: n, h: 1 }, ' ', s.dark ? 0 : 5, s.accent);
+		g.text(at + Math.floor((n - it.label.length) / 2), y, it.label, it.on ? (s.dark ? 0 : 5) : s.ink, it.on ? s.accent : s.ground);
+		name(g, at, y, it.label);
+		g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, it.tap);
+	});
+}
 
 export function kit(s: Dialect) {
 	const pages: Record<string, number> = {};
@@ -32,8 +73,8 @@ export function kit(s: Dialect) {
 		if (count < 2) return at;
 		const label = `${at + 1} of ${count}`;
 		g.text(r.x + Math.floor((r.w - label.length) / 2), y, label, s.dim);
-		if (at > 0) tap(g, h, r.x, y, '<', () => (pages[key] = at - 1));
-		if (at < count - 1) tap(g, h, r.x + r.w - 3, y, '>', () => (pages[key] = at + 1));
+		if (at > 0) tap(g, h, r.x, y, ' < ', () => (pages[key] = at - 1));
+		if (at < count - 1) tap(g, h, r.x + r.w - 5, y, ' > ', () => (pages[key] = at + 1));
 		return at;
 	}
 
