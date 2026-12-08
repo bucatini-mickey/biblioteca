@@ -1,5 +1,5 @@
 /**
- * The Book of Hours: chores and daily practice as one book with two leaves. Work is a western scribe's leaf
+ * The Horarium (the Book of Hours): chores and daily practice as one book with two leaves. Work is a western scribe's leaf
  * (black ink and red rubric on vellum, the day told by its hours, three windows that fill as each hour's
  * work is done); Sit is an eastern one by night (a koan, incense that burns down as the practice is done,
  * and a quiet timer, with no chime). On a wide screen they lie side by side; on a phone a tab turns between.
@@ -115,8 +115,8 @@ export function hours(): Book {
 			left -= fits;
 			if (tall) {
 				initial(g, x, y, hour.name[0]);
-				g.text(x + 3, y, hour.name.slice(1), s.accent);
-				g.text(x + 3, y + 1, ` ${hour.when}`, s.dim);
+				g.text(x + 4, y, hour.name.slice(1), s.accent);
+				g.text(x + 4, y + 1, hour.when, s.dim);
 			} else g.text(x, y, hour.name, s.accent);
 			west.tap(g, h, x + w - 3, y, '+', () => add(h, i));
 			name(g, x + w - 3, y, `add ${hour.name}`);
@@ -147,11 +147,9 @@ export function hours(): Book {
 			g.text(x, foot + 1, 'of the soul.', s.ink);
 			g.text(x, foot + 2, 'Rule of Benedict, 48', s.dim);
 			const bird = new Plate(g, CW, CH);
-			const bx = (x + w) * CW - 50, by = (foot + 3) * CH - 30;
+			const bx = (x + w) * CW - RAVEN[0].length - 2, by = (foot + 3) * CH - RAVEN.length - 2;
 			RAVEN.forEach((row, j) => [...row].forEach((c, i) => {
-				if (c === '.') return;
-				const ink = c === 'k' ? 1 : c === 'g' ? 6 : 0;
-				for (let a = 0; a < 4; a++) bird.set(bx + 2 * i + (a & 1), by + 2 * j + (a >> 1), ink);
+				if (c !== '.') bird.set(bx + i, by + j, c === 'k' ? 1 : c === 'g' ? 6 : 13); // sheen in soot grey, not paper
 			}));
 			bird.paint();
 		}
@@ -298,14 +296,14 @@ export function hours(): Book {
 		const inSit = (wide || leaf === 'sit') && (section || safety);
 		const back = inWork ? { label: '< Back', tap: () => { picked = ''; } } : inSit ? { label: '< Back', tap: () => { section = ''; safety = false; timer = null; } } : undefined;
 		corner(g, s, x, 1, () => { picked = section = ''; safety = false; timer = null; h.go('shelf'); }, back);
-		blackletter(g, { x, y: 2, w }, 'Book of Hours', s.accent);
+		blackletter(g, { x, y: 2, w }, 'Horarium', s.accent);
 		if (wide) return;
 		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));
 	}
 
 	return {
 		id: 'hours',
-		title: 'Book of Hours',
+		title: 'Horarium',
 		dialect: () => (leaf === 'sit' ? EAST : WEST),
 		draw(g: Grid, h: Host) {
 			const wide = g.cols >= 76;

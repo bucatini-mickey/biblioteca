@@ -42,8 +42,8 @@ const diary = table('diary.csv').map((d) => ({ d: d['Watched Date'] || d.Date, t
 	.sort((a, b) => b.d.localeCompare(a.d));
 const reviews = table('reviews.csv').map((r) => ({ d: r['Watched Date'] || r.Date, t: r.Name, y: num(r.Year), r: num(r.Rating), text: r.Review }))
 	.sort((a, b) => b.d.localeCompare(a.d));
-const films = [...byUri.values()].map((r) => ({ t: r.Name, y: num(r.Year), r: num(r.Rating), on: r.Date })).sort((a, b) => a.t.localeCompare(b.t));
-const watchlist = table('watchlist.csv').map((w) => ({ t: w.Name, y: num(w.Year), on: w.Date })).sort((a, b) => b.on.localeCompare(a.on));
+const films = [...byUri.values()].map((r) => ({ t: r.Name, y: num(r.Year), r: num(r.Rating), on: r.Date, u: r['Letterboxd URI'] || undefined })).sort((a, b) => a.t.localeCompare(b.t));
+const watchlist = table('watchlist.csv').map((w) => ({ t: w.Name, y: num(w.Year), on: w.Date, u: w['Letterboxd URI'] || undefined })).sort((a, b) => b.on.localeCompare(a.on));
 
 const lists = readdirSync(join(dir, 'lists')).filter((f) => f.endsWith('.csv')).map((f) => {
 	const text = readFileSync(join(dir, 'lists', f), 'utf8');
@@ -51,9 +51,16 @@ const lists = readdirSync(join(dir, 'lists')).filter((f) => f.endsWith('.csv')).
 	const m = csv(meta).filter((r) => r.length > 1);
 	const info = Object.fromEntries(m[0].map((h, i) => [h, m[1]?.[i] ?? '']));
 	const rows = csv(body ?? '').filter((r) => r.length > 1);
-	const items = rows.slice(1).map((r) => ({ t: r[1], y: num(r[2]) }));
-	return { id: f.replace(/\.csv$/, ''), name: info.Name, about: info.Description || undefined, on: info.Date, tg: tags(info.Tags), films: items };
+	const items = rows.slice(1).map((r) => ({ t: r[1], y: num(r[2]), u: r[3] || undefined }));
+	return { id: f.replace(/\.csv$/, ''), name: info.Name, about: info.Description || undefined, on: info.Date, tg: tags(info.Tags), url: info.URL || undefined, films: items };
 }).sort((a, b) => a.name.localeCompare(b.name));
+
+// what each pick already is to you: seen, on the watchlist, owned, wanted soon (shown by colour)
+const key = (t, y) => `${String(t).toLowerCase()}|${y ?? ''}`;
+const inList = (tag) => new Set(lists.filter((l) => l.tg?.includes(tag)).flatMap((l) => l.films.map((f) => key(f.t, f.y))));
+const seenSet = new Set(films.map((f) => key(f.t, f.y))), wlSet = new Set(watchlist.map((f) => key(f.t, f.y)));
+const ownSet = new Set([...inList('owned'), ...diary.filter((d) => d.tg?.includes('owned')).map((d) => key(d.t, d.y))]);
+const hiSet = inList('watchlist:priority:high');
 
 const favourites = (profile['Favorite Films'] || '').split(',').map((u) => byUri.get(u.trim())).filter(Boolean).map((r) => ({ t: r.Name, y: num(r.Year) }));
 
@@ -71,11 +78,12 @@ if (existsSync(atlasFile)) {
 		picks[m.id] = unseen.map((f) => ({ f, s: B64.indexOf(f[col.moods][i] ?? 'A') / 63 }))
 			.filter((x) => x.s > 0 && (!m.rt_max || x.f[col.rt] <= m.rt_max))
 			.map((x) => ({ ...x, k: 0.55 * x.s + 0.3 * x.f[col.taste] + 0.15 * x.f[col.qual] })).sort((a, b) => b.k - a.k).slice(0, 30)
-			.map(({ f, s }) => ({ t: f[col.t], y: f[col.y], rt: f[col.rt], dir: f[col.dir] || undefined, c: f[col.c] || undefined, wl: f[col.wl] ? 1 : undefined, s: Math.round(s * 100) }));
+			.map(({ f, s }) => { const k = key(f[col.t], f[col.y]); return { t: f[col.t], y: f[col.y], rt: f[col.rt], dir: f[col.dir] || undefined, c: f[col.c] || undefined, wl: f[col.wl] || wlSet.has(k) ? 1 : undefined, seen: seenSet.has(k) ? 1 : undefined, own: ownSet.has(k) ? 1 : undefined, hi: hiSet.has(k) ? 1 : undefined, s: Math.round(s * 100) }; });
 	});
 }
 
 const all = { profile: { joined: profile['Date Joined'], user: profile.Username, favourites }, diary, reviews, films, watchlist, lists, moods, picks };
 const at = Date.now();
 writeFileSync(join(root, 'data/reel-import.json'), JSON.stringify({ reel: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { at, value: v }])) }));
+console.log(`owned ${ownSet.size}, high priority ${hiSet.size}`);
 console.log(`data/reel-import.json from ${dir.split(/[\\/]/).pop()}: ${diary.length} diary, ${films.length} films, ${reviews.length} reviews, ${watchlist.length} watchlist, ${lists.length} lists, ${moods.length} moods`);

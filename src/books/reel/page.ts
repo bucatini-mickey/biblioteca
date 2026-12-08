@@ -19,11 +19,14 @@ export const INTERTITLE: Dialect = {
 };
 const s = INTERTITLE;
 
-interface Film { t: string; y?: number; r?: number; on?: string }
+interface Film { t: string; y?: number; r?: number; on?: string; u?: string }
 interface Entry { d: string; t: string; y?: number; r?: number; re?: boolean; tg?: string[] }
-interface List { id: string; name: string; about?: string; films: Film[] }
+interface List { id: string; name: string; about?: string; tg?: string[]; url?: string; films: Film[] }
 interface Mood { id: string; name: string; group: string; blurb: string }
-interface Pick { t: string; y: number; rt: number; dir?: string; c?: string; wl?: number; s: number }
+interface Pick { t: string; y: number; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
+/** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
+const STANDING = [['hi', 10, 'soon'], ['own', 6, 'owned'], ['wl', 8, 'watchlist'], ['seen', 7, 'seen']] as const;
+const standing = (f: Pick) => STANDING.find(([k]) => f[k]);
 
 type Tab = 'Home' | 'Diary' | 'Films' | 'Lists' | 'Pick';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -79,6 +82,8 @@ export function reel(): Book {
 	let mood = '';
 	let order: 'Best' | 'A-Z' | 'Newest' = 'Best';
 	let drawn: Pick | null = null;
+	let path: string[] = [];
+	let by: 'Lists' | 'Tags' = 'Lists';
 
 	const get = <T,>(h: Host, key: string) => h.store.get<T>('reel', key);
 
@@ -151,6 +156,8 @@ export function reel(): Book {
 		if (open) {
 			let y = r.y;
 			g.text(r.x, y++, open.name.slice(0, r.w), s.accent);
+			if (open.tg?.length) g.text(r.x, y++, open.tg.filter((t) => !t.startsWith('with:')).join('  ').slice(0, r.w), s.dim);
+			if (open.url && h.open) { k.tap(g, h, r.x, y, 'Open on Letterboxd', () => h.open!(open.url!)); y += 2; }
 			const about = open.about ? wrap(open.about, r.w).slice(0, 3) : [];
 			about.forEach((l) => g.text(r.x, y++, l, s.dim));
 			y++;
@@ -159,12 +166,62 @@ export function reel(): Book {
 			open.films.slice(from, to).forEach((f, i) => line(g, r.x, y + i, r.w, f, `${String(from + i + 1).padStart(3)} `));
 			return;
 		}
-		const [from, to] = k.pager(g, h, r, 'lists', all.length, 1);
-		all.slice(from, to).forEach((l, i) => {
-			const y = r.y + i;
-			g.text(r.x, y, l.name.slice(0, r.w - 5), s.ink);
-			g.text(r.x + r.w - 4, y, String(l.films.length).padStart(4), s.dim);
-			g.hit({ x: r.x, y, w: r.w, h: 1 }, () => { list = l.id; k.turn('list'); h.redraw(); });
+		tree(g, h, r, all);
+	}
+
+	/** Lists and film tags as a tree: 'rank:director' files a list under rank, then director. */
+	function tree(g: Grid, h: Host, r: Rect, all: List[]) {
+		let y = k.row(g, h, { ...r, h: 2 }, (['Lists', 'Tags'] as const).map((b) => ({ label: `By ${b === 'Lists' ? 'list tag' : 'film tag'}`, on: by === b, tap: () => { by = b; path = []; k.turn('tree'); } })));
+		// what is filed where: each item under each of its tags (private 'with:' tags left out)
+		type Item = { name: string; n?: number; id?: string; film?: Film };
+		const filed: [string[], Item][] = [];
+		if (by === 'Lists') for (const l of all) for (const t of l.tg?.length ? l.tg : ['untagged']) filed.push([t.split(':'), { name: l.name, n: l.films.length, id: l.id }]);
+		else {
+			const seen = new Map<string, Entry>();
+			for (const e of get<Entry[]>(h, 'diary') ?? []) for (const t of e.tg ?? []) {
+				if (t.startsWith('with:')) continue;
+				const id = `${t}|${e.t}|${e.y}`;
+				if (!seen.has(id)) { seen.set(id, e); filed.push([t.split(':'), { name: e.t, film: e }]); }
+			}
+		}
+		const here = filed.filter(([p]) => path.every((seg, i) => p[i] === seg));
+		const branches = new Map<string, number>();
+		const leaves: Item[] = [];
+		for (const [p, item] of here) {
+			if (p.length > path.length) branches.set(p[path.length], (branches.get(p[path.length]) ?? 0) + 1);
+			else leaves.push(item);
+		}
+		// where you are, each step tappable
+		const crumbs = [by === 'Lists' ? 'All lists' : 'All tags', ...path];
+		let cx = r.x;
+		crumbs.forEach((c, i) => {
+			const last = i === crumbs.length - 1, text = (i ? ' > ' : '') + c;
+			if (cx + text.length > r.x + r.w) return;
+			g.text(cx, y, text, last ? s.accent : s.dim);
+			if (!last) g.hit({ x: cx, y, w: text.length, h: 1 }, () => { path = path.slice(0, i); k.turn('tree'); h.redraw(); });
+			cx += text.length;
+		});
+		y += 2;
+		const rows: ({ branch: string; n: number } | Item)[] = [
+			...[...branches].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([branch, n]) => ({ branch, n })),
+			...leaves.sort((a, b) => a.name.localeCompare(b.name))
+		];
+		const body = { ...r, y, h: r.y + r.h - y };
+		const [from, to] = k.pager(g, h, body, 'tree', rows.length, 1);
+		rows.slice(from, to).forEach((row, i) => {
+			const at = y + i;
+			if ('branch' in row) {
+				g.text(r.x, at, `${row.branch}/`.slice(0, r.w - 5), s.accent);
+				g.text(r.x + r.w - 4, at, String(row.n).padStart(4), s.dim);
+				name(g, r.x, at, row.branch);
+				g.hit({ x: r.x, y: at, w: r.w, h: 1 }, () => { path = [...path, row.branch]; k.turn('tree'); h.redraw(); });
+			} else if (row.film) line(g, r.x + 1, at, r.w - 1, row.film);
+			else {
+				g.text(r.x + 1, at, row.name.slice(0, r.w - 6), s.ink);
+				g.text(r.x + r.w - 4, at, String(row.n).padStart(4), s.dim);
+				name(g, r.x + 1, at, row.name);
+				g.hit({ x: r.x, y: at, w: r.w, h: 1 }, () => { list = row.id!; k.turn('list'); h.redraw(); });
+			}
 		});
 	}
 
@@ -192,8 +249,13 @@ export function reel(): Book {
 		const list_ = picks[mood] ?? [];
 		const end = k.tap(g, h, r.x, y, 'Pick one for me', () => { drawn = list_[Math.floor(Math.random() * Math.min(10, list_.length))] ?? null; }, true);
 		if (drawn) k.tap(g, h, end + 1, y, 'Back to list', () => { drawn = null; });
-		if (!drawn && list_.some((f) => f.wl) && end + 18 <= r.x + r.w) g.text(r.x + r.w - 16, y, 'green: watchlist', s.good);
 		y += 2;
+		if (!drawn) {
+			// the key: each colour named in its colour
+			let lx = r.x;
+			for (const [, ink, word] of STANDING) { if (lx + word.length > r.x + r.w) break; g.text(lx, y, word, ink); lx += word.length + 2; }
+			y += 2;
+		}
 		if (drawn) {
 			// the pick as its own title card
 			const card = { x: r.x, y, w: r.w, h: Math.min(12, r.y + r.h - y) };
@@ -206,14 +268,15 @@ export function reel(): Book {
 			const sub = `${drawn.y}, ${drawn.rt} min${drawn.dir ? ', ' + drawn.dir : ''}`;
 			const at = card.y + 2 + Math.min(3, lines.length) * 2 + 1;
 			wrap(sub, card.w - 4).slice(0, 2).forEach((l, i) => g.text(card.x + Math.floor((card.w - l.length) / 2), at + i, l, s.dim));
-			if (drawn.wl) g.text(card.x + Math.floor((card.w - 17) / 2), at + 2, 'on your watchlist', s.good);
+			const st = standing(drawn);
+			if (st) { const said = { soon: 'high on your watchlist', owned: 'on your shelf', watchlist: 'on your watchlist', seen: 'seen before' }[st[2]]; g.text(card.x + Math.floor((card.w - said.length) / 2), at + 2, said, st[1]); }
 			return;
 		}
 		const body = { ...r, y, h: r.y + r.h - y };
 		const [from, to] = k.pager(g, h, body, 'picks', list_.length, 2);
 		list_.slice(from, to).forEach((f, i) => {
 			const at = y + i * 2;
-			g.text(r.x, at, `${f.t}`.slice(0, r.w - 5), f.wl ? s.good : s.ink);
+			g.text(r.x, at, `${f.t}`.slice(0, r.w - 5), standing(f)?.[1] ?? s.ink);
 			g.text(r.x + r.w - 4, at, String(f.y), s.dim);
 			g.text(r.x + 1, at + 1, `${f.rt} min${f.dir ? ', ' + f.dir : ''}${f.c ? ', ' + f.c : ''}`.slice(0, r.w - 1), s.dim);
 		});
@@ -226,7 +289,7 @@ export function reel(): Book {
 		const left = { x: wide ? Math.floor(g.cols / 2) - pw : 0, y: 0, w: pw, h: g.rows };
 		frame(g, left);
 		const x = left.x + 2, w = pw - 4;
-		const back = list && tab === 'Lists' ? () => { list = ''; } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
+		const back = list && tab === 'Lists' ? () => { list = ''; } : path.length && tab === 'Lists' ? () => { path = path.slice(0, -1); k.turn('tree'); } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
 		corner(g, s, x, 1, () => { list = mood = ''; drawn = null; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
 		const p = pic(g);
 		big(p, (x + Math.floor((w - 22) / 2)) * CW, 3 * CH, 'Reel Ledger', 2);
@@ -255,11 +318,11 @@ export function reel(): Book {
 			frame(g, right);
 			const show = tab === 'Home' ? 'Diary' : tab;
 			pages[show](g, h, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 });
-			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, tap: () => { tab = t; list = mood = ''; drawn = null; } })));
+			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
 			return;
 		}
 		pages[tab](g, h, { x, y, w, h: g.rows - y - 5 });
-		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; list = mood = ''; drawn = null; } })));
+		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
 	}
 
 	return { id: 'reel', title: 'Reel Ledger', dialect: () => s, draw };

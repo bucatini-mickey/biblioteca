@@ -15,6 +15,8 @@ export interface Host {
 	finish(ok: boolean): void;
 	/** Make cells a key that is held rather than tapped. */
 	hold?(r: { x: number; y: number; w: number; h: number }, fn: (down: boolean) => void): void;
+	/** Open a web page outside the Library (a new tab). */
+	open?(url: string): void;
 }
 
 export interface Book {

@@ -37,10 +37,10 @@ const TOOLS: Record<string, Tool> = {
 export interface Volume { id: string; lines: string[]; leather: number; ink?: number; label: number; wide: number; short: number }
 export const VOLUMES: Volume[] = [
 	{ id: 'larder', lines: ['Larder', 'and Stove'], leather: 11, label: 9, wide: 7, short: 0 },
-	{ id: 'forrester', lines: ['The', 'Forrester'], leather: 15, label: 11, wide: 6, short: 0 },
+	{ id: 'forrester', lines: ['Sylva'], leather: 15, label: 11, wide: 6, short: 0 },
 	{ id: 'reel', lines: ['Reel', 'Ledger'], leather: 13, label: 0, wide: 6, short: 1 },
 	{ id: 'rosetta', lines: ['Rosetta'], leather: 2, label: 0, wide: 6, short: 0 },
-	{ id: 'hours', lines: ['Book of', 'Hours'], leather: 9, label: 0, wide: 7, short: 1 },
+	{ id: 'hours', lines: ['Horarium'], leather: 9, label: 0, wide: 6, short: 1 },
 	{ id: 'dispatch', lines: ['The', 'Dispatch'], leather: 3, ink: 0, label: 4, wide: 6, short: 2 },
 	{ id: 'notes', lines: ['Commonplace'], leather: 9, label: 0, wide: 5, short: 1 },
 	{ id: 'grimoire', lines: ['Grimoire'], leather: 14, label: 0, wide: 6, short: 0 },

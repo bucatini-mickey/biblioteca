@@ -141,6 +141,27 @@ export function notes(): Book {
 		]);
 	}
 
+	/**
+	 * A silk ribbon marker hanging from the head of the page, its tail cut in a swallow's fork, and a hedera
+	 * (the ivy-leaf fleuron printers set between sections) after the title.
+	 */
+	function ornaments(g: Grid, leafAt: number, ribbonAt: number, rows: number) {
+		const p = new Plate(g, CW, CH);
+		const rx = ribbonAt * CW, end = rows * CH;
+		for (let py = 0; py < end; py++) for (let i = 0; i < 6; i++) {
+			const fork = py > end - 7 && Math.abs(i - 2.5) < (py - (end - 7)) * 0.5;
+			if (!fork) p.set(rx + i, py, i === 0 ? 7 : i === 5 ? 7 : py % 9 === 4 && i > 1 && i < 4 ? 7 : 6);
+		}
+		// the hedera: a heart-shaped leaf on a curled stalk
+		const lx = leafAt * CW, ly = 3 * CH + 8;
+		for (let j = -7; j <= 7; j++) for (let i = -8; i <= 8; i++) {
+			const heart = Math.pow(i / 7, 2) + Math.pow((j + 2) / 6 - Math.sqrt(Math.abs(i / 7)) * 0.6, 2) <= 1;
+			if (heart && !(i === 0 && j > -3)) p.set(lx + i, ly + j, 6);
+		}
+		for (let t = 0; t < 10; t++) p.set(lx - 9 - t * 0.8, ly + 6 - Math.sin(t / 3) * 3, 7);
+		p.paint();
+	}
+
 	function draw(g: Grid, h: Host) {
 		g.clear(s.ink, s.ground);
 		const wide = g.cols >= 76;
@@ -151,6 +172,7 @@ export function notes(): Book {
 		big(p, x * CW, 3 * CH, 'Commonplace', 2);
 		p.ink(s.ink);
 		name(g, x, 3, 'Commonplace');
+		ornaments(g, x + 23, x + w - 2, wide ? g.rows - 3 : 6);
 		const top = 7, bottom = g.rows - 2;
 		if (typing) {
 			g.text(x, top, typing.label, s.accent);

@@ -20,15 +20,16 @@ import { corner, kit } from '../../shell/kit.ts';
 import { keep } from '../notes/page.ts';
 
 export const SUMI: Dialect = {
-	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 washi, 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
+	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 grey washi (cooler than the Commonplace's cream), 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
 	// 9 moss, 10 indigo, 11 deep moss, 12 river, 13 night, 14 plum, 15 bark
-	palette: ['#14110e', '#3b362f', '#7d766b', '#bdb4a3', '#ede5d3', '#f8f3e6', '#c53a22', '#8a2a19', '#c9953a', '#5d6e48', '#2f4866', '#34432a', '#6d8ea3', '#1c2634', '#6b3f55', '#5a4632'],
+	palette: ['#14110e', '#3b362f', '#7d766b', '#b8b6ab', '#e3e1d8', '#f3f2ec', '#c53a22', '#8a2a19', '#c9953a', '#5d6e48', '#2f4866', '#34432a', '#6d8ea3', '#1c2634', '#6b3f55', '#5a4632'],
 	ground: 4, ink: 0, dim: 2, warn: 7, accent: 6, rule: 3, good: 9, wall: 4, dark: false
 };
 const s = SUMI;
 
 export interface Task { id: string; title: string; project: string; status: string; score?: number; model?: string; size?: string; kind?: string; note?: string }
 export interface Snapshot {
+	handled?: string[];
 	updated: string;
 	usage: { five: number; week: number; five_reset?: string; week_reset?: string; why?: string };
 	next?: string; cadence?: string; hold?: boolean; away?: boolean;
@@ -73,7 +74,7 @@ function bamboo(p: Plate, x: number, top: number, h: number, share: number) {
 }
 
 /** A stone in the raked garden. */
-interface Rock { cx: number; cy: number; rx: number; ry: number; seed: number; moss: number; waits: boolean; held: boolean }
+interface Rock { cx: number; cy: number; rx: number; ry: number; tall: number; seed: number; moss: number; waits: boolean; held: boolean }
 
 const MOSS = [9, 10, 8, 14, 12, 15, 11, 13];
 const hash = (t: string) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -84,19 +85,22 @@ const hash = (t: string) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >
  * patch of moss in its project's own colour on the shaded side; a held project is only an outline.
  */
 function rake(p: Plate, area: { x0: number; y0: number; x1: number; y1: number }, rocks: Rock[]) {
+	const lobe = (r: Rock, a: number) => 1 + 0.09 * Math.sin(2 * a + r.seed) + 0.05 * Math.sin(3 * a + r.seed * 1.7);
+	const inside = (r: Rock, px: number, py: number, cy: number) => { const dx = (px - r.cx) / r.rx, dy = (py - cy) / r.ry; return Math.hypot(dx, dy) / lobe(r, Math.atan2(dy, dx)); };
 	for (let py = area.y0; py < area.y1; py++) for (let px = area.x0; px < area.x1; px++) {
-		let near = Infinity, at: Rock | null = null, nx = 0, ny = 0, e = 0;
+		let near = Infinity, at: Rock | null = null;
 		for (const r of rocks) {
-			const dx = (px - r.cx) / r.rx, dy = (py - r.cy) / r.ry, a = Math.atan2(dy, dx);
-			const lobe = 1 + 0.09 * Math.sin(2 * a + r.seed) + 0.05 * Math.sin(3 * a + r.seed * 1.7);
-			const ee = Math.hypot(dx, dy) / lobe, d = (ee - 1) * (r.rx + r.ry) / 2;
-			if (d < near) { near = d; at = r; nx = dx; ny = dy; e = ee; }
+			const d = (inside(r, px, py, r.cy) - 1) * (r.rx + r.ry) / 2;
+			if (d < near) { near = d; at = r; }
 		}
-		if (at && near < 0) {
-			if (at.held) { if (e > 0.78) p.set(px, py, 2); continue; }
-			const side = nx + ny;
-			p.set(px, py, e > 0.82 && side > 0.15 ? 0 : side < -0.75 && e < 0.62 ? 2 : ny > 0.1 && nx < 0.35 && e > 0.42 ? at.moss : 1);
-		} else if (at && near < 10) {
+		// the stone stands: its top face, then its side down to the gravel, swept from the top to the foot
+		const stood = rocks.find((r) => inside(r, px, py, Math.max(r.cy - r.tall, Math.min(r.cy, py))) <= 1);
+		if (stood) {
+			const r = stood, nx = (px - r.cx) / r.rx, top = inside(r, px, py, r.cy - r.tall), ny = (py - (r.cy - r.tall)) / r.ry;
+			if (r.held) { if (top > 0.8 || inside(r, px, py, Math.max(r.cy - r.tall, Math.min(r.cy, py))) > 0.8 || py > r.cy + r.ry * 0.7) p.set(px, py, 2); continue; }
+			if (top <= 1) p.set(px, py, top > 0.86 && ny > 0 ? 0 : nx + ny < -0.7 && top < 0.65 ? 3 : nx + ny < -0.2 ? 2 : 1);
+			else p.set(px, py, nx > 0.55 ? 0 : py > r.cy - r.tall * 0.3 && nx < 0.2 ? r.moss : nx < -0.6 ? 2 : 1);
+		} else if (at && near < 10 && near >= 0) {
 			const ring = Math.round(near);
 			if (ring % 3 === 2) p.set(px, py, ring === 2 && at.waits ? 6 : 3);
 		} else if (near >= 11.5 && (py - area.y0) % 8 === 4 && (px >> 1) % 7) p.set(px, py, 3);
@@ -136,6 +140,7 @@ export function dispatch(): Book {
 	let open = '';
 	let task = '';
 	let keyOpen = false;
+	let adding: { text: string; kind: 'task' | 'note'; project: string } | null = null;
 	let typing: { label: string; send: (text: string) => void } | null = null;
 
 	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
@@ -150,7 +155,8 @@ export function dispatch(): Book {
 	const title = (snap: Snapshot, p: string) => snap.projects?.[p] ?? p;
 	const short = (snap: Snapshot, p: string) => title(snap, p).split(/[ ,:(]/)[0];
 	const projectsOf = (snap: Snapshot) => Object.keys({ ...(snap.weights ?? {}), ...(snap.projects ?? {}) });
-	const sent = (h: Host, p?: string) => outs(h).filter((o) => o.status === 'new' && (!p || o.project === p)).length;
+	/** Sent and not yet taken up by Rosemary (the copy lists what the bridge has handed over). */
+	const sent = (h: Host, p?: string) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key, o]) => key.startsWith('r') && o.status === 'new' && !(h.store.get<Snapshot>('dispatch', 'now')?.handled ?? []).includes(key) && (!p || o.project === p)).length;
 
 	function ask(h: Host, label: string, done: (text: string) => void) {
 		typing = { label, send: done };
@@ -169,7 +175,7 @@ export function dispatch(): Book {
 		const plate = new Plate(g, CW, CH, r);
 		rake(plate, { x0: r.x * CW, y0: r.y * CH, x1: (r.x + r.w) * CW, y1: (r.y + Math.ceil(shown.length / per) * tall) * CH }, shown.map((p, i) => {
 			const { x, y } = at(i), w = weight(h, snap, p);
-			return { cx: (x + each / 2) * CW, cy: (y + 1) * CH + 2, rx: 4 + w, ry: 2.5 + w * 0.45, seed: hash(p) % 7, moss: MOSS[hash(p) % MOSS.length], waits: snap.items.some((it) => it.project === p), held: held.includes(p) };
+			return { cx: (x + each / 2) * CW, cy: (y + 1) * CH + 6, rx: 3.5 + w * 0.85, ry: 2 + w * 0.35, tall: 3 + w * 0.8, seed: hash(p) % 7, moss: MOSS[hash(p) % MOSS.length], waits: snap.items.some((it) => it.project === p), held: held.includes(p) };
 		}));
 		plate.paint();
 		shown.forEach((p, i) => {
@@ -351,10 +357,11 @@ export function dispatch(): Book {
 		name(g, x, 3, 'Dispatch');
 		if (!typing) {
 			// the key: what each mark means, folded away until asked for
-			const label = keyOpen ? 'Key -' : 'Key +';
-			g.text(x + w - label.length, 3, label, keyOpen ? s.accent : s.dim);
-			name(g, x + w - label.length, 3, 'Key');
-			g.hit({ x: x + w - 6, y: 2, w: 6, h: 3 }, () => { keyOpen = !keyOpen; k.turn('key'); h.redraw(); });
+			g.text(x + w - 3, 1, 'Key', keyOpen ? s.accent : s.dim);
+			name(g, x + w - 3, 1, 'Key');
+			g.hit({ x: x + w - 5, y: 0, w: 5, h: 2 }, () => { keyOpen = !keyOpen; k.turn('key'); h.redraw(); });
+			// quick add: type first, then say what it is and whose
+			k.tap(g, h, x + w - 3, 3, '+', () => ask(h, 'Add to the queue', (t) => { adding = { text: t, kind: 'task', project: project || '' }; }), true);
 		}
 		let y = 6;
 		if (typing) {
@@ -362,6 +369,24 @@ export function dispatch(): Book {
 			wrap(`${h.typing() ?? ''}_`, Math.min(w, 56)).forEach((l, i) => g.text(x, y + 2 + i, l, s.ink));
 			const end = k.tap(g, h, x, y + 6, 'Send', () => h.finish(true), true);
 			k.tap(g, h, end + 1, y + 6, 'Cancel', () => h.finish(false));
+			return;
+		}
+		if (adding && snap) {
+			const a = adding;
+			wrap(a.text, w).slice(0, 5).forEach((l) => g.text(x, y++, l, s.ink));
+			y++;
+			g.text(x, y, 'As', s.dim);
+			k.row(g, h, { x: x + 4, y, w: w - 4, h: 2 }, (['task', 'note'] as const).map((kd) => ({ label: kd === 'task' ? 'Work' : 'Note', on: a.kind === kd, tap: () => { a.kind = kd; } })));
+			y += 3;
+			g.text(x, y++, 'For', s.dim);
+			y = k.row(g, h, { x, y, w, h: 10 }, [{ label: 'Sort it', on: a.project === '', tap: () => { a.project = ''; } },
+				...projectsOf(snap).map((p) => ({ label: short(snap, p), on: a.project === p, tap: () => { a.project = p; } }))]) + 1;
+			const end = k.tap(g, h, x, y, 'Send', () => {
+				send(h, { kind: a.kind, project: a.project || undefined, text: a.text });
+				if (a.kind === 'note') keep(h, a.project || 'loose', a.text, new Date().toISOString());
+				adding = null;
+			}, true);
+			k.tap(g, h, end + 1, y, 'Cancel', () => { adding = null; });
 			return;
 		}
 		if (!snap) {

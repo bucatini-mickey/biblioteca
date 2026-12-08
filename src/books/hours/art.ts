@@ -125,7 +125,28 @@ export function incense(g: Grid, r: Rect, left: number) {
 	p.paint();
 }
 
+/** The raven on the bough, drawn pixel for pixel: k black feathers, w the sheen on the wing (and the eye), g the gilt bough. */
 export const RAVEN = [
-	'.......kkkk.............', '.....kkkkkkk............', '..kkkkkwkkkkk...........', 'gggg.kkkkkkkkk..........', 'ggggg.kkkkkkkkk.........', '.ggg..kkkkkkkkkk........',
-	'.......kkkkwwwkkk.......', '........kkkkkkwwkkk.....', '.........kkkkkkkkkkk....', '..........kkkkkkkkkkkk..', '...........kkkkkk..kkkkk', '.............k..k....kkk', '............kk.kk.......'
+	'..........kkkkk..............................',
+	'........kkkkkkkk.............................',
+	'.......kkkwkkkkkk............................',
+	'..kkkkkkkkkkkkkkkk...........................',
+	'kkkkkkkkkkkkkkkkkk...........................',
+	'..kkkkk.kkkkkkkkkkk..........................',
+	'.........kkkkkkkkkkk.........................',
+	'.........kkkkkkkkkkkkk.......................',
+	'........kkkkkkkkkkkkkkkk.....................',
+	'........kkkkkkwwkkkkkkkkkk...................',
+	'.......kkkkkkkkwwwkkkkkkkkkk.................',
+	'.......kkkkkkkkkkwwwwkkkkkkkkkk..............',
+	'........kkkkkkkkkkkkwwwwkkkkkkkkkkk..........',
+	'.........kkkkkkkkkkkkkkwwwkkkkkkkkkkkk.......',
+	'..........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk....',
+	'............kkkkkkkkkkkkkkkkkkk...kkkkkkkkkk.',
+	'..............kkkkkkkkkkkk..........kkkkkkkkk',
+	'................k...k.................kkkkkk.',
+	'...............kk..kk........................',
+	'gggggggggggggggggggggggggggggggg.............',
+	'.......gg.............ggg....................',
+	'........g...............gg...................'
 ];
