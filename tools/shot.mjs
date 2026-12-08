@@ -91,17 +91,21 @@ await save('published-larder.png');
 // the key and its passphrase, by real taps, with a made-up token, a stand-in clipboard and a stand-in GitHub
 const token = 'github_' + 'pat_' + 'MADEUPFORTHISTEST'.repeat(2), phrase = 'four unrelated test words';
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `
-	if (location.hostname === '127.0.0.1') {
+	if (location.hostname === 'localhost') {
 		window.calls = [];
 		navigator.clipboard.readText = async () => '${token}';
 		window.fetch = async (url, o = {}) => { window.calls.push((o.method || 'GET') + ' ' + url); return new Response('{}', { status: o.method === 'PUT' ? 201 : 404 }); };
 	}` });
 const value = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
-const keys = async () => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/#keys` }); await sleep(1200); };
+const keys = async () => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `http://localhost:${server.address().port}/#keys` }); await sleep(1200); };
 const onDevice = () => value(`new Promise((ok) => { const o = indexedDB.open('biblioteca', 1); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').get('key'); r.onsuccess = () => ok(r.result || ''); }; })`);
 const type = async (text) => { await send('Input.insertText', { text }); await sleep(200); };
 const expect = async (ok, what) => { if (!ok) problems.push(what); };
 const shows = (label) => value(`!!window.library.where(${JSON.stringify(label)})`);
+
+// a stand-in for the phone's fingerprint check (WebAuthn needs a name, not an address, hence localhost)
+await send('WebAuthn.enable');
+await send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
 
 await keys();
 await tap('Paste key');
@@ -135,8 +139,31 @@ await sleep(1500);
 await save('lock-open.png');
 await expect(await shows('Sync now'), 'the right passphrase did not open the key');
 await expect((await value('window.calls.length')) > 0, 'nothing was synced after unlocking');
+
+// from passphrase to fingerprint without a new token, then to no lock at all
+await tap('Use fingerprint');
+await sleep(800);
+await expect((await onDevice()).startsWith('bio1.') && !(await onDevice()).includes('MADEUP'), 'the key was not locked by fingerprint');
+await keys();
+await expect((await shows('Unlock')) && !(await shows('Sync now')), 'a fingerprint lock did not stay shut on reopening');
+await tap('Unlock');
+await sleep(800);
+await save('lock-finger.png');
+await expect(await shows('Sync now'), 'the fingerprint did not open the key');
+await tap('Remove lock');
+await expect((await onDevice()) === token, 'the lock was not removed');
+await keys();
+await expect((await shows('Sync now')) && !(await shows('Unlock')), 'a linked device asked to be unlocked');
 await tap('Forget key');
 await expect((await onDevice()) === '', 'the key was not forgotten');
+
+// and straight to fingerprint on pasting
+await tap('Paste key');
+await save('lock-pasted.png');
+await tap('Fingerprint or face');
+await sleep(800);
+await expect((await onDevice()).startsWith('bio1.'), 'pasting then fingerprint did not lock the key');
+await tap('Forget key');
 server.close();
 
 async function sheet(name, columns, cellW, items) {
@@ -151,7 +178,7 @@ async function sheet(name, columns, cellW, items) {
 	await save(`${name}.png`);
 	rmSync(html);
 }
-await sheet('sheet-lock', 4, 390, [['Key pasted', 'lock-pasted.png'], ['Typing', 'lock-typing.png'], ['Reopened', 'lock-shut.png'], ['Unlocked', 'lock-open.png']]);
+await sheet('sheet-lock', 4, 390, [['Key pasted', 'lock-pasted.png'], ['Typing', 'lock-typing.png'], ['Reopened', 'lock-shut.png'], ['Unlocked by finger', 'lock-finger.png']]);
 await sheet('sheet-new', 3, 390, [['Oak shelf', 'shelf-390.png'], ['Hours: Work', 'hours-390.png'], ['Hours: Sit', 'sit-390.png']]);
 await sheet('sheet-larder', 4, 390, [['Larder', 'larder-390.png'], ['Typing', 'walk-typing.png'], ['Cook', 'walk-cook.png'], ['A recipe', 'walk-recipe.png']]);
 await sheet('sheet-others', 3, 390, [['Forrester', 'forrester-390.png'], ['Rosetta', 'rosetta-390.png'], ['Keys', 'keys-390.png']]);

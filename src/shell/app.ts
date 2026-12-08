@@ -8,7 +8,7 @@ import { button, find, forget, heading, leaf, rule, wrap, CW, CH, LAMP } from '.
 import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
-import { isLocked, lock, unlock, SHORTEST } from '../store/lock.ts';
+import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
 import { shelf, VOLUMES } from './shelf.ts';
 import type { Book, Host } from './book.ts';
 
@@ -30,6 +30,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	let stored = ''; // what the device keeps: nothing, the key, or the key locked
 	let pending = ''; // a key just pasted and not yet saved
 	let asking = ''; // the heading over what is being typed on the keys page
+	let held = ''; // the key itself, while the app is open
+	let canFinger = false; // the device can check a fingerprint or face
 	const shut = () => isLocked(stored) && !connected;
 
 	const known = (p: string) => p === 'keys' || VOLUMES.some((v) => v.id === p);
@@ -54,6 +56,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	};
 
 	async function connect(key: string | null) {
+		held = key ?? '';
 		connected = !!key;
 		sync.connect(key ? github(OWNER, REPO, key) : null);
 		if (key) await sync.run(true);
@@ -70,12 +73,33 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		say('');
 	}
 
-	async function saveKey(key: string, phrase: string) {
-		say(phrase ? 'Locking...' : '');
-		stored = phrase ? await lock(key, phrase) : key;
-		await local.set('key', stored);
+	/** Keep `value` (the key, or the key locked) on the device, and carry on with the key. */
+	async function keep(value: string, key: string, said: string) {
+		stored = value;
+		await local.set('key', value);
 		pending = '';
-		say(phrase ? 'Key saved and locked.' : 'Key saved without a passphrase.');
+		say(said);
+		await connect(key);
+	}
+
+	async function lockPhrase(key: string, phrase: string) {
+		say('Locking...');
+		await keep(await lock(key, phrase), key, 'Locked with your passphrase.');
+	}
+
+	// (the two below are called straight from a tap: a phone checks a fingerprint only on the owner's own gesture)
+	async function useFinger(key: string) {
+		try {
+			const value = await lockByFinger(key);
+			if (!value) return say('This device cannot lock a key that way.');
+			await keep(value, key, 'Locked with your fingerprint or face.');
+		} catch { say('Not done. Nothing was changed.'); }
+	}
+
+	async function openByFinger() {
+		const key = await unlockByFinger(stored);
+		if (!key) return say('Not unlocked.');
+		say('');
 		await connect(key);
 	}
 
@@ -91,7 +115,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		if (first.length < SHORTEST) return say(`Too short: ${SHORTEST} characters at least.`);
 		secret('Type it again', (again) => {
 			if (again !== first) return say('The two did not match.');
-			void saveKey(key, first);
+			void lockPhrase(key, first);
 		});
 	});
 
@@ -161,10 +185,11 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 			return;
 		}
 		if (pending) {
-			say_('Key read. A passphrase locks the copy kept on this device, so it cannot simply be read off it. You type it after opening the app, when you want to sync.');
+			say_('Key read. With a lock, you unlock after opening the app, when you want to sync. With no lock, this device simply stays linked.');
 			y++;
+			if (canFinger) { tap(x, y, 'Fingerprint or face', () => void useFinger(pending)); y += 2; }
 			tap(x, y, 'Choose passphrase', () => choosePhrase(pending)); y += 2;
-			tap(x, y, 'Save without one', () => void saveKey(pending, '')); y += 2;
+			tap(x, y, 'No lock, stay linked', () => void keep(pending, pending, 'This device is linked.')); y += 2;
 			tap(x, y, 'Cancel', () => { pending = ''; say(''); }); y += 3;
 			if (message) say_(message, s.warn);
 			return;
@@ -172,17 +197,24 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		say_(`Copy: ${shut() ? 'locked, not syncing' : SAYS[sync.state]}.`, shut() || sync.state === 'key' || sync.state === 'offline' ? s.warn : s.good);
 		if (sync.message) say_(sync.message, s.warn);
 		y++;
-		if (stored) say_(isLocked(stored) ? 'The key kept here is locked with your passphrase.' : 'The key kept here has no passphrase.', s.dim);
+		if (stored) say_(byFinger(stored) ? 'The key kept here opens with your fingerprint or face.' : isLocked(stored) ? 'The key kept here is locked with your passphrase.' : 'This device stays linked: the key has no lock.', s.dim);
 		else say_(`Your data lives in the private repository ${REPO}. The key is yours: a fine-grained token for that one repository, contents read and write.`, s.dim);
 		y++;
 		let bx = x;
 		if (preview) { say_('This is the preview: it takes no key. The real app will.', s.warn); y++; }
 		else {
-			if (shut()) { tap(x, y, 'Unlock', unlockKey); y += 2; }
+			if (shut()) { tap(x, y, 'Unlock', byFinger(stored) ? () => void openByFinger() : unlockKey); y += 2; }
 			bx = tap(x, y, 'Paste key', () => void pasteKey());
 			if (stored) tap(bx, y, 'Forget key', () => void forgetKey());
 			y += 2;
-			if (stored && !isLocked(stored)) { tap(x, y, 'Lock it', () => choosePhrase(stored)); y += 2; }
+			// with the key in hand, its lock can be changed without a new token
+			if (held) {
+				let lx = x;
+				if (canFinger && !byFinger(stored)) lx = tap(lx, y, 'Use fingerprint', () => void useFinger(held));
+				if (isLocked(stored)) tap(lx, y, 'Remove lock', () => void keep(held, held, 'Lock removed.'));
+				else tap(lx, y, 'Add passphrase', () => choosePhrase(held));
+				y += 2;
+			}
 		}
 		if (connected) { tap(x, y, 'Sync now', () => void sync.run(true)); y += 2; }
 		bx = preview ? x : tap(x, y, 'Save a copy', saveCopy);
@@ -226,6 +258,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	addEventListener('online', () => void sync.run(true));
 	document.addEventListener('visibilitychange', () => void sync.run(document.visibilityState === 'visible'));
 	if (!preview) {
+		canFinger = typeof PublicKeyCredential !== 'undefined' && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false));
 		stored = (await local.get('key')) ?? '';
 		// a locked key waits for its passphrase; the books work meanwhile
 		if (isLocked(stored)) redraw();
