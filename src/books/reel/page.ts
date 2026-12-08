@@ -453,6 +453,9 @@ export function reel(): Book {
 			wrap(sub, card.w - 4).slice(0, 2).forEach((l, i) => g.text(card.x + Math.floor((card.w - l.length) / 2), at + i, l, s.dim));
 			const st = standing(drawn);
 			if (st) { const said = { soon: 'high on your watchlist', owned: 'on your shelf', watchlist: 'on your watchlist', seen: 'seen before' }[st[2]]; g.text(card.x + Math.floor((card.w - said.length) / 2), at + 2, said, st[1]); }
+			// under the card: the film's own page
+			const lb = drawn.lb;
+			if (lb && h.open && card.y + card.h + 1 < r.y + r.h) k.tap(g, h, r.x, card.y + card.h + 1, 'Open on Letterboxd', () => h.open!(`https://letterboxd.com/film/${lb}/`));
 			return;
 		}
 		const body = { ...r, y, h: r.y + r.h - y };
