@@ -114,27 +114,41 @@ export function develop(p: Plate, b: Buf, x0: number, y0: number, ramps: number[
 
 // ---------------------------------------------------------------- Onibaba
 
-/** Susuki: a thin stem curving with the wind, a feathered plume nodding at its tip, a long leaf or two. */
+/** Susuki, as in the film: a tall thin stem bowing with the wind; long narrow leaves from low on the stem, arching
+ * out and drooping at the tips; at the top a plume of a dozen fine branches, rising then combed downwind and
+ * hanging, silky at their ends. */
 function reed(b: Buf, x: number, base: number, tall: number, bend: number, v: number, plume: number, wd: number, r: () => number) {
 	let px = x, py = base;
-	const steps = Math.ceil(tall / 2), lean = bend * tall * 0.4;
+	const steps = Math.ceil(tall / 2), lean = bend * tall * 0.4, at = (t: number) => [x + lean * t * t + Math.sin(t * 5 + x) * 0.6, base - t * tall];
 	for (let i = 1; i <= steps; i++) {
-		const t = i / steps, nx = x + lean * t * t + Math.sin(t * 5 + x) * 0.6, ny = base - t * tall;
-		b.line(px, py, nx, ny, v, t > 0.5 ? 1 : wd);
+		const t = i / steps, [nx, ny] = at(t);
+		b.line(px, py, nx, ny, v, t > 0.45 ? 1 : wd);
 		px = nx; py = ny;
 	}
-	// the plume: fine strands fanning from the tip, combed downwind and drooping
-	const pl = 9 + r() * 10;
-	for (let k = 0; k < 24; k++) {
-		const a0 = -1.3 + r() * 2.1, len = pl * (0.45 + r() * 0.55);
-		let sx = px, sy = py;
-		for (let i = 1; i <= len; i++) {
-			const a = a0 + (i / len) * (0.9 + bend * 0.4), nx = sx + Math.cos(a) * (0.6 + bend * 0.5), ny = sy + Math.sin(a);
-			b.put(nx, ny, plume, 0.55 + 0.35 * (1 - i / len)); sx = nx; sy = ny;
+	// leaves: a blade or two from the lower stem, out to either side, the tips falling away
+	const blades = r() < 0.5 ? 1 : 2;
+	for (let n = 0; n < blades; n++) {
+		const t = 0.05 + r() * 0.35, [lx, ly] = at(t), d = r() < 0.35 ? -1 : 1, len = tall * (0.14 + r() * 0.18), lift = 0.7 + r() * 0.5;
+		let ox = lx, oy = ly;
+		for (let q = 1; q <= len; q++) {
+			const u = q / len, nx = lx + d * q * (0.55 + bend * 0.35), ny = ly - q * lift + u * u * len * (lift + 0.35);
+			b.line(ox, oy, nx, ny, v, 1, 0.8); ox = nx; oy = ny;
 		}
 	}
-	if (r() < 0.6) { const t = 0.15 + r() * 0.3, ly = base - tall * t, lx = x + lean * t * t, d = r() < 0.6 ? 1 : -1, len = 14 + r() * 18;
-		for (let i = 0; i < len; i++) b.put(lx + d * i, ly - i * 0.5 + (i * i) / (len * 0.9), v); }
+	// the plume: a long feathered head, its branches springing from the top of the stem close together, all combed
+	// the same way downwind and bowing down, so it hangs to one side like a horse's tail
+	const pl = 11 + r() * 13, branches = 9 + Math.floor(r() * 6);
+	for (let n = 0; n < branches; n++) {
+		const t = 1 - (n / branches) * 0.18, [ox, oy] = at(t), len = pl * (0.55 + r() * 0.45), bow = (0.9 + bend * 0.7 + r() * 0.3) / len;
+		let sx = ox, sy = oy, a = -Math.PI / 2 + 0.25 + bend * 0.35 + (r() - 0.5) * 0.35;
+		for (let q = 1; q <= len; q++) {
+			a = Math.min(Math.PI * 0.4, a + bow);
+			const nx = sx + Math.cos(a), ny = sy + Math.sin(a), u = q / len;
+			b.put(nx, ny, plume * (0.88 + 0.12 * u), 0.45 + 0.3 * (1 - u));
+			if (q % 3 === 0 && u > 0.25) b.put(nx - Math.sin(a), ny + Math.cos(a), plume, 0.3);
+			sx = nx; sy = ny;
+		}
+	}
 }
 
 interface Stamp {
@@ -153,6 +167,7 @@ function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp =
 	const lum = sp.pal.map((h) => (parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.59 + parseInt(h.slice(5, 7), 16) * 0.11) / 255);
 	const tone = sp.pal.map((h, n) => (o.tone ? o.tone(h, lum[n]) : [b.ink, lum[n]]));
 	const clear = (sx: number, sy: number) => (sp.rows[sy]?.[sx] ?? '.') === '.';
+	const wide = Math.round(sp.w * k), col = (c: number) => (c * 2 <= sp.w ? Math.round(c * k) : wide - Math.round((sp.w - c) * k));
 	x = Math.round(x); y = Math.round(y);
 	sp.rows.forEach((row, sy) => [...row].forEach((ch, sx) => {
 		if (ch === '.') return;
@@ -161,9 +176,10 @@ function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp =
 		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (hash(sx, sy, seed + 1) - 0.5) * 0.09;
 		if (o.rim !== undefined && (clear(sx - 1, sy) || clear(sx + 1, sy) || clear(sx, sy - 1))) v = Math.max(v, o.rim);
 		v = Math.max(0, Math.min(1, v));
-		// k need not be whole: each drawn pixel covers the screen pixels whose centres fall in it
+		// k need not be whole; the columns are then cut mirror-wise from both edges in, so a drawing that is the same
+		// on both sides (a face, two eyes) stays the same on both sides
 		const cx = o.flip ? sp.w - 1 - sx : sx;
-		for (let py = Math.ceil(y + sy * k - 0.5); py < y + (sy + 1) * k - 0.5; py++) for (let px = Math.ceil(x + cx * k - 0.5); px < x + (cx + 1) * k - 0.5; px++) {
+		for (let py = y + Math.round(sy * k); py < y + Math.round((sy + 1) * k); py++) for (let px = x + col(cx); px < x + col(cx + 1); px++) {
 			if (px < 0 || py < 0 || px >= b.w || py >= b.h) continue;
 			const i = py * b.w + px; b.v[i] = v; b.c[i] = ink; b.g[i] = 0.55;
 		}
@@ -210,16 +226,16 @@ function onibaba(b: Buf, seed: number): Spot[] {
 	b.fill((x, y) => 0.34 + 0.2 * (y / H) + 0.45 * Math.max(0, 1 - Math.hypot(x - W * 0.24, y - H * 0.62) / (H * 0.7)) ** 2);
 	const wind = 0.55;
 	// far reeds, close-packed: a wall
-	for (let i = 0; i < W / 2; i++) reed(b, r() * (W + 60) - 50, ground - 26 + r() * 8, 34 + r() * 30, wind * (0.6 + r() * 0.4), 0.3, 0.62, 1, r);
+	for (let i = 0; i < W * 0.9; i++) reed(b, r() * (W + 60) - 50, ground - 26 + r() * 8, 34 + r() * 30, wind * (0.6 + r() * 0.4), 0.3, 0.62, 1, r);
 	// the pit, back among the reeds on the left: a black mouth in the ground, trampled stems round its lip
 	const px = W * 0.22, py = ground - 20, pw = Math.min(46, W * 0.12);
 	b.oval(px, py, pw + 5, 7, 0.24);
 	b.oval(px, py + 1, pw, 5, (dx, dy) => (dy < -0.6 ? 0.22 : 0.0));
 	for (let i = 0; i < 20; i++) { const a = r() * Math.PI, x0 = px + Math.cos(a) * pw * (0.9 + r() * 0.2), y0 = py - Math.sin(a) * 5 - 1; b.line(x0, y0, x0 + (r() - 0.5) * 12, y0 + 1 + r() * 3, 0.18, 1); }
 	// the mask in its hair, risen out of the middle reeds, right of centre: drawn by hand, each pixel a k x k block
-	const k = Math.max(1, Math.min((H * 0.38) / 40, (W * 0.14) / 32)), s = k * 13, mx = W * 0.7, top = Math.round(H * 0.12), my = top + k * 18;
+	const k = Math.max(1, Math.min((H * 0.38) / 40, (W * 0.14) / 32)), s = k * 13, mx = W * 0.7, top = Math.round(H * 0.26), my = top + k * 18;
 	const mid: number[] = [];
-	for (let i = 0; i < W / 3; i++) mid.push(r() * (W + 60) - 50);
+	for (let i = 0; i < W * 0.55; i++) mid.push(r() * (W + 60) - 50);
 	mid.slice(0, mid.length / 2).forEach((x) => reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.14, 0.78, 1, r));
 	mane(b, mx, my, s, r);
 	// the drawn mask: lit from the front, its hair and shoulders sinking into the dark of the mane at the sides and below
@@ -231,7 +247,7 @@ function onibaba(b: Buf, seed: number): Spot[] {
 	const offFace = (x: number) => x < mx - k * 12 - 24 || x > mx + k * 9;
 	mid.slice(mid.length / 2).forEach((x) => { if (offFace(x)) reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.12, 0.74, 1, r); });
 	// front reeds: black and tall, crossing the hair and the pit
-	for (let i = 0; i < W / 10; i++) { const x = r() * (W + 60) - 50; if (!offFace(x)) continue; reed(b, x, H + 6, 90 + r() * 100, wind * (0.8 + r() * 0.5), 0.0, 0.88, 2, r); }
+	for (let i = 0; i < W / 8; i++) { const x = r() * (W + 60) - 50; if (!offFace(x)) continue; reed(b, x, H + 6, 90 + r() * 100, wind * (0.8 + r() * 0.5), 0.0, 0.88, 2, r); }
 	return [
 		{ x: mask.x, y: mask.y, w: mask.w, h: mask.h, label: 'Four favourites', to: 'Favourites' },
 		{ x: px - pw, y: py - 10, w: pw * 2, h: 18, label: 'Pick for me', to: 'Pick' }
@@ -275,7 +291,7 @@ function kuroneko(b: Buf, seed: number): Spot[] {
 	// ground mist, and a pale clearing where the cat sits
 	for (let y = H - 34; y < H; y++) for (let x = 0; x < W; x++) b.put(x, y, 0.55, 0.32 * (y - (H - 34)) / 34);
 	// the cat, drawn by hand, sitting in the clearing before the moon
-	const k = Math.max(1, Math.min((H * 0.42) / 40, (W * 0.2) / 32)), cx = mx + mr * 0.35, cy = H - 12;
+	const k = Math.max(1, Math.round(Math.min((H * 0.42) / 40, (W * 0.2) / 32))), cx = mx + mr * 0.35, cy = H - 12;
 	b.oval(cx, cy, k * 18, k * 3, 0.5, 0.6);
 	const cat = stamp(b, 'cat', Math.round(cx - 16 * k), Math.round(cy - (lastRow('cat') + 1) * k), k, { rim: 0.3, seed, shade: (sx, sy) => 1 - 0.55 * Math.max(0, (sy - 22) / 17) });
 	// mist round its paws, and near bamboo in front: one across its haunch, one across the moon's edge
