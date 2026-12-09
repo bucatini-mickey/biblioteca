@@ -106,3 +106,12 @@ test('the GitHub calls: base64 text, the version replaced, and what each answer 
 	status = 409; await assert.rejects(r.write('p', '', null, 'm'), Conflict);
 	status = 401; await assert.rejects(r.read('p'), BadKey);
 });
+
+test('a file over 1 MB: GitHub sends no content, so the file itself is asked for', async () => {
+	const big = 'x'.repeat(10) + ' 味噌';
+	const fake = (async (_url: string, init: RequestInit = {}) => {
+		const accept = (init.headers as Record<string, string>).Accept;
+		return accept === 'application/vnd.github.raw' ? new Response(big) : new Response(JSON.stringify({ encoding: 'none', content: '', sha: 'big1' }));
+	}) as typeof fetch;
+	assert.deepEqual(await github('someone', 'data', 'KEY', fake).read('reel.json'), { text: big, sha: 'big1' });
+});

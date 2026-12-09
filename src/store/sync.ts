@@ -28,8 +28,12 @@ export function github(owner: string, repo: string, key: string, fetcher: typeof
 			if (refused(res.status)) throw new BadKey(`GitHub refused the key (${res.status})`);
 			if (!res.ok) throw new Error(`GitHub answered ${res.status} reading ${path}`);
 			const body = (await res.json()) as { content: string; encoding: string; sha: string };
-			if (body.encoding !== 'base64') throw new Error(`${path} is too large to read this way`);
-			return { text: fromBase64(body.content), sha: body.sha };
+			if (body.encoding === 'base64') return { text: fromBase64(body.content), sha: body.sha };
+			// over 1 MB GitHub leaves the content out of that answer (encoding "none"): ask again for the file itself
+			const raw = await fetcher(url(path), { headers: { ...headers, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+			if (refused(raw.status)) throw new BadKey(`GitHub refused the key (${raw.status})`);
+			if (!raw.ok) throw new Error(`GitHub answered ${raw.status} reading ${path}`);
+			return { text: await raw.text(), sha: body.sha };
 		},
 		async write(path, text, sha, message) {
 			const res = await fetcher(url(path), { method: 'PUT', headers, body: JSON.stringify({ message, content: toBase64(text), ...(sha ? { sha } : {}) }) });
