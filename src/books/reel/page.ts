@@ -11,7 +11,7 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
-import { Buf, develop, nextTheme, reelTheme, toRamp, type Spot } from './themes.ts';
+import { Buf, develop, nextTheme, reelTheme, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
@@ -32,10 +32,7 @@ interface List { id: string; name: string; about?: string; on?: string; tg?: str
 interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; sm?: Poster }
 /** The copy that suits a picture drawn w screen pixels wide. */
 const fit = (a: Poster, w: number) => (a.sm && w < a.w * (a.s ?? 1) * 0.75 ? a.sm : a);
-const inkAt = (a: Poster, x: number, y: number) => {
-	const v = parseInt(a.px[y * a.w + x], 36), ink = a.pal ? PICTURE + a.pal[v] : v, t = reelTheme();
-	return t ? toRamp(ink, t.ramp) : ink;
-};
+const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
 interface Mood { id: string; name: string; group: string; blurb: string }
 interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
@@ -494,7 +491,7 @@ export function reel(): Book {
 		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
 		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
 		const plate = new Plate(g, CW, CH);
-		develop(plate, still.b, x0, y * CH, t.ramp, day);
+		develop(plate, still.b, x0, y * CH, t.ramps, day);
 		plate.paint();
 		for (const sp of still.spots) {
 			const cell = { x: Math.floor((x0 + sp.x) / CW), y: y + Math.floor(sp.y / CH), w: Math.max(1, Math.ceil(sp.w / CW)), h: Math.max(1, Math.ceil(sp.h / CH)) };
