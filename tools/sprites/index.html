@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprite studio</title>
+<style>
+	:root { --bg: #0c0b0a; --panel: #161412; --line: #3a342c; --text: #ece2cc; --dim: #9a8f7c; --gold: #e0b85a; }
+	* { box-sizing: border-box; }
+	body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 ui-monospace, Consolas, monospace; }
+	header { display: flex; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+	header h1 { font-size: 15px; margin: 0 14px 0 0; color: var(--gold); font-weight: normal; }
+	button { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 6px 10px; font: inherit; cursor: pointer; border-radius: 3px; }
+	button:hover { border-color: var(--dim); }
+	button.on { background: var(--gold); color: #1a1408; border-color: var(--gold); }
+	.sprite-tab small { color: var(--dim); margin-left: 4px; }
+	.sprite-tab.on small { color: #4a3a18; }
+	main { display: grid; grid-template-columns: minmax(260px, 340px) 1fr 300px; gap: 16px; padding: 14px; align-items: start; }
+	@media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+	section { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px; }
+	section + section { margin-top: 12px; }
+	h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 8px; font-weight: normal; }
+	.hint { color: var(--dim); margin: 6px 0 0; }
+	canvas.pic { width: 100%; image-rendering: pixelated; display: block; border-radius: 2px; }
+	#stage { display: flex; justify-content: center; align-items: center; min-height: 70vh; }
+	#wrap { position: relative; touch-action: none; background: repeating-conic-gradient(#24211d 0 25%, #1c1a17 0 50%) 0 0 / var(--cell2) var(--cell2); }
+	#wrap canvas, #wrap img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+	#trace { object-fit: cover; }
+	#draw { cursor: crosshair; }
+	.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+	.row + .row { margin-top: 8px; }
+	.tools button { min-width: 74px; }
+	#greys, #cube, #recent { display: grid; gap: 2px; }
+	#greys { grid-template-columns: repeat(10, 1fr); }
+	#recent { grid-template-columns: repeat(10, 1fr); min-height: 20px; }
+	#cube { grid-template-columns: repeat(15, 1fr); }
+	.sw { aspect-ratio: 1; border: 1px solid #0006; cursor: pointer; border-radius: 2px; }
+	.sw.on { outline: 2px solid var(--gold); outline-offset: 1px; }
+	.clear { background: repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 8px 8px; }
+	#now { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 3px; }
+	input[type=range] { width: 120px; }
+	#status { color: var(--dim); margin-left: auto; }
+	#where { color: var(--dim); min-height: 1.4em; text-align: center; margin-top: 6px; }
+	.minis { display: flex; gap: 14px; align-items: end; background: #050504; padding: 10px; border-radius: 3px; }
+	.minis canvas { image-rendering: pixelated; }
+	kbd { color: var(--gold); }
+</style>
+</head>
+<body>
+<header>
+	<h1>Sprite studio</h1>
+	<span id="tabs" class="row"></span>
+	<span id="status"></span>
+</header>
+<main>
+	<div>
+		<section>
+			<h2>Where it goes</h2>
+			<canvas id="ref" class="pic"></canvas>
+			<p class="hint" id="brief"></p>
+		</section>
+		<section>
+			<h2>In the scene</h2>
+			<canvas id="scene" class="pic"></canvas>
+			<div class="row" style="margin-top:8px"><label><input type="checkbox" id="hideOld"> hide the old drawing</label></div>
+		</section>
+		<section>
+			<h2>Actual size</h2>
+			<div class="minis"><canvas id="m1"></canvas><canvas id="m2"></canvas><canvas id="m3"></canvas></div>
+		</section>
+	</div>
+	<div>
+		<div id="stage"><div id="wrap"><img id="trace" alt=""><canvas id="grid"></canvas><canvas id="draw"></canvas></div></div>
+		<div id="where"></div>
+	</div>
+	<div>
+		<section class="tools">
+			<h2>Tools</h2>
+			<div class="row" id="toolbar"></div>
+			<div class="row">
+				<button id="mirror" title="M">Mirror ⇆</button>
+				<button id="gridBtn" class="on" title="G">Grid</button>
+			</div>
+			<div class="row">
+				<button id="undo" title="Ctrl+Z">Undo</button>
+				<button id="redo" title="Ctrl+Y">Redo</button>
+				<button id="flip">Flip</button>
+				<button id="wipe">Clear all</button>
+			</div>
+			<div class="row" title="Shift the whole drawing by one pixel">
+				Nudge <button data-n="-1,0">←</button><button data-n="1,0">→</button><button data-n="0,-1">↑</button><button data-n="0,1">↓</button>
+			</div>
+		</section>
+		<section>
+			<h2>Trace the old drawing</h2>
+			<div class="row"><input type="range" id="traceAmt" min="0" max="80" value="25"> <span id="traceVal"></span></div>
+		</section>
+		<section>
+			<h2>Colour</h2>
+			<div class="row"><div id="now"></div><span id="nowName"></span></div>
+			<p class="hint">Greys</p><div id="greys"></div>
+			<p class="hint">Recent</p><div id="recent"></div>
+			<p class="hint">All colours</p><div id="cube"></div>
+			<p class="hint">Right-click or <kbd>alt</kbd>-click picks a colour off the drawing.</p>
+		</section>
+		<section>
+			<button id="save" class="on" style="width:100%;padding:10px">Save to art/</button>
+			<p class="hint" id="saved"></p>
+			<p class="hint"><kbd>B</kbd> pencil <kbd>E</kbd> eraser <kbd>F</kbd> fill <kbd>L</kbd> line <kbd>R</kbd> box <kbd>I</kbd> picker <kbd>M</kbd> mirror <kbd>G</kbd> grid. Drafts keep themselves in this browser until you save.</p>
+		</section>
+	</div>
+</main>
+<script>
+// The app's colours: a 5 x 6 x 5 cube (src/core/tiles.ts CUBE); whatever is drawn here lands on these exactly.
+const S5 = [0, 52, 112, 176, 240], S6 = [0, 26, 52, 112, 176, 240];
+const hex = (r, g, b) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+const CUBE = Array.from({ length: 150 }, (_, n) => hex(S5[Math.floor(n / 30)], S6[Math.floor(n / 5) % 6], S5[n % 5]));
+const GREYS = CUBE.filter((c) => c.slice(1, 3) === c.slice(3, 5) && c.slice(3, 5) === c.slice(5, 7));
+const snap = (r, g, b) => {
+	let best = CUBE[0], d = 1e9;
+	for (const c of CUBE) { const e = (parseInt(c.slice(1, 3), 16) - r) ** 2 * 3 + (parseInt(c.slice(3, 5), 16) - g) ** 2 * 4 + (parseInt(c.slice(5, 7), 16) - b) ** 2 * 2; if (e < d) { d = e; best = c; } }
+	return best;
+};
+
+// What to draw. box: where in the scene shot it sits, as fractions of the shot.
+const SPRITES = [
+	{ id: 'mask', label: 'Hannya mask', w: 32, h: 40, ref: 'onibaba', box: [0.58, 0.05, 0.86, 0.83],
+		brief: 'Onibaba. The hannya mask with its wild mane, front-on: horns, knotted brow, round metal eyes, the wide mouth with fangs. Black, white and greys. The reeds stay in code.' },
+	{ id: 'cat', label: 'Kuroneko cat', w: 32, h: 40, ref: 'kuroneko', box: [0.21, 0.36, 0.46, 0.98],
+		brief: 'Kuroneko. The black cat sitting in front of the moon, side-on or turned to us. Black with a few greys for the moonlit edge; one gold eye if you like. Bamboo and moon stay in code.' },
+	{ id: 'mephisto', label: 'Mephisto', w: 24, h: 32, ref: 'faust', box: [0.41, 0.12, 0.59, 0.62],
+		brief: 'Faust. The middle marionette: Mephisto, pale, moustache and pointed beard, small gold horns. Head and ruff only; strings, robe and stage stay in code.' },
+	{ id: 'devil-fangs', label: 'Devil, fangs', w: 24, h: 32, ref: 'faust', box: [0.26, 0.16, 0.42, 0.62],
+		brief: 'Faust. The left devil head: red-brown wood, horns, big grin with fangs. Head and collar only.' },
+	{ id: 'devil-leer', label: 'Devil, leer', w: 24, h: 32, ref: 'faust', box: [0.59, 0.16, 0.75, 0.62],
+		brief: 'Faust. The right devil head: the leering one. Head and collar only.' },
+];
+
+const $ = (id) => document.getElementById(id);
+const refs = {};
+for (const t of ['onibaba', 'kuroneko', 'faust']) { const im = new Image(); im.src = `ref/${t}.png`; refs[t] = im; }
+
+let sp = SPRITES[0], px = [], undo = [], redo = [], colour = GREYS[0], tool = 'pencil', mirror = false, showGrid = true, recent = [], zoom = 16;
+const draw = $('draw'), dctx = draw.getContext('2d'), gridC = $('grid'), gctx = gridC.getContext('2d');
+
+// ---- sprites: tabs, load, save --------------------------------------------------
+const tabs = $('tabs');
+for (const s of SPRITES) {
+	const b = document.createElement('button');
+	b.className = 'sprite-tab'; b.dataset.id = s.id;
+	b.innerHTML = `${s.label}<small>${s.w}×${s.h}</small>`;
+	b.onclick = () => choose(s);
+	tabs.append(b);
+}
+const key = () => 'sprite-draft-' + sp.id;
+const keep = () => { localStorage.setItem(key(), JSON.stringify(px)); $('status').textContent = 'draft kept'; };
+
+async function choose(s) {
+	sp = s; undo = []; redo = [];
+	for (const b of tabs.children) b.classList.toggle('on', b.dataset.id === s.id);
+	$('brief').textContent = s.brief;
+	px = new Array(s.w * s.h).fill(null);
+	const draft = localStorage.getItem('sprite-draft-' + s.id);
+	if (draft) { px = JSON.parse(draft); $('status').textContent = 'draft'; }
+	else {
+		try {
+			const r = await fetch(`/art/${s.id}.png`);
+			if (r.ok) { px = await readPng(await r.blob(), s); $('status').textContent = `art/${s.id}.png`; }
+			else $('status').textContent = 'new';
+		} catch { $('status').textContent = 'new'; }
+	}
+	size(); trace(); paint();
+}
+async function readPng(blob, s) {
+	const bm = await createImageBitmap(blob);
+	const c = new OffscreenCanvas(s.w, s.h), x = c.getContext('2d');
+	x.drawImage(bm, 0, 0);
+	const d = x.getImageData(0, 0, s.w, s.h).data, out = [];
+	for (let i = 0; i < s.w * s.h; i++) out.push(d[i * 4 + 3] < 128 ? null : snap(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]));
+	return out;
+}
+function png() {
+	const c = document.createElement('canvas'); c.width = sp.w; c.height = sp.h;
+	const x = c.getContext('2d');
+	px.forEach((v, i) => { if (v) { x.fillStyle = v; x.fillRect(i % sp.w, Math.floor(i / sp.w), 1, 1); } });
+	return new Promise((r) => c.toBlob(r, 'image/png'));
+}
+$('save').onclick = async () => {
+	const r = await fetch('/save/' + sp.id, { method: 'POST', body: await png() });
+	if (r.ok) { localStorage.removeItem(key()); $('saved').textContent = `Saved art/${sp.id}.png at ${new Date().toLocaleTimeString()}`; $('status').textContent = `art/${sp.id}.png`; }
+	else $('saved').textContent = 'Could not save: ' + await r.text();
+};
+
+// ---- layout ---------------------------------------------------------------------
+function size() {
+	const room = $('stage').clientWidth - 20, tall = window.innerHeight * 0.78;
+	zoom = Math.max(6, Math.floor(Math.min(room / sp.w, tall / sp.h)));
+	const W = sp.w * zoom, H = sp.h * zoom;
+	const wrap = $('wrap'); wrap.style.width = W + 'px'; wrap.style.height = H + 'px';
+	for (const c of [draw, gridC]) { c.width = W; c.height = H; }
+	drawGrid();
+}
+function drawGrid() {
+	gctx.clearRect(0, 0, gridC.width, gridC.height);
+	$('wrap').style.setProperty('--cell2', zoom * 2 + 'px'); // the checker sits on the wrap, under the tracing
+	if (!showGrid) return;
+	gctx.strokeStyle = '#ffffff14'; gctx.lineWidth = 1; gctx.beginPath();
+	for (let x = 0; x <= sp.w; x++) { gctx.moveTo(x * zoom + .5, 0); gctx.lineTo(x * zoom + .5, sp.h * zoom); }
+	for (let y = 0; y <= sp.h; y++) { gctx.moveTo(0, y * zoom + .5); gctx.lineTo(sp.w * zoom, y * zoom + .5); }
+	gctx.stroke();
+	gctx.strokeStyle = '#e0b85a55'; gctx.beginPath(); // centre line, for symmetric faces
+	gctx.moveTo(sp.w / 2 * zoom + .5, 0); gctx.lineTo(sp.w / 2 * zoom + .5, sp.h * zoom); gctx.stroke();
+}
+// The old drawing's box, cut from the scene shot, shown faintly under the grid to trace over.
+function trace() {
+	const im = refs[sp.ref];
+	if (!im.complete) { im.onload = trace; return; }
+	const [a, b, c, d] = sp.box, W = im.naturalWidth, H = im.naturalHeight;
+	const cv = document.createElement('canvas'); cv.width = sp.w * 8; cv.height = sp.h * 8;
+	const x = cv.getContext('2d');
+	// keep the sprite's shape: widen or heighten the box around its centre to match
+	let bw = (c - a) * W, bh = (d - b) * H; const want = sp.w / sp.h;
+	if (bw / bh > want) bh = bw / want; else bw = bh * want;
+	const cx = (a + c) / 2 * W, cy = (b + d) / 2 * H;
+	x.drawImage(im, cx - bw / 2, cy - bh / 2, bw, bh, 0, 0, cv.width, cv.height);
+	$('trace').src = cv.toDataURL();
+	$('trace').style.opacity = $('traceAmt').value / 100;
+	refPanel();
+}
+$('traceAmt').oninput = () => { $('trace').style.opacity = $('traceAmt').value / 100; $('traceVal').textContent = $('traceAmt').value + '%'; };
+$('traceVal').textContent = '25%';
+
+function refPanel() {
+	const im = refs[sp.ref], c = $('ref'), x = c.getContext('2d');
+	c.width = im.naturalWidth; c.height = im.naturalHeight;
+	x.drawImage(im, 0, 0);
+	x.fillStyle = '#000a'; x.fillRect(0, 0, c.width, c.height);
+	const [a, b, cc, d] = sp.box, W = c.width, H = c.height;
+	x.drawImage(im, a * W, b * H, (cc - a) * W, (d - b) * H, a * W, b * H, (cc - a) * W, (d - b) * H);
+	x.strokeStyle = '#e0b85a'; x.lineWidth = 4; x.setLineDash([14, 8]);
+	x.strokeRect(a * W, b * H, (cc - a) * W, (d - b) * H);
+}
+
+// ---- painting ------------------------------------------------------------------
+function paint() {
+	dctx.clearRect(0, 0, draw.width, draw.height);
+	px.forEach((v, i) => { if (v) { dctx.fillStyle = v; dctx.fillRect((i % sp.w) * zoom, Math.floor(i / sp.w) * zoom, zoom, zoom); } });
+	minis(); scene();
+}
+function sprite(scale) {
+	const c = document.createElement('canvas'); c.width = sp.w * scale; c.height = sp.h * scale;
+	const x = c.getContext('2d');
+	px.forEach((v, i) => { if (v) { x.fillStyle = v; x.fillRect((i % sp.w) * scale, Math.floor(i / sp.w) * scale, scale, scale); } });
+	return c;
+}
+function minis() {
+	[1, 2, 3].forEach((k) => { const c = $('m' + k), s = sprite(k); c.width = s.width; c.height = s.height; c.style.width = s.width + 'px'; c.getContext('2d').drawImage(s, 0, 0); });
+}
+function scene() {
+	const im = refs[sp.ref]; if (!im.complete) return;
+	const c = $('scene'), x = c.getContext('2d'), W = im.naturalWidth, H = im.naturalHeight;
+	c.width = W; c.height = H; x.drawImage(im, 0, 0);
+	const [a, b, cc, d] = sp.box, bw = (cc - a) * W, bh = (d - b) * H;
+	if ($('hideOld').checked) {
+		const p = x.getImageData(Math.max(0, a * W - 6), b * H + bh * 0.1, 1, 1).data;
+		x.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; x.fillRect(a * W, b * H, bw, bh);
+	}
+	const k = Math.floor(Math.min(bw / sp.w, bh / sp.h)) || 1, s = sprite(k);
+	x.drawImage(s, a * W + (bw - s.width) / 2, b * H + bh - s.height);
+}
+$('hideOld').onchange = scene;
+
+const at = (e) => {
+	const r = draw.getBoundingClientRect();
+	return [Math.floor((e.clientX - r.left) / r.width * sp.w), Math.floor((e.clientY - r.top) / r.height * sp.h)];
+};
+const inside = (x, y) => x >= 0 && y >= 0 && x < sp.w && y < sp.h;
+function put(x, y, v) {
+	if (inside(x, y)) px[y * sp.w + x] = v;
+	if (mirror) { const mx = sp.w - 1 - x; if (inside(mx, y)) px[y * sp.w + mx] = v; }
+}
+function line(x0, y0, x1, y1, v) {
+	const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+	let e = dx + dy;
+	for (;;) { put(x0, y0, v); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+function fill(x, y, v) {
+	const from = px[y * sp.w + x]; if (from === v) return;
+	const stack = [[x, y]];
+	while (stack.length) {
+		const [a, b] = stack.pop();
+		if (!inside(a, b) || px[b * sp.w + a] !== from) continue;
+		px[b * sp.w + a] = v;
+		stack.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+	}
+	if (mirror) { const mx = sp.w - 1 - x; if (px[y * sp.w + mx] === from) fill(mx, y, v); }
+}
+function box(x0, y0, x1, y1, v) { line(x0, y0, x1, y0, v); line(x1, y0, x1, y1, v); line(x1, y1, x0, y1, v); line(x0, y1, x0, y0, v); }
+const checkpoint = () => { undo.push(px.slice()); if (undo.length > 200) undo.shift(); redo = []; };
+
+let down = null, base = null, last = null;
+draw.addEventListener('contextmenu', (e) => e.preventDefault());
+draw.addEventListener('pointerdown', (e) => {
+	draw.setPointerCapture(e.pointerId);
+	const [x, y] = at(e);
+	if (!inside(x, y)) return;
+	if (e.button === 2 || e.altKey || tool === 'picker') { const v = px[y * sp.w + x]; if (v) pick(v); if (tool === 'picker') setTool('pencil'); return; }
+	checkpoint();
+	const v = tool === 'eraser' ? null : colour;
+	down = [x, y]; last = [x, y]; base = px.slice();
+	if (tool === 'fill') { fill(x, y, v); down = null; done(); return; }
+	if (tool === 'pencil' || tool === 'eraser') put(x, y, v);
+	paint();
+});
+draw.addEventListener('pointermove', (e) => {
+	const [x, y] = at(e);
+	$('where').textContent = inside(x, y) ? `${x}, ${y}` : '';
+	if (!down) return;
+	const v = tool === 'eraser' ? null : colour;
+	if (tool === 'pencil' || tool === 'eraser') { line(last[0], last[1], x, y, v); last = [x, y]; }
+	else { px = base.slice(); (tool === 'line' ? line : box)(down[0], down[1], Math.max(0, Math.min(sp.w - 1, x)), Math.max(0, Math.min(sp.h - 1, y)), v); }
+	paint();
+});
+const done = () => { down = null; paint(); keep(); };
+draw.addEventListener('pointerup', () => { if (down) done(); });
+draw.addEventListener('pointercancel', () => { if (down) done(); });
+
+// ---- tools and colours ---------------------------------------------------------
+const TOOLS = [['pencil', 'Pencil', 'b'], ['eraser', 'Eraser', 'e'], ['fill', 'Fill', 'f'], ['line', 'Line', 'l'], ['rect', 'Box', 'r'], ['picker', 'Picker', 'i']];
+for (const [id, label, k] of TOOLS) {
+	const b = document.createElement('button'); b.textContent = label; b.dataset.tool = id; b.title = k.toUpperCase();
+	b.onclick = () => setTool(id); $('toolbar').append(b);
+}
+function setTool(t) { tool = t; for (const b of $('toolbar').children) b.classList.toggle('on', b.dataset.tool === t); }
+setTool('pencil');
+$('mirror').onclick = () => { mirror = !mirror; $('mirror').classList.toggle('on', mirror); };
+$('gridBtn').onclick = () => { showGrid = !showGrid; $('gridBtn').classList.toggle('on', showGrid); drawGrid(); };
+$('undo').onclick = () => { if (!undo.length) return; redo.push(px); px = undo.pop(); paint(); keep(); };
+$('redo').onclick = () => { if (!redo.length) return; undo.push(px); px = redo.pop(); paint(); keep(); };
+$('flip').onclick = () => { checkpoint(); const o = px.slice(); for (let y = 0; y < sp.h; y++) for (let x = 0; x < sp.w; x++) px[y * sp.w + x] = o[y * sp.w + sp.w - 1 - x]; paint(); keep(); };
+$('wipe').onclick = () => { if (!confirm('Clear the whole drawing? Undo can bring it back.')) return; checkpoint(); px = px.map(() => null); paint(); keep(); };
+document.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => {
+	const [dx, dy] = b.dataset.n.split(',').map(Number); checkpoint();
+	const o = px.slice(); px = px.map(() => null);
+	o.forEach((v, i) => { const x = i % sp.w + dx, y = Math.floor(i / sp.w) + dy; if (inside(x, y)) px[y * sp.w + x] = v; });
+	paint(); keep();
+});
+
+function swatch(c, where) {
+	const d = document.createElement('div'); d.className = 'sw'; d.style.background = c; d.title = c; d.dataset.c = c;
+	d.onclick = () => pick(c); where.append(d);
+}
+GREYS.forEach((c) => swatch(c, $('greys')));
+// the cube in its own order: each row three green steps of five blues, red rising every two rows
+CUBE.forEach((c) => swatch(c, $('cube')));
+function pick(c) {
+	colour = c; if (tool === 'eraser' || tool === 'picker') setTool('pencil');
+	$('now').style.background = c; $('nowName').textContent = c;
+	recent = [c, ...recent.filter((x) => x !== c)].slice(0, 10);
+	$('recent').innerHTML = ''; recent.forEach((x) => swatch(x, $('recent')));
+	document.querySelectorAll('.sw').forEach((s) => s.classList.toggle('on', s.dataset.c === c));
+}
+pick(GREYS[0]);
+
+addEventListener('keydown', (e) => {
+	if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? $('redo') : $('undo')).onclick(); return; }
+	if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); $('redo').onclick(); return; }
+	if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); $('save').onclick(); return; }
+	if (e.ctrlKey || e.altKey || e.metaKey) return;
+	const t = TOOLS.find((t) => t[2] === e.key.toLowerCase()); if (t) setTool(t[0]);
+	if (e.key.toLowerCase() === 'm') $('mirror').onclick();
+	if (e.key.toLowerCase() === 'g') $('gridBtn').onclick();
+});
+addEventListener('resize', () => { size(); paint(); });
+choose(SPRITES[0]);
+</script>
+</body>
+</html>
