@@ -18,6 +18,14 @@
 		out.backdrop = [f[1], path(bd)];
 	}
 	out.favourites = favs.map((f) => [f[0], f[1], path(f[2])]);
+	// more backdrops for the home's film strip: the favourites' and the theme films' (each film page's data-backdrop)
+	const BACKS = [...favs.map((f) => f[0]), 'onibaba', 'kuroneko', 'damnation', 'satantango', 'werckmeister-harmonies', 'alice-1988'];
+	out.backdrops = [];
+	for (const slug of [...new Set(BACKS)]) {
+		const t = await (await fetch(`/film/${slug}/`)).text();
+		const b = /data-backdrop="([^"]+)"/.exec(t)?.[1], n = /<meta property="og:title" content="([^"]+)"/.exec(t)?.[1];
+		if (b && n) out.backdrops.push([n.replace(/&#039;/g, "'").replace(/&amp;/g, '&'), path(b)]);
+	}
 	for (const l of LISTS) {
 		const fr = document.createElement('iframe');
 		fr.style.cssText = 'width:1200px;height:900px;position:fixed;left:0;top:0;opacity:0.01';

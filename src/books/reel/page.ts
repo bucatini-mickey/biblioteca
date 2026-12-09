@@ -11,6 +11,7 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
+import { Buf, develop, nextTheme, reelTheme, toRamp, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
@@ -31,7 +32,10 @@ interface List { id: string; name: string; about?: string; on?: string; tg?: str
 interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; sm?: Poster }
 /** The copy that suits a picture drawn w screen pixels wide. */
 const fit = (a: Poster, w: number) => (a.sm && w < a.w * (a.s ?? 1) * 0.75 ? a.sm : a);
-const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
+const inkAt = (a: Poster, x: number, y: number) => {
+	const v = parseInt(a.px[y * a.w + x], 36), ink = a.pal ? PICTURE + a.pal[v] : v, t = reelTheme();
+	return t ? toRamp(ink, t.ramp) : ink;
+};
 interface Mood { id: string; name: string; group: string; blurb: string }
 interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
@@ -166,20 +170,33 @@ export function reel(): Book {
 		return Math.ceil(tall / CH);
 	}
 
-	/** A wide picture across the page: one favourite's backdrop, a different one each day. */
-	function banner(g: Grid, h: Host, r: Rect, y: number, favs: Film[], posters: Record<string, Poster>) {
+	/** Backdrops as a strip of film: one frame, sprocket holes above and below, a different film each day; a tap
+	 * winds on to the next. The theme's own film comes first, then the favourites, then the rest. */
+	let wound = 0;
+	function strip(g: Grid, h: Host, r: Rect, y: number, maxRows: number, favs: Film[], posters: Record<string, Poster>) {
+		const keys = Object.keys(posters).filter((k) => k.startsWith('banner:'));
+		if (!keys.length || maxRows < 5) return 0;
+		const t = reelTheme(), first = (k: string) => (t?.film && k === `banner:${t.film}` ? 0 : favs.some((f) => k === `banner:${f.t}|${f.y}`) ? 1 : 2);
+		keys.sort((p, q) => first(p) - first(q));
 		const day = Math.floor(h.today().getTime() / 864e5);
-		const have = favs.filter((f) => posters[`banner:${f.t}|${f.y}`]);
-		if (!have.length) return 0;
-		const f = have[day % have.length], a = posters[`banner:${f.t}|${f.y}`];
-		const tw = Math.min(a.w * (a.s ?? 1), r.w * CW), th = Math.round((a.h * tw) / a.w), x0 = r.x * CW + Math.floor((r.w * CW - tw) / 2);
+		const at = keys[(day + wound) % keys.length], a = posters[at];
+		const frameRows = maxRows - 2;
+		let tw = Math.min(a.w * (a.s ?? 1), r.w * CW - 8), th = Math.round((a.h * tw) / a.w);
+		if (th > frameRows * CH) { th = frameRows * CH; tw = Math.round((a.w * th) / a.h); }
+		const x0 = r.x * CW + Math.floor((r.w * CW - tw) / 2), y0 = (y + 1) * CH;
 		const plate = new Plate(g, CW, CH);
-		for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) plate.set(x0 + i, y * CH + j, inkAt(a, Math.floor((i * a.w) / tw), Math.floor((j * a.h) / th)));
+		// the film base, black, a little wider than the frame, with its two rows of holes
+		const bx = x0 - 4, bw = tw + 8, top = y0 - 12, bot = y0 + th + 12;
+		for (let j = top; j < bot; j++) for (let i = bx; i < bx + bw; i++) plate.set(i, j, 1);
+		for (let i = bx + 4; i + 6 < bx + bw; i += 14) for (const hy of [top + 3, y0 + th + 4]) for (let j = 0; j < 5; j++) for (let q = 0; q < 6; q++) plate.set(i + q, hy + j, j === 0 || q === 0 ? 2 : 3);
+		for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) plate.set(x0 + i, y0 + j, inkAt(a, Math.floor((i * a.w) / tw), Math.floor((j * a.h) / th)));
 		plate.paint();
-		const rows = Math.ceil(th / CH);
-		const cap = `${f.t}, ${f.y}`;
+		const rows = Math.ceil((bot - y * CH) / CH);
+		const [title, year] = at.slice(7).split('|'), cap = `${title}, ${year}`;
 		g.text(r.x + r.w - Math.min(cap.length, r.w), y + rows, cap.slice(0, r.w), s.dim);
-		name(g, r.x, y, cap);
+		if (keys.length > 1) g.text(r.x, y + rows, `${keys.indexOf(at) + 1}/${keys.length}`, s.dim);
+		name(g, r.x, y, `${cap}: wind on`);
+		g.hit({ x: r.x, y, w: r.w, h: rows }, () => { wound++; });
 		return rows + 1;
 	}
 
@@ -192,8 +209,6 @@ export function reel(): Book {
 		y++;
 		const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
 		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
-		// a banner only when the page is tall enough to keep the favourites and the ratings under it
-		if (r.h >= 34) { y += banner(g, h, r, y, favs, posters); y++; }
 		g.text(r.x, y++, 'Four favourites', s.accent);
 		if (art.every(Boolean)) {
 			// the user's own posters, 8-bit in the ledger's inks
@@ -208,6 +223,9 @@ export function reel(): Book {
 			});
 			y += 7;
 		}
+		// the film strip in what room is left, keeping the ratings when the page is tall enough for both
+		const room = r.y + r.h - y;
+		if (room >= 6) y += strip(g, h, r, y, Math.min(10, room >= 18 ? room - 8 : room - 1), favs, posters);
 		if (y + 7 > r.y + r.h) return; // no room left for the ratings (a short window)
 		// how the ratings fall: one bar per half star, drawn to scale
 		g.text(r.x, y++, 'Ratings', s.accent);
@@ -468,6 +486,44 @@ export function reel(): Book {
 		});
 	}
 
+	/** The theme's scene for this width, made once a day (the grain is part of the still). */
+	let still: { key: string; b: Buf; spots: Spot[] } | null = null;
+	function hero(g: Grid, h: Host, x0: number, y: number, wpx: number, rows: number) {
+		const t = reelTheme();
+		if (!t) return 0;
+		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
+		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
+		const plate = new Plate(g, CW, CH);
+		develop(plate, still.b, x0, y * CH, t.ramp, day);
+		plate.paint();
+		for (const sp of still.spots) {
+			const cell = { x: Math.floor((x0 + sp.x) / CW), y: y + Math.floor(sp.y / CH), w: Math.max(1, Math.ceil(sp.w / CW)), h: Math.max(1, Math.ceil(sp.h / CH)) };
+			name(g, cell.x, cell.y, sp.label);
+			g.hit(cell, () => {
+				list = mood = ''; drawn = null; path = [];
+				if (sp.to === 'Favourites') { tab = 'Lists'; path = ['Favourites']; }
+				else if (sp.to === 'Watchlist') tab = 'Films';
+				else tab = sp.to;
+			});
+		}
+		// a credit, small, under the still
+		const credit = `${t.name}, ${t.after}`, cx = Math.floor((x0 + wpx) / CW) - credit.length;
+		g.text(cx, y + rows, credit, s.dim);
+		name(g, cx, y + rows, 'Next theme');
+		g.hit({ x: cx, y: y + rows, w: credit.length, h: 1 }, () => { nextTheme(); still = null; });
+		return rows + 1;
+	}
+
+	/** A wide screen's home, beside the profile: the theme's still, then the film strip in what room is left. */
+	function stage(g: Grid, h: Host, r: Rect) {
+		let y = r.y;
+		const rows = Math.max(6, Math.min(16, Math.floor(r.h * 0.5)));
+		y += hero(g, h, r.x * CW, y, r.w * CW, rows);
+		const p = get<{ favourites: Film[] }>(h, 'profile');
+		const room = r.y + r.h - y;
+		if (room >= 6) strip(g, h, r, y + 1, Math.min(10, room - 1), p?.favourites.slice(0, 4) ?? [], get<Record<string, Poster>>(h, 'posters') ?? {});
+	}
+
 	function draw(g: Grid, h: Host) {
 		g.clear(s.ink, s.ground);
 		const wide = g.cols >= 76;
@@ -483,6 +539,11 @@ export function reel(): Book {
 		name(g, x, 3, 'Reel Ledger');
 		dots(g, x + Math.floor((w - 4) / 2), 5);
 		let y = 7;
+		// the theme's still, on the home (and always beside the pages on a wide screen)
+		if (!wide && tab === 'Home') {
+			const rows = Math.max(8, Math.min(14, Math.floor(g.rows * 0.24)));
+			if (y + rows + 20 < g.rows) y += hero(g, h, left.x * CW + 8, y, pw * CW - 16, rows) + (reelTheme() ? 1 : 0);
+		}
 		const films = get<Film[]>(h, 'films');
 		if (!films) {
 			for (const l of wrap('No films yet. The ledger is filled from your Letterboxd export on Rosemary (tools/make-reel.mjs).', w)) g.text(x, y++, l, s.dim);
@@ -497,13 +558,13 @@ export function reel(): Book {
 		]);
 		y += 4;
 		const pages: Record<Tab, (g: Grid, h: Host, r: Rect) => void> = { Home: profile, Diary: diary, Films: filmsPage, Lists: lists, Pick: pickPage };
-		const tabs: Tab[] = wide ? ['Diary', 'Films', 'Lists', 'Pick'] : ['Home', 'Diary', 'Films', 'Lists', 'Pick'];
+		const tabs: Tab[] = ['Home', 'Diary', 'Films', 'Lists', 'Pick'];
 		if (wide) {
 			profile(g, h, { x, y, w, h: g.rows - y - 2 });
 			const right = { x: Math.floor(g.cols / 2), y: 0, w: pw, h: g.rows };
 			frame(g, right);
-			const show = tab === 'Home' ? 'Diary' : tab;
-			pages[show](g, h, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 });
+			const show = tab;
+			(show === 'Home' ? stage : pages[show])(g, h, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 });
 			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
 			return;
 		}

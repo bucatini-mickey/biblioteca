@@ -4,7 +4,8 @@
 // tools/harvest-posters.js in the page; save what it returns as data/reel-chosen.json (never in git). Then:
 //   node tools/fetch-posters.mjs [--all]
 // fetches each image from Letterboxd's image host, runs tools/make-posters.py on it and deletes the downloads.
-// Posters already made are kept unless --all. The banner is the profile backdrop (keyed to its film).
+// Posters already made are kept unless --all. Banners: the profile backdrop first, then reel-chosen.json's
+// "backdrops" (["Title (Year)", image path], read from each film's page: its data-backdrop), all remade each run.
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -39,16 +40,16 @@ for (const [list, films] of Object.entries(C)) {
 	}
 }
 if (args.length) execFileSync('py', [join(root, 'tools/make-posters.py'), ...args], { stdio: 'inherit' });
+// banners: the profile backdrop and any others listed (favourites, the theme films), in that order
+const backs = [...(C.backdrop ? [C.backdrop] : []), ...(C.backdrops ?? [])].filter((b, i, all) => all.findIndex((o) => o[0] === b[0]) === i);
 let banners = 0;
-if (C.backdrop) {
-	const [name, path] = C.backdrop, file = join(tmp, '_backdrop.jpg');
-	await get(path, file);
-	// one banner: drop any older ones
+if (backs.length) {
 	const now = JSON.parse(readFileSync(out, 'utf8'));
 	for (const k of Object.keys(now)) if (k.startsWith('banner:')) delete now[k];
 	writeFileSync(out, JSON.stringify(now));
-	execFileSync('py', [join(root, 'tools/make-posters.py'), '--banner', file, 'banner:' + key(name)], { stdio: 'inherit' });
-	banners = 1;
+	const bargs = [];
+	for (const [name, path] of backs) { const file = join(tmp, `_backdrop${banners++}.jpg`); await get(path, file); bargs.push(file, 'banner:' + key(name)); }
+	execFileSync('py', [join(root, 'tools/make-posters.py'), '--banner', ...bargs], { stdio: 'inherit' });
 }
 rmSync(tmp, { recursive: true, force: true });
-console.log(`${args.length / 2} posters, ${banners} banner; downloads deleted`);
+console.log(`${args.length / 2} posters, ${banners} banners; downloads deleted`);
