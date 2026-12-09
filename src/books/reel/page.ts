@@ -24,12 +24,34 @@ const s = INTERTITLE;
 interface Film { t: string; y?: number; r?: number; on?: string; u?: string }
 interface Entry { d: string; t: string; y?: number; r?: number; re?: boolean; tg?: string[] }
 interface List { id: string; name: string; about?: string; on?: string; tg?: string[]; url?: string; films: Film[] }
-/** A custom poster made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal, pal
- * numbers in the picture cube (ink PICTURE + n); s how many screen pixels each of its pixels wants. Older ones have no pal. */
-/** A picture: px one base-36 digit per pixel into pal (cube numbers); s screen pixels per picture pixel. A fine
- * poster (one pixel each, fine pattern) carries sm, a coarse copy for when it is drawn small, where the fine
- * pattern would break up when sampled down. */
-interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; sm?: Poster }
+/** A picture made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal (cube numbers),
+ * or z, the same squeezed (deflate, base64) as it is stored; s screen pixels per picture pixel. A fine poster (one
+ * pixel each, fine pattern) carries sm, a coarse copy for when it is drawn small. */
+interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; z?: string; sm?: Poster }
+const opened = new Map<string, string | null>(); // z -> px (null while it opens)
+/** Opens a squeezed picture in the background; true once it can be drawn. */
+function open_(h: Host, a: Poster): boolean {
+	if (!a.z || a.px) return true;
+	const px = opened.get(a.z);
+	if (px) { a.px = px; return true; }
+	if (px === undefined && typeof DecompressionStream !== 'undefined') {
+		const z = a.z;
+		opened.set(z, null);
+		const bytes = Uint8Array.from(atob(z), (c) => c.charCodeAt(0));
+		new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()
+			.then((t) => { opened.set(z, t); h.redraw(); }, () => opened.delete(z));
+	}
+	return false;
+}
+/** The posters ready to draw (others open meanwhile and redraw the page when they can). */
+function posterSet(h: Host): Record<string, Poster> {
+	const all = h.store.get<Record<string, Poster>>('reel', 'posters') ?? {}, out: Record<string, Poster> = {};
+	for (const [k, a] of Object.entries(all)) {
+		const big = { ...a }, sm = a.sm ? { ...a.sm } : undefined;
+		if (open_(h, big) && (!sm || open_(h, sm))) out[k] = sm ? { ...big, sm } : big;
+	}
+	return out;
+}
 /** The copy that suits a picture drawn w screen pixels wide. */
 const fit = (a: Poster, w: number) => (a.sm && w < a.w * (a.s ?? 1) * 0.75 ? a.sm : a);
 const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
@@ -204,7 +226,7 @@ export function reel(): Book {
 		if (!p) return void g.text(r.x, y, 'No films yet.', s.dim);
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
-		const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
+		const posters = posterSet(h);
 		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
 		g.text(r.x, y++, 'Four favourites', s.accent);
 		if (art.every(Boolean)) {
@@ -273,7 +295,7 @@ export function reel(): Book {
 			if (open.tg?.length) g.text(r.x, y++, open.tg.filter((t) => !t.startsWith('with:')).join('  ').slice(0, r.w), s.dim);
 			if (open.url && h.open) { k.tap(g, h, r.x, y + 1, 'Open on Letterboxd', () => h.open!(open.url!)); y += 3; }
 			// a short list (a top 4) shows its films' posters, where Rosemary has made them
-			const posters = get<Record<string, Poster>>(h, 'posters') ?? {};
+			const posters = posterSet(h);
 			const art = open.films.map((f) => ({ a: posters[`${f.t}|${f.y}`], label: f.t })).filter((x) => x.a) as { a: Poster; label: string }[];
 			if (open.films.length <= 8 && art.length >= Math.min(4, open.films.length) && r.y + r.h - y > 14) { y++; y += pictures(g, r, y, art) + 1; }
 			const about = open.about ? wrap(open.about, r.w).slice(0, 3) : [];
@@ -518,7 +540,7 @@ export function reel(): Book {
 		y += hero(g, h, r.x * CW, y, r.w * CW, rows);
 		const p = get<{ favourites: Film[] }>(h, 'profile');
 		const room = r.y + r.h - y;
-		if (room >= 6) strip(g, h, r, y + 1, Math.min(10, room - 1), p?.favourites.slice(0, 4) ?? [], get<Record<string, Poster>>(h, 'posters') ?? {});
+		if (room >= 6) strip(g, h, r, y + 1, Math.min(10, room - 1), p?.favourites.slice(0, 4) ?? [], posterSet(h));
 	}
 
 	function draw(g: Grid, h: Host) {

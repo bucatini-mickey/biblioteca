@@ -2,9 +2,9 @@
 # Rosemary only: the user's custom Letterboxd posters as small 8-bit pictures. Each is cut to 36 x 56 (drawn with
 # each pixel doubled), lifted a little in contrast and colour, cut down to its own 16 colours chosen from the
 # 150-colour cube the app knows (src/core/tiles.ts CUBE), and dithered with a light ordered (Bayer) pattern, the
-# way old machines did it. Writes data/reel-posters.json (never in git): per poster {w, h, s, pal, px}, px one base-36
-# digit per pixel into pal (up to 24 colours), pal cube numbers. make-reel.mjs folds it into the ledger. The images are not kept.
-import json, sys
+# way old machines did it. Writes data/reel-posters.json (never in git): per poster {w, h, s, pal, z}, z the pixels
+# (one base-36 digit each into pal, up to 36 colours) deflated and base64'd; pal cube numbers. make-reel.mjs folds it into the ledger. The images are not kept.
+import base64, json, sys, zlib
 from pathlib import Path
 from PIL import Image, ImageEnhance
 
@@ -54,12 +54,22 @@ def poster(path, W=W, H=H, strength=STRENGTH, K=K):
 			r, g, b = r + t, g + t, b + t
 			best = min(range(len(rgbs)), key=lambda i: (rgbs[i][0] - r) ** 2 * 0.3 + (rgbs[i][1] - g) ** 2 * 0.59 + (rgbs[i][2] - b) ** 2 * 0.11)
 			px.append('0123456789abcdefghijklmnopqrstuvwxyz'[best])
-	return {'w': W, 'h': H, 's': 1 if W > 100 else 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'px': ''.join(px)}
+	return {'w': W, 'h': H, 's': 1 if W > 100 else 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'z': squeeze(''.join(px))}
+
+def squeeze(px):
+	# the pixel digits deflated (raw, no header) and base64'd: dithered pictures shrink to about a third
+	c = zlib.compressobj(9, zlib.DEFLATED, -15)
+	return base64.b64encode(c.compress(px.encode()) + c.flush()).decode()
 
 if __name__ == '__main__':
 	out_path = Path(__file__).resolve().parent.parent / 'data' / 'reel-posters.json'
 	out = json.loads(out_path.read_text('utf-8')) if out_path.exists() else {}
 	args = sys.argv[1:]
+	if args == ['--squeeze']:  # pictures made before squeezing: squeeze them in place
+		for a in out.values():
+			for q in [a] + ([a['sm']] if 'sm' in a else []):
+				if 'px' in q: q['z'] = squeeze(q.pop('px'))
+		out_path.write_text(json.dumps(out), 'utf-8'); print('squeezed', len(out)); sys.exit()
 	# --banner: a wide strip for the ledger's home, from a film's backdrop. Both kinds are made fine: one picture
 	# pixel per screen pixel (72 x 112, banner 352 x 112) with a fine ordered pattern over up to 36 colours, plus
 	# a coarse 36 x 56 copy ('sm', doubled pixels, light pattern) that reads better when a poster is drawn small.
