@@ -16,22 +16,22 @@ export interface Spot { x: number; y: number; w: number; h: number; label: strin
 export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[] }
 
 /** A field of brightness, 0 black to 1 white, the size of the scene in screen pixels; each pixel also says which
- * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn. A pixel can instead be fixed to one
- * ink outright (`fix`, -1 where not), as the hand-drawn sprites are: no pattern, no grain, the drawn colour. */
+ * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn; and how much film grain it takes (`g`,
+ * 1 unless drawn otherwise: the hand-drawn sprites take a little less, so their features hold). */
 export class Buf {
 	v: Float32Array;
 	c: Uint8Array;
-	fix: Int16Array;
+	g: Float32Array;
 	w: number;
 	h: number;
 	ink = 0;
-	constructor(w: number, h: number) { this.w = w; this.h = h; this.v = new Float32Array(w * h); this.c = new Uint8Array(w * h); this.fix = new Int16Array(w * h).fill(-1); }
+	constructor(w: number, h: number) { this.w = w; this.h = h; this.v = new Float32Array(w * h); this.c = new Uint8Array(w * h); this.g = new Float32Array(w * h).fill(1); }
 	at(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.v[(y | 0) * this.w + (x | 0)] : 0; }
 	put(x: number, y: number, v: number, a = 1) {
 		x = Math.round(x); y = Math.round(y);
 		if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
 		const i = y * this.w + x; this.v[i] = this.v[i] * (1 - a) + v * a;
-		if (a >= 0.5) { this.c[i] = this.ink; this.fix[i] = -1; }
+		if (a >= 0.5) { this.c[i] = this.ink; this.g[i] = 1; }
 	}
 	fill(f: (x: number, y: number) => number) { for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) { this.v[y * this.w + x] = f(x, y); this.c[y * this.w + x] = this.ink; } }
 	line(x0: number, y0: number, x1: number, y1: number, v: number, wd = 1, a = 1) {
@@ -96,15 +96,18 @@ function tones(...hexes: string[]) {
 const RED = tones('#000000', '#1a0000', '#340000', '#701a00', '#b03400', '#d07050', '#f0b090');
 const FLESH = tones('#000000', '#1a1a00', '#342000', '#704034', '#b08070', '#d0b090', '#f0d0b0');
 const GOLD = tones('#000000', '#1a1a00', '#343400', '#705000', '#b08034', '#d0b034', '#f0f0b0');
+// the puppets' own lacquer, painted skin and bone white, as drawn, for their heads
+const LACQ = tones('#000000', '#1a0000', '#340000', '#700000', '#b00000', '#f03434', '#f07070');
+const SKIN = tones('#000000', '#341a1a', '#703434', '#b07070', '#d09080', '#f0b0b0', '#f0d0c0');
+const BONE = tones('#000000', '#1a1a1a', '#343434', '#707070', '#b0b0a0', '#d0d0c0', '#f0f0e0');
 const MOSS = tones('#000000', '#001a00', '#203420', '#345034', '#507050', '#70b070', '#b0d0b0');
 
 /** Paint the field onto the page: ordered pattern plus film grain, so flat tones read as a grainy print. */
 export function develop(p: Plate, b: Buf, x0: number, y0: number, ramps: number[][], seed: number, grain = 0.22) {
 	for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
 		const i = y * b.w + x;
-		if (b.fix[i] >= 0) { p.set(x0 + x, y0 + y, b.fix[i]); continue; }
 		const ramp = ramps[b.c[i]] ?? ramps[0], n = ramp.length - 1;
-		const t = (BAYER[(y & 3) * 4 + (x & 3)] / 15 - 0.5) * 0.9 + (hash(x, y, seed) - 0.5) * grain * n;
+		const t = (BAYER[(y & 3) * 4 + (x & 3)] / 15 - 0.5) * 0.9 + (hash(x, y, seed) - 0.5) * grain * n * b.g[i];
 		p.set(x0 + x, y0 + y, ramp[Math.max(0, Math.min(n, Math.round(b.v[i] * n + t)))]);
 	}
 }
@@ -134,25 +137,49 @@ function reed(b: Buf, x: number, base: number, tall: number, bend: number, v: nu
 		for (let i = 0; i < len; i++) b.put(lx + d * i, ly - i * 0.5 + (i * i) / (len * 0.9), v); }
 }
 
-/** A hand-drawn sprite (art/, drawn in tools/sprites), each of its pixels a k x k block with its top left at
- * (x, y), in its own colours; the last `fade` drawn rows dissolve away, for a figure that carries on below in
- * the scene. Returns its box. */
-function stamp(b: Buf, name: string, x: number, y: number, k: number, fade = 0) {
-	const sp: Sprite = SPRITES[name], inks = sp.pal.map((h) => PICTURE + Math.max(0, CUBE.indexOf(h)));
+interface Stamp {
+	fade?: number; // the last rows dissolve away, for a figure that carries on below in the scene
+	tone?: (hex: string, lum: number) => [number, number]; // a drawn colour as [ramp, brightness]; else greys
+	shade?: (sx: number, sy: number) => number; // light across the figure, a factor on brightness
+	rim?: number; // brightness of a thin lit edge where the figure meets the air above and beside it
+	seed?: number;
+}
+/** A hand-drawn sprite (art/, drawn in tools/sprites), each of its pixels a k x k block with its top left at (x, y),
+ * laid into the field like everything else: its colours become the theme's ramps, with a little noise from block
+ * to block and the scene's grain on top, so it is printed on the same stock as the scene. Returns its box. */
+function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp = {}) {
+	const sp: Sprite = SPRITES[name], end = lastRow(name), seed = o.seed ?? 5;
 	const lum = sp.pal.map((h) => (parseInt(h.slice(1, 3), 16) * 0.3 + parseInt(h.slice(3, 5), 16) * 0.59 + parseInt(h.slice(5, 7), 16) * 0.11) / 255);
+	const tone = sp.pal.map((h, n) => (o.tone ? o.tone(h, lum[n]) : [b.ink, lum[n]]));
+	const clear = (sx: number, sy: number) => (sp.rows[sy]?.[sx] ?? '.') === '.';
 	x = Math.round(x); y = Math.round(y);
-	const end = lastRow(name);
 	sp.rows.forEach((row, sy) => [...row].forEach((ch, sx) => {
 		if (ch === '.') return;
-		const n = parseInt(ch, 36), keep = fade ? Math.min(1, (end + 1 - sy) / (fade + 1)) : 1;
-		if (hash(sx, sy, 5) > keep) return;
+		if (o.fade && hash(sx, sy, seed) > Math.min(1, (end + 1 - sy) / (o.fade + 1))) return;
+		const [ink, v0] = tone[parseInt(ch, 36)];
+		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (hash(sx, sy, seed + 1) - 0.5) * 0.09;
+		if (o.rim !== undefined && (clear(sx - 1, sy) || clear(sx + 1, sy) || clear(sx, sy - 1))) v = Math.max(v, o.rim);
+		v = Math.max(0, Math.min(1, v));
 		for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
 			const px = x + sx * k + dx, py = y + sy * k + dy;
 			if (px < 0 || py < 0 || px >= b.w || py >= b.h) continue;
-			const i = py * b.w + px; b.v[i] = lum[n]; b.fix[i] = inks[n];
+			const i = py * b.w + px; b.v[i] = v; b.c[i] = ink; b.g[i] = 0.55;
 		}
 	}));
 	return { x, y, w: sp.w * k, h: sp.h * k };
+}
+/** Matches a drawn colour to the nearest step of the nearest of the scene's ramps: [ramp, brightness]. */
+function toRamps(ramps: number[][]) {
+	const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+	return (hex: string): [number, number] => {
+		const [r, g, bl] = rgb(hex);
+		let best: [number, number] = [0, 0], d = Infinity;
+		ramps.forEach((ramp, ri) => ramp.forEach((ink, i) => {
+			const [cr, cg, cb] = rgb(CUBE[ink - PICTURE] ?? '#000000'), e = (cr - r) ** 2 * 0.3 + (cg - g) ** 2 * 0.59 + (cb - bl) ** 2 * 0.11;
+			if (e < d) { d = e; best = [ri, i / (ramp.length - 1)]; }
+		}));
+		return best;
+	};
 }
 /** The last row of a sprite with anything drawn on it. */
 const lastRow = (name: string) => SPRITES[name].rows.reduce((l, row, y) => (/[^.]/.test(row) ? y : l), 0);
@@ -182,25 +209,30 @@ function onibaba(b: Buf, seed: number): Spot[] {
 	const wind = 0.55;
 	// far reeds, close-packed: a wall
 	for (let i = 0; i < W / 2; i++) reed(b, r() * (W + 60) - 50, ground - 26 + r() * 8, 34 + r() * 30, wind * (0.6 + r() * 0.4), 0.3, 0.62, 1, r);
+	// the pit, back among the reeds on the left: a black mouth in the ground, trampled stems round its lip
+	const px = W * 0.22, py = ground - 20, pw = Math.min(46, W * 0.12);
+	b.oval(px, py, pw + 5, 7, 0.24);
+	b.oval(px, py + 1, pw, 5, (dx, dy) => (dy < -0.6 ? 0.22 : 0.0));
+	for (let i = 0; i < 20; i++) { const a = r() * Math.PI, x0 = px + Math.cos(a) * pw * (0.9 + r() * 0.2), y0 = py - Math.sin(a) * 5 - 1; b.line(x0, y0, x0 + (r() - 0.5) * 12, y0 + 1 + r() * 3, 0.18, 1); }
 	// the mask in its hair, risen out of the middle reeds, right of centre: drawn by hand, each pixel a k x k block
-	const k = Math.max(1, Math.round(Math.min((H * 0.9) / 40, (W * 0.3) / 32))), s = k * 13, mx = W * 0.7, top = Math.max(0, Math.round(H * 0.02)), my = top + k * 18, clear = k * 16 + 20;
+	const k = Math.max(1, Math.round(Math.min((H * 0.9) / 40, (W * 0.3) / 32))), s = k * 13, mx = W * 0.7, top = Math.max(0, Math.round(H * 0.02)), my = top + k * 18;
 	const mid: number[] = [];
 	for (let i = 0; i < W / 3; i++) mid.push(r() * (W + 60) - 50);
 	mid.slice(0, mid.length / 2).forEach((x) => reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.14, 0.78, 1, r));
 	mane(b, mx, my, s, r);
-	const mask = stamp(b, 'mask', mx - 16 * k, top, k, 7);
-	// a few reeds in front of the hair, none across the face
-	mid.slice(mid.length / 2).forEach((x) => { if (Math.abs(x - mx) > clear) reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.12, 0.74, 1, r); });
-	// the pit, foreground left: a black mouth in the ground, trampled reeds round its lip
-	const px = W * 0.2, py = H - 12, pw = Math.min(70, W * 0.18);
-	b.oval(px, py, pw + 6, 12, 0.22);
-	b.oval(px, py + 1, pw, 9, (dx, dy) => (dy < -0.6 ? 0.25 : 0.0));
-	for (let i = 0; i < 26; i++) { const a = r() * Math.PI, x0 = px + Math.cos(a) * pw * (0.9 + r() * 0.2), y0 = py - Math.sin(a) * 8 - 2; b.line(x0, y0, x0 + (r() - 0.5) * 18, y0 + 2 + r() * 5, 0.15, 1); }
-	// front reeds: black, tall, framing the mask without crossing it
-	for (let i = 0; i < W / 10; i++) { const x = r() * (W + 60) - 50; if (Math.abs(x - px) < pw || Math.abs(x - mx) < clear) continue; reed(b, x, H + 6, 90 + r() * 100, wind * (0.8 + r() * 0.5), 0.0, 0.88, 2, r); }
+	// the drawn mask: lit from the front, its hair and shoulders sinking into the dark of the mane at the sides and below
+	const mask = stamp(b, 'mask', mx - 16 * k, top, k, {
+		fade: 10, seed,
+		shade: (sx, sy) => Math.max(0.15, 1.08 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5))
+	});
+	// reeds in front of the mask too, thin ones through the hair; none across the face itself
+	const offFace = (x: number) => x < mx - k * 12 - 24 || x > mx + k * 9;
+	mid.slice(mid.length / 2).forEach((x) => { if (offFace(x)) reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.12, 0.74, 1, r); });
+	// front reeds: black and tall, crossing the hair and the pit
+	for (let i = 0; i < W / 10; i++) { const x = r() * (W + 60) - 50; if (!offFace(x)) continue; reed(b, x, H + 6, 90 + r() * 100, wind * (0.8 + r() * 0.5), 0.0, 0.88, 2, r); }
 	return [
 		{ x: mask.x, y: mask.y, w: mask.w, h: mask.h, label: 'Four favourites', to: 'Favourites' },
-		{ x: px - pw, y: py - 12, w: pw * 2, h: 22, label: 'Pick for me', to: 'Pick' }
+		{ x: px - pw, y: py - 10, w: pw * 2, h: 18, label: 'Pick for me', to: 'Pick' }
 	];
 }
 
@@ -243,7 +275,11 @@ function kuroneko(b: Buf, seed: number): Spot[] {
 	// the cat, drawn by hand, sitting in the clearing before the moon
 	const k = Math.max(1, Math.floor(Math.min((H * 0.7) / 40, (W * 0.3) / 32))), cx = mx - H * 0.02, cy = H - 4;
 	b.oval(cx, cy, k * 18, k * 3, 0.5, 0.6);
-	const cat = stamp(b, 'cat', cx - 16 * k, cy - (lastRow('cat') + 1) * k, k);
+	const cat = stamp(b, 'cat', cx - 16 * k, cy - (lastRow('cat') + 1) * k, k, { rim: 0.3, seed, shade: (sx, sy) => 1 - 0.55 * Math.max(0, (sy - 22) / 17) });
+	// mist round its paws, and near bamboo in front: one across its flank, one across the moon's edge
+	for (let y = H - 10; y < H; y++) for (let x = Math.floor(cat.x - 8); x < cat.x + cat.w + 8; x++) b.put(x, y, 0.5, 0.18 * (y - (H - 10)) / 10);
+	culm(b, cat.x + cat.w * 0.8, 12, 0.85, 0, r);
+	culm(b, mx - mr * 1.2, 10, 0.75, 0.1, r);
 	return [
 		{ x: cat.x, y: cat.y, w: cat.w, h: cat.h, label: 'Pick for me', to: 'Pick' },
 		{ x: mx - mr, y: my - mr, w: mr * 2, h: mr * 2, label: 'Diary', to: 'Diary' }
@@ -281,9 +317,10 @@ function faust(b: Buf, seed: number): Spot[] {
 		{ name: 'mephisto', x: W * 0.5, top: H * 0.05, k: km, mephisto: true },
 		{ name: 'devil-leer', x: W * 0.67, top: H * 0.14, k: kd, mephisto: false }
 	].map((h) => ({ ...h, left: Math.round(h.x - (SPRITES[h.name].w * h.k) / 2), chin: Math.round(h.top + (lastRow(h.name) + 1) * h.k), half: SPRITES[h.name].w * h.k * 0.36 }));
-	// the strings, from the dark above to the crown, the shoulders and the hands
+	const own = toRamps([LACQ, SKIN, BONE]), inTheatre = (hex: string): [number, number] => { const [ramp, v] = own(hex); return [ramp + 4, v]; };
+	// the strings to the shoulders and the hands, from the dark above
 	b.ink = 2;
-	for (const h of heads) for (const dx of [-0.5, -0.2, 0.2, 0.5, -1.3, 1.3]) {
+	for (const h of heads) for (const dx of [-1.3, 1.3]) {
 		const sx = h.x + dx * h.half * 1.4;
 		b.line(sx + (r() - 0.5) * 6, 0, sx, Math.abs(dx) > 1 ? h.chin + h.half * 0.6 : h.top + h.k * 3, 0.55, 1, 0.7);
 	}
@@ -294,11 +331,36 @@ function faust(b: Buf, seed: number): Spot[] {
 		b.poly([[h.x - h.half * 0.9, top], [h.x + h.half * 0.9, top], [h.x + h.half * 1.7, H + 2], [h.x - h.half * 1.7, H + 2]], (x) => (h.mephisto ? (Math.floor((x - h.x) / (h.half * 0.24)) % 2 ? 0.55 : 0.12) : 0.35 + 0.1 * Math.sin(x * 0.4)));
 		b.ink = h.mephisto ? 1 : 2;
 		ruff(b, h.x, h.chin, h.half * 1.05, deep);
-		stamp(b, h.name, h.left, h.top, h.k);
+		stamp(b, h.name, h.left, h.top, h.k, { tone: inTheatre, seed: seed + h.k, shade: (sx, sy) => 1.05 - 0.3 * (sy / 32) - 0.35 * Math.max(0, Math.abs(sx - 11.5) / 12 - 0.55) });
 	}
-	// Mephisto's hands, out either side
+	// the head strings, over the heads, tied to the crown each side of the horns
 	b.ink = 2;
-	for (const d of [-1, 1]) { const x = W / 2 + d * H * 0.36, y = H * 0.86; b.oval(x, y, H * 0.07, H * 0.06, (dx, dy) => 0.85 - 0.3 * Math.hypot(dx, dy)); b.ink = 1; b.oval(x + d * H * 0.02, y - H * 0.06, H * 0.03, H * 0.04, 0.7); b.ink = 2; }
+	for (const h of heads) for (const dx of [-0.45, 0.45]) {
+		const sx = Math.round(h.x + dx * h.half * 2), col = Math.floor((sx - h.left) / h.k), rows = SPRITES[h.name].rows;
+		let row = rows.findIndex((line) => (line[col] ?? '.') !== '.');
+		if (row < 0) row = 4;
+		const ey = Math.round(h.top) + row * h.k;
+		b.line(sx + (r() - 0.5) * 4, 0, sx, ey, 0.6, 1, 0.85);
+		b.put(sx, ey, 0.85);
+	}
+	// Mephisto's hands, held out either side in welcome: sleeve from the shoulder, a lace cuff, the open palm to us,
+	// fingers up and spread, the thumb turned in
+	const m = heads[1], u = Math.max(4, H * 0.055);
+	for (const d of [-1, 1]) {
+		const sx = m.x + d * m.half * 0.8, sy = m.chin + u * 2, wx = W / 2 + d * H * 0.36, wy = H * 0.88;
+		b.ink = 2;
+		for (let t = 0; t <= 1; t += 0.02) { const x = sx + (wx - sx) * t, y = sy + (wy - sy) * t + Math.sin(t * Math.PI) * u * 0.8; b.oval(x, y, u * 0.75, u * 0.75, (dx, dy) => (Math.floor(t * 8) % 2 ? 0.5 : 0.14) - 0.15 * dy); }
+		b.ink = 1;
+		ruff(b, wx, wy - u * 0.5, u * 0.9, Math.max(2, u * 0.45));
+		const hx = wx + d * u * 0.15, hy = wy - u * 1.4;
+		b.oval(hx, hy, u * 0.62, u * 0.7, (dx, dy) => 0.8 - 0.2 * dy - 0.25 * dx * d);
+		for (let f = 0; f < 4; f++) {
+			const fx = hx + (f - 1.5) * u * 0.3, a = (f - 1.5) * 0.22 + d * 0.25, len = u * (0.85 + (f === 1 || f === 2 ? 0.2 : 0));
+			b.line(fx, hy - u * 0.4, fx + Math.sin(a) * len, hy - u * 0.4 - Math.cos(a) * len, 0.82 - 0.06 * f, Math.max(1, Math.round(u * 0.22)));
+		}
+		b.line(hx - d * u * 0.5, hy + u * 0.1, hx - d * u * 0.95, hy - u * 0.45, 0.72, Math.max(1, Math.round(u * 0.24)));
+		b.curve([[hx - u * 0.3, hy + u * 0.15], [hx, hy + u * 0.3], [hx + u * 0.3, hy + u * 0.15]], 0.5, 1);
+	}
 	b.ink = 0;
 	const box = (h: (typeof heads)[number]) => ({ x: h.left, y: Math.round(h.top), w: SPRITES[h.name].w * h.k, h: h.chin - Math.round(h.top) + h.k * 4 });
 	return [
@@ -311,7 +373,7 @@ function faust(b: Buf, seed: number): Spot[] {
 export const THEMES: Theme[] = [
 	{ id: 'onibaba', name: 'Onibaba', after: 'Kaneto Shindō, 1964', film: 'Onibaba|1964', ramps: [GREYS], scene: onibaba },
 	{ id: 'kuroneko', name: 'Kuroneko', after: 'Kaneto Shindō, 1968', film: 'Kuroneko|1968', ramps: [GREYS], scene: kuroneko },
-	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS], scene: faust }
+	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust }
 ];
 
 let chosen: Theme | null | undefined;
