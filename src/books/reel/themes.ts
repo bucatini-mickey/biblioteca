@@ -143,9 +143,10 @@ interface Stamp {
 	shade?: (sx: number, sy: number) => number; // light across the figure, a factor on brightness
 	rim?: number; // brightness of a thin lit edge where the figure meets the air above and beside it
 	seed?: number;
+	flip?: boolean; // mirrored left to right
 }
 /** A hand-drawn sprite (art/, drawn in tools/sprites), each of its pixels a k x k block with its top left at (x, y),
- * laid into the field like everything else: its colours become the theme's ramps, with a little noise from block
+ * (k may be fractional) laid into the field like everything else: its colours become the theme's ramps, with a little noise from block
  * to block and the scene's grain on top, so it is printed on the same stock as the scene. Returns its box. */
 function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp = {}) {
 	const sp: Sprite = SPRITES[name], end = lastRow(name), seed = o.seed ?? 5;
@@ -160,13 +161,14 @@ function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp =
 		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (hash(sx, sy, seed + 1) - 0.5) * 0.09;
 		if (o.rim !== undefined && (clear(sx - 1, sy) || clear(sx + 1, sy) || clear(sx, sy - 1))) v = Math.max(v, o.rim);
 		v = Math.max(0, Math.min(1, v));
-		for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
-			const px = x + sx * k + dx, py = y + sy * k + dy;
+		// k need not be whole: each drawn pixel covers the screen pixels whose centres fall in it
+		const cx = o.flip ? sp.w - 1 - sx : sx;
+		for (let py = Math.ceil(y + sy * k - 0.5); py < y + (sy + 1) * k - 0.5; py++) for (let px = Math.ceil(x + cx * k - 0.5); px < x + (cx + 1) * k - 0.5; px++) {
 			if (px < 0 || py < 0 || px >= b.w || py >= b.h) continue;
 			const i = py * b.w + px; b.v[i] = v; b.c[i] = ink; b.g[i] = 0.55;
 		}
 	}));
-	return { x, y, w: sp.w * k, h: sp.h * k };
+	return { x, y, w: Math.round(sp.w * k), h: Math.round(sp.h * k) };
 }
 /** Matches a drawn colour to the nearest step of the nearest of the scene's ramps: [ramp, brightness]. */
 function toRamps(ramps: number[][]) {
@@ -215,13 +217,13 @@ function onibaba(b: Buf, seed: number): Spot[] {
 	b.oval(px, py + 1, pw, 5, (dx, dy) => (dy < -0.6 ? 0.22 : 0.0));
 	for (let i = 0; i < 20; i++) { const a = r() * Math.PI, x0 = px + Math.cos(a) * pw * (0.9 + r() * 0.2), y0 = py - Math.sin(a) * 5 - 1; b.line(x0, y0, x0 + (r() - 0.5) * 12, y0 + 1 + r() * 3, 0.18, 1); }
 	// the mask in its hair, risen out of the middle reeds, right of centre: drawn by hand, each pixel a k x k block
-	const k = Math.max(1, Math.round(Math.min((H * 0.9) / 40, (W * 0.3) / 32))), s = k * 13, mx = W * 0.7, top = Math.max(0, Math.round(H * 0.02)), my = top + k * 18;
+	const k = Math.max(1, Math.min((H * 0.38) / 40, (W * 0.14) / 32)), s = k * 13, mx = W * 0.7, top = Math.round(H * 0.12), my = top + k * 18;
 	const mid: number[] = [];
 	for (let i = 0; i < W / 3; i++) mid.push(r() * (W + 60) - 50);
 	mid.slice(0, mid.length / 2).forEach((x) => reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.14, 0.78, 1, r));
 	mane(b, mx, my, s, r);
 	// the drawn mask: lit from the front, its hair and shoulders sinking into the dark of the mane at the sides and below
-	const mask = stamp(b, 'mask', mx - 16 * k, top, k, {
+	const mask = stamp(b, 'mask', Math.round(mx - 16 * k), top, k, {
 		fade: 10, seed,
 		shade: (sx, sy) => Math.max(0.15, 1.08 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5))
 	});
@@ -273,12 +275,12 @@ function kuroneko(b: Buf, seed: number): Spot[] {
 	// ground mist, and a pale clearing where the cat sits
 	for (let y = H - 34; y < H; y++) for (let x = 0; x < W; x++) b.put(x, y, 0.55, 0.32 * (y - (H - 34)) / 34);
 	// the cat, drawn by hand, sitting in the clearing before the moon
-	const k = Math.max(1, Math.floor(Math.min((H * 0.7) / 40, (W * 0.3) / 32))), cx = mx - H * 0.02, cy = H - 4;
+	const k = Math.max(1, Math.min((H * 0.42) / 40, (W * 0.2) / 32)), cx = mx + mr * 0.35, cy = H - 12;
 	b.oval(cx, cy, k * 18, k * 3, 0.5, 0.6);
-	const cat = stamp(b, 'cat', cx - 16 * k, cy - (lastRow('cat') + 1) * k, k, { rim: 0.3, seed, shade: (sx, sy) => 1 - 0.55 * Math.max(0, (sy - 22) / 17) });
-	// mist round its paws, and near bamboo in front: one across its flank, one across the moon's edge
-	for (let y = H - 10; y < H; y++) for (let x = Math.floor(cat.x - 8); x < cat.x + cat.w + 8; x++) b.put(x, y, 0.5, 0.18 * (y - (H - 10)) / 10);
-	culm(b, cat.x + cat.w * 0.8, 12, 0.85, 0, r);
+	const cat = stamp(b, 'cat', Math.round(cx - 16 * k), Math.round(cy - (lastRow('cat') + 1) * k), k, { rim: 0.3, seed, shade: (sx, sy) => 1 - 0.55 * Math.max(0, (sy - 22) / 17) });
+	// mist round its paws, and near bamboo in front: one across its haunch, one across the moon's edge
+	for (let y = Math.round(cy - 8); y < H; y++) for (let x = Math.floor(cat.x - 8); x < cat.x + cat.w + 8; x++) b.put(x, y, 0.5, Math.min(0.3, 0.2 * (y - (cy - 8)) / 8));
+	culm(b, cat.x + cat.w * 0.02, 11, 0.85, 0, r);
 	culm(b, mx - mr * 1.2, 10, 0.75, 0.1, r);
 	return [
 		{ x: cat.x, y: cat.y, w: cat.w, h: cat.h, label: 'Pick for me', to: 'Pick' },
@@ -343,23 +345,16 @@ function faust(b: Buf, seed: number): Spot[] {
 		b.line(sx + (r() - 0.5) * 4, 0, sx, ey, 0.6, 1, 0.85);
 		b.put(sx, ey, 0.85);
 	}
-	// Mephisto's hands, held out either side in welcome: sleeve from the shoulder, a lace cuff, the open palm to us,
-	// fingers up and spread, the thumb turned in
-	const m = heads[1], u = Math.max(4, H * 0.055);
-	for (const d of [-1, 1]) {
-		const sx = m.x + d * m.half * 0.8, sy = m.chin + u * 2, wx = W / 2 + d * H * 0.36, wy = H * 0.88;
-		b.ink = 2;
-		for (let t = 0; t <= 1; t += 0.02) { const x = sx + (wx - sx) * t, y = sy + (wy - sy) * t + Math.sin(t * Math.PI) * u * 0.8; b.oval(x, y, u * 0.75, u * 0.75, (dx, dy) => (Math.floor(t * 8) % 2 ? 0.5 : 0.14) - 0.15 * dy); }
-		b.ink = 1;
-		ruff(b, wx, wy - u * 0.5, u * 0.9, Math.max(2, u * 0.45));
-		const hx = wx + d * u * 0.15, hy = wy - u * 1.4;
-		b.oval(hx, hy, u * 0.62, u * 0.7, (dx, dy) => 0.8 - 0.2 * dy - 0.25 * dx * d);
-		for (let f = 0; f < 4; f++) {
-			const fx = hx + (f - 1.5) * u * 0.3, a = (f - 1.5) * 0.22 + d * 0.25, len = u * (0.85 + (f === 1 || f === 2 ? 0.2 : 0));
-			b.line(fx, hy - u * 0.4, fx + Math.sin(a) * len, hy - u * 0.4 - Math.cos(a) * len, 0.82 - 0.06 * f, Math.max(1, Math.round(u * 0.22)));
+	// Mephisto's hands, held out either side in welcome: drawn by hand (art/hand.png), mirrored for the right, on
+	// sleeves from his robe; none until drawn
+	if (SPRITES.hand) {
+		const m = heads[1], hk = m.k * 0.9, hw = SPRITES.hand.w * hk, hh = (lastRow('hand') + 1) * hk;
+		for (const d of [-1, 1]) {
+			const hx = W / 2 + d * H * 0.36, hy = H * 0.97 - hh, sx = m.x + d * m.half * 0.85, sy = m.chin + m.k * 6;
+			b.ink = 2;
+			for (let t = 0; t <= 1; t += 0.02) { const x = sx + (hx - sx) * t, y = sy + (hy + hh * 0.85 - sy) * t; b.oval(x, y, hk * 3, hk * 3, (dx, dy) => (Math.floor(t * 7) % 2 ? 0.5 : 0.14) - 0.15 * dy); }
+			stamp(b, 'hand', Math.round(hx - hw / 2), Math.round(hy), hk, { tone: inTheatre, seed: seed + 3, flip: d > 0, shade: (_, sy) => 1.05 - 0.25 * (sy / 24) });
 		}
-		b.line(hx - d * u * 0.5, hy + u * 0.1, hx - d * u * 0.95, hy - u * 0.45, 0.72, Math.max(1, Math.round(u * 0.24)));
-		b.curve([[hx - u * 0.3, hy + u * 0.15], [hx, hy + u * 0.3], [hx + u * 0.3, hy + u * 0.15]], 0.5, 1);
 	}
 	b.ink = 0;
 	const box = (h: (typeof heads)[number]) => ({ x: h.left, y: Math.round(h.top), w: SPRITES[h.name].w * h.k, h: h.chin - Math.round(h.top) + h.k * 4 });
