@@ -3,7 +3,7 @@
  * one leaf; on a wide screen two, the second showing what the first points at.
  */
 import { Grid, shade, type Rect } from '../../core/pterm.ts';
-import { blackletter, grain, heading, rule, wrap, LAMP } from '../../core/widgets.ts';
+import { blackletter, grain, heading, name, rule, wrap, LAMP } from '../../core/widgets.ts';
 import { has } from '../../core/face.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
@@ -107,7 +107,8 @@ export function larder(): Book {
 			g.text(r.x + r.w - when.length, y, when, s.dim);
 			const kitchen_ = CUISINE[rec.ch ?? 'other'] ?? rec.ch ?? '';
 			if (need.length) g.text(r.x + 1, y + 1, `no ${need.map((k) => M.L.displayName(k).toLowerCase()).join(', ')}`.slice(0, r.w - 1), s.warn);
-			else g.text(r.x + 1, y + 1, kitchen_.slice(0, r.w - 1), s.dim);
+			else { g.text(r.x + 1, y + 1, kitchen_.slice(0, r.w - 1), s.dim); name(g, r.x + 1, y + 1, 'ready'); }
+			name(g, r.x, y, rec.title);
 			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => look(h, { recipe: rec.id }));
 		});
 	}

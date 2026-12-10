@@ -138,9 +138,13 @@ export function rosetta(g: Grid, h: Host, s: Dialect, open: Open) {
 	title.ink(s.ink);
 	const name = 'Rosetta';
 	g.text(Math.floor((g.cols - name.length) / 2), 5, name, s.dim);
-	const across = wide ? 2 : 1, step = wide ? 3 : 4, need = Math.ceil(COURSES.length / across) * step;
-	const rows = Math.max(3, Math.min(9, g.rows - 9 - need - 2));
-	const y0 = 7 + band(g, h, 'stone', ROSETTA, (x - 1) * CW, 7, (w + 2) * CW, rows);
+	// every course must show: rows close up, then the stone narrows, before anything is left off
+	const across = wide ? 2 : 1, per = Math.ceil(COURSES.length / across);
+	let step = wide ? 3 : 4, rows = g.rows - 9 - per * step - 2;
+	if (rows < 4 && step > 3) { step = 3; rows = g.rows - 9 - per * step - 1; }
+	const need = per * step;
+	rows = Math.min(9, rows);
+	const y0 = rows >= 2 ? 7 + band(g, h, 'stone', ROSETTA, (x - 1) * CW, 7, (w + 2) * CW, rows) : 7;
 	const cw = Math.floor((w - (across - 1) * 4) / across);
 	COURSES.forEach((c, n) => {
 		const cx = x + (n % across) * (cw + 4), y = y0 + Math.floor(n / across) * step;
