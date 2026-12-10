@@ -18,6 +18,9 @@ import { big, mark, name, pic, wrap, CW, CH, type Dialect } from '../../core/wid
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, kit } from '../../shell/kit.ts';
 import { keep } from '../notes/page.ts';
+import { band, frame } from '../scene.ts';
+import { mountains } from './wash.ts';
+import { gauges } from '../../shell/kit.ts';
 
 export const SUMI: Dialect = {
 	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 grey washi (cooler than the Commonplace's cream), 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
@@ -255,18 +258,21 @@ export function dispatch(): Book {
 		const pins = rack(h, snap).pins;
 		const order = [...list].sort((a, b) => (pins.includes(b.id) ? 1 : 0) - (pins.includes(a.id) ? 1 : 0) || (a.status === 'queued' ? 0 : 1) - (b.status === 'queued' ? 0 : 1) || (b.score ?? 0) - (a.score ?? 0));
 		if (!order.length) return void g.text(r.x, r.y, 'Nothing queued.', s.dim);
-		const [from, to] = k.pager(g, h, r, key, order.length, 3);
+		// each task its title in full over two lines (cut only past that), then whose it is and how it stands
+		const [from, to] = k.pager(g, h, r, key, order.length, 4);
 		order.slice(from, to).forEach((t, i) => {
-			const y = r.y + i * 3, pinned = pins.includes(t.id);
+			const y = r.y + i * 4, pinned = pins.includes(t.id), lines = wrap(t.title, r.w - 7);
+			if (lines.length > 2) lines[1] = (lines[1] + ' ' + lines.slice(2).join(' ')).slice(0, r.w - 8) + '~';
 			g.text(r.x, y, pinned ? '*' : '.', pinned ? s.accent : s.rule);
-			g.text(r.x + 2, y, t.title.slice(0, r.w - 7), t.status === 'queued' ? s.ink : s.dim);
+			lines.slice(0, 2).forEach((l, j) => g.text(r.x + 2, y + j, l, t.status === 'queued' ? s.ink : s.dim));
 			if (t.score !== undefined) g.text(r.x + r.w - 4, y, String(Math.round(t.score)).padStart(4), s.dim);
+			const meta = y + Math.min(2, lines.length);
 			if (task === t.id) {
-				const end = k.tap(g, h, r.x + 2, y + 1, pinned ? 'Unpin' : 'Pin first', () => setRack(h, snap, (x) => { x.pins = pinned ? x.pins.filter((q) => q !== t.id) : [t.id, ...x.pins]; }));
-				k.tap(g, h, end + 1, y + 1, 'Run now', () => { send(h, { kind: 'run', task: t.id, project: t.project }); task = ''; });
+				const end = k.tap(g, h, r.x + 2, meta, pinned ? 'Unpin' : 'Pin first', () => setRack(h, snap, (x) => { x.pins = pinned ? x.pins.filter((q) => q !== t.id) : [t.id, ...x.pins]; }));
+				k.tap(g, h, end + 1, meta, 'Run now', () => { send(h, { kind: 'run', task: t.id, project: t.project }); task = ''; });
 			} else {
-				g.text(r.x + 2, y + 1, `${key === 'queue' ? short(snap, t.project) + ' . ' : ''}${t.status}${t.model ? ' . ' + t.model : ''}${t.note ? ' . ' + t.note : ''}`.slice(0, r.w - 2), s.dim);
-				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { task = t.id; h.redraw(); });
+				g.text(r.x + 2, meta, `${key === 'queue' ? short(snap, t.project) + ' . ' : ''}${t.status}${t.model ? ' . ' + t.model : ''}${t.note ? ' . ' + t.note : ''}`.slice(0, r.w - 2), s.dim);
+				g.hit({ x: r.x, y, w: r.w, h: 3 }, () => { task = t.id; h.redraw(); });
 			}
 		});
 	}
@@ -357,24 +363,29 @@ export function dispatch(): Book {
 
 	// ---- the scroll head: enso, seal, bamboo ------------------------------------------------------------------
 	function head(g: Grid, h: Host, snap: Snapshot, x: number, y: number, w: number) {
-		const band = { x, y, w, h: 3 };
-		const plate = new Plate(g, CW, CH, band);
+		const area = { x, y, w, h: 3 };
+		const plate = new Plate(g, CW, CH, area);
 		enso(plate, x * CW + 20, y * CH + 24, 18, snap.usage.five / 100);
 		bamboo(plate, (x + w) * CW - 20, y * CH + 2, 3 * CH - 4, snap.usage.week / 100);
 		plate.paint();
 		g.hit({ x, y, w: 6, h: 3 }, () => { tab = 'Console'; project = ''; });
 		g.hit({ x: x + w - 4, y, w: 4, h: 3 }, () => { tab = 'Console'; project = ''; });
-		const c = control(h, snap);
-		if (snap.away) seal(g, x + 7, y, '休', 'AWAY'); else if (c.hold) seal(g, x + 7, y, '止', 'HOLD'); else seal(g, x + 7, y, '進', 'GO');
-		let at = counted(g, x + 7, y + 1, '時', `${snap.usage.five}%`, s.dim) + 2;
-		at = counted(g, at, y + 1, '週', `${snap.usage.week}%`, s.dim) + 2;
-		if (snap.next && at + 8 <= x + w - 4) counted(g, at, y + 1, '次', new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), s.dim);
+		// the numbers that matter, large, each named in words under it: the window (the enso), the week (the
+		// bamboo), and what waits on the user, or else what is ready to run
 		const waiting = snap.items.filter((it) => !outs(h).some((o) => o.item === it.id)).length;
-		if (waiting) {
-			const end = counted(g, x + 7, y + 2, '待', String(waiting), s.accent);
-			g.hit({ x: x + 7, y: y + 2, w: end - x - 7, h: 1 }, () => { tab = 'Decide'; open = ''; project = ''; keyOpen = false; });
-			name(g, x + 7, y + 2, 'for you');
-		} else counted(g, x + 7, y + 2, '備', String(snap.tasks.filter((t) => t.status === 'queued').length), s.dim);
+		// (in a narrow head the week is left to the bamboo, so the numbers keep their room)
+		gauges(g, s, x + 6, y, w - 11, [
+			{ n: `${snap.usage.five}%`, label: 'window', ink: s.ink, tap: () => { tab = 'Console'; project = ''; } },
+			...(w - 11 >= 27 ? [{ n: `${snap.usage.week}%`, label: 'week', ink: s.ink, tap: () => { tab = 'Console'; project = ''; } }] : []),
+			waiting ? { n: waiting, label: 'for you', ink: s.accent, tap: () => { tab = 'Decide'; open = ''; project = ''; keyOpen = false; } } : { n: snap.tasks.filter((t) => t.status === 'queued').length, label: 'ready', ink: s.dim }
+		]);
+	}
+
+	/** The seal by the title (GO, HOLD or AWAY) and, under it, when Rosemary looks next. */
+	function status(g: Grid, h: Host, snap: Snapshot, x: number, y: number) {
+		const c = control(h, snap);
+		if (snap.away) seal(g, x, y, '休', 'AWAY'); else if (c.hold) seal(g, x, y, '止', 'HOLD'); else seal(g, x, y, '進', 'GO');
+		if (snap.next) g.text(x - 2, y + 1, `next ${new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, s.dim);
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -396,6 +407,7 @@ export function dispatch(): Book {
 			// quick add: type first, then say what it is and whose
 			k.tap(g, h, x + w - 3, 3, '+', () => ask(h, 'Add to the queue', (t) => { adding = { text: t, kind: 'task', project: project || '' }; }), true);
 		}
+		frame(g, { x: x - 2, y: 0, w: w + 4, h: g.rows }, s.rule);
 		let y = 6;
 		if (typing) {
 			g.text(x, y, typing.label, s.accent);
@@ -427,6 +439,9 @@ export function dispatch(): Book {
 			return;
 		}
 		const bottom = g.rows - 3;
+		status(g, h, snap, x + w - 9, 3);
+		// mountains in ink wash under the title, where the page is tall enough
+		if (g.rows >= 34) y += band(g, h, 'mountains', mountains(), (x - 1) * CW, y, (w + 2) * CW, 3);
 		if (wide) {
 			// the garden always open on the left; the scroll head and the tab on the right
 			const half = Math.floor((w - 4) / 2);
@@ -455,7 +470,9 @@ export function dispatch(): Book {
 	/** The dock in marks: each tab its kanji, the open one with its word beside it. */
 	function marks(g: Grid, h: Host, x: number, w: number) {
 		const end = g.rows, y = end - 2;
-		const size = TABS.map(([t]) => (t === tab && !keyOpen ? 5 + t.length : 4));
+		// every tab its mark and its word, when there is room for all of them; else the open one only
+		const all = TABS.reduce((a, [t]) => a + 5 + t.length, 0) <= w;
+		const size = TABS.map(([t]) => (all || (t === tab && !keyOpen) ? 5 + t.length : 4));
 		// what room is left is shared evenly, as in the other books' docks
 		const spare = Math.max(0, w - size.reduce((a, b) => a + b, 0)) / TABS.length;
 		for (let i = 0; i < w; i += 2) g.text(x + i, end - 3, '.', s.rule);
@@ -468,7 +485,11 @@ export function dispatch(): Book {
 				g.fill({ x: at, y, w: n, h: 1 }, ' ', 5, s.accent);
 				mark(g, at + 1, y, ch, 5);
 				g.text(at + 4, y, t, 5, s.accent);
-			} else mark(g, at + 1, y, ch, s.ink);
+			} else {
+				// Decide is the Dispatch's main way in: its mark keeps the seal's colour
+				mark(g, at + 1, y, ch, t === 'Decide' ? s.accent : s.ink);
+				if (all) g.text(at + 4, y, t, t === 'Decide' ? s.accent : s.ink);
+			}
 			name(g, at + 1, y, t);
 			g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, () => { tab = t; project = open = task = ''; keyOpen = false; h.redraw(); });
 		});
