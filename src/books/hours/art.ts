@@ -76,10 +76,10 @@ export function quatrefoil(p: Plate, cx: number, cy: number, r: number, ink: num
 /* Benedict's raven, which carried the poisoned loaf away at his bidding. */
 
 /** The cloister's slender shafts down both edges of the leaf, and a frieze of small pointed arches under the head. */
-export function cloister(g: Grid, x: number, w: number, top: number) {
+export function cloister(g: Grid, x: number, w: number, top: number, columns = true) {
 	const p = new Plate(g, CW, CH);
 	const y0 = top * CH, y1 = g.rows * CH;
-	for (const left of [x * CW, (x + w - 1) * CW]) {
+	for (const left of columns ? [x * CW, (x + w - 1) * CW] : []) {
 		for (let y = y0 + 18; y < y1 - 12; y++) for (const [dx, ink] of [[0, 1], [1, 1], [3, 2], [4, 2], [6, 1], [7, 1]]) p.set(left + dx, y, ink);
 		for (let j = 0; j < 18; j++) {
 			// a capital of two curling leaves, and below, a moulded base

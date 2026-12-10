@@ -12,6 +12,8 @@ import { corner, dock, gauges, kit, type Block } from '../../shell/kit.ts';
 import type { Appt } from './ics.ts';
 import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, RAVEN } from './art.ts';
 import * as M from './model.ts';
+import { band, frame } from '../scene.ts';
+import { daySky, nightHills } from './sky.ts';
 
 const HOURS = [{ name: 'Lauds', when: 'morning' }, { name: 'Sext', when: 'midday' }, { name: 'Vespers', when: 'evening' }];
 const KOANS = [
@@ -23,6 +25,8 @@ const KOANS = [
 
 /** The canonical hours a clock time falls in, so the day's appointments read as a horarium. */
 const HORARIUM: [string, number][] = [['Vigils', 0], ['Lauds', 6], ['Terce', 9], ['Sext', 12], ['None', 15], ['Vespers', 18], ['Compline', 21]];
+/** Days into the moon's month, for keeping the night scene a night. */
+const moonDays = (d: Date) => Math.floor(d.getTime() / 864e5);
 const hourOf = (hhmm: string) => { const h = Number(hhmm.slice(0, 2)); return [...HORARIUM].reverse().find(([, from]) => h >= from)![0]; };
 
 export function hours(): Book {
@@ -89,7 +93,9 @@ export function hours(): Book {
 
 		const tall = r.h >= 26;
 		let y = r.y;
-		const rows = tall ? (r.h >= 30 ? 8 : 7) : 6, each = Math.floor(w / 3);
+		// the windows take what room the day's work leaves
+		const needed = 3 * (tall ? 3 : 2) + Math.max(3, all.length) * (tall ? 2 : 1) + 5;
+		const rows = Math.max(6, Math.min(18, r.h - needed - 2)), each = Math.floor(w / 3);
 		const glass = new Plate(g, CW, CH);
 		const W = Math.min(64, each * CW - 10);
 		HOURS.forEach((_, i) => {
@@ -115,7 +121,7 @@ export function hours(): Book {
 			left -= fits;
 			if (tall) {
 				initial(g, x, y, hour.name[0]);
-				g.text(x + 4, y, hour.name.slice(1), s.accent);
+				g.text(x + 4, y, hour.name, s.accent);
 				g.text(x + 4, y + 1, hour.when, s.dim);
 			} else g.text(x, y, hour.name, s.accent);
 			west.tap(g, h, x + w - 3, y, '+', () => add(h, i));
@@ -205,6 +211,7 @@ export function hours(): Book {
 		if (section && M.routine(h.store)) return practice(g, h, r);
 		if (safety && M.routine(h.store)) return before(g, h, r);
 		let y = r.y;
+		if (r.h >= 30) y += band(g, h, `night-${Math.round(moonDays(h.today()))}`, nightHills(h.today()), (x - 1) * CW, y, (w + 2) * CW, 5);
 		const today = M.dayOf(h.today());
 		const koan = KOANS[Math.floor(h.today().getTime() / 86400000) % KOANS.length];
 		for (const line of koan.lines) g.text(x, y++, line.slice(0, w), s.ink);
@@ -235,6 +242,22 @@ export function hours(): Book {
 			sy += 2;
 		}
 		g.text(x + 14, sy, `${done} of ${total} minutes`, s.accent);
+		// the week behind: a ring for each of the last seven days, closed as far as the practice went that day
+		const wy = Math.max(sy + 2, y + height + 1);
+		if (wy + 3 <= r.y + r.h - 2) {
+			const ring = new Plate(g, CW, CH), step = Math.min(6, Math.floor(w / 7));
+			for (let d = 6; d >= 0; d--) {
+				const day = new Date(h.today().getFullYear(), h.today().getMonth(), h.today().getDate() - d), said = M.sat(h.store, M.dayOf(day));
+				const share = steps.filter((t) => said.includes(t.id)).reduce((a, t) => a + t.min, 0) / total;
+				const cx = (x + (6 - d) * step + 1) * CW + 4, cy = wy * CH + 12;
+				for (let a = 0; a < 64; a++) {
+					const t = a / 64, ang = -Math.PI / 2 + t * 2 * Math.PI, on = t < share;
+					for (const rr of on ? [7, 8] : [8]) ring.set(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, on ? (d ? s.ink : s.accent) : s.rule);
+				}
+				g.text(x + (6 - d) * step + 1, wy + 2, 'SMTWTFS'[day.getDay()], d ? s.dim : s.accent);
+			}
+			ring.paint();
+		}
 		if (routine) east.tap(g, h, x, r.y + r.h - 1, 'Before you start', () => { safety = true; east.turn('safety'); });
 	}
 
@@ -255,6 +278,15 @@ export function hours(): Book {
 			];
 			for (const l of lines.flatMap((t) => (t ? wrap(t, w) : ['']))) g.text(x, y++, l, l === 'No calendar yet.' ? s.accent : s.ink);
 			return;
+		}
+		const timed = (d: string) => cal.events.filter((e) => !e.allDay && e.start.slice(0, 10) === d).map((e) => Number(e.start.slice(11, 13)) + Number(e.start.slice(14, 16)) / 60);
+		if (r.h >= 22) {
+			const evs = timed(today);
+			y += band(g, h, `day-${now.getHours()}-${evs.join(',')}`, daySky(now, evs), (x - 1) * CW, y, (w + 2) * CW, r.h >= 30 ? 5 : 3) - 1;
+			// under the sky, each canonical hour's letter at the hour it begins; the present one in red
+			const cur = hourOf(`${String(now.getHours()).padStart(2, '0')}:00`);
+			for (const [hname, from] of HORARIUM) g.text(x + Math.round((from / 24) * (w + 1)), y, hname[0], hname === cur ? s.accent : s.dim);
+			y += 2;
 		}
 		const on = (d: string) => cal.events.filter((e) => e.start.slice(0, 10) <= d && e.end.slice(0, 10) >= d && !(e.end.slice(0, 10) === d && e.end.slice(11) === '00:00' && e.start.slice(0, 10) < d));
 		const mine = on(today), next = mine.find((e) => !e.allDay && e.end.slice(11) > `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` && e.start.slice(0, 10) === today);
@@ -311,13 +343,12 @@ export function hours(): Book {
 				const s = leaf === 'sit' ? EAST : WEST;
 				g.clear(s.ink, s.ground);
 				head(g, h, false, 1, g.cols - 2);
+				frame(g, { x: 0, y: 0, w: g.cols, h: g.rows }, s.rule);
 				if (leaf === 'work') {
-					cloister(g, 0, g.cols, 5);
+					cloister(g, 0, g.cols, 5, false);
 					work(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
-				} else if (leaf === 'day') {
-					cloister(g, 0, g.cols, 5);
-					day(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
-				} else sit(g, h, { x: 1, y: 6, w: g.cols - 2, h: g.rows - 10 });
+				} else if (leaf === 'day') day(g, h, { x: 2, y: 5, w: g.cols - 4, h: g.rows - 8 });
+				else sit(g, h, { x: 2, y: 5, w: g.cols - 4, h: g.rows - 9 });
 				return;
 			}
 			const half = Math.floor(g.cols / 2);
@@ -325,8 +356,10 @@ export function hours(): Book {
 			const rs = right === 'sit' ? EAST : WEST;
 			g.fill({ x: half, y: 0, w: g.cols - half, h: g.rows }, ' ', rs.ink, rs.ground);
 			const w = Math.min(34, half - 4), x = Math.floor((half - w) / 2);
+			frame(g, { x: 0, y: 0, w: half, h: g.rows }, WEST.rule);
+			frame(g, { x: half, y: 0, w: g.cols - half, h: g.rows }, rs.rule);
 			head(g, h, true, x, w);
-			cloister(g, 0, half, 4);
+			cloister(g, 0, half, 4, false);
 			work(g, h, { x, y: 5, w, h: g.rows - 5 });
 			if (right === 'sit') sit(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
 			else day(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
