@@ -11,7 +11,7 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
-import { Buf, develop, nextTheme, reelTheme, type Spot } from './themes.ts';
+import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot, type Still } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
@@ -27,7 +27,7 @@ interface List { id: string; name: string; about?: string; on?: string; tg?: str
 /** A picture made 8-bit on Rosemary (tools/make-posters.py): px one base-36 digit per pixel into pal (cube numbers),
  * or z, the same squeezed (deflate, base64) as it is stored; s screen pixels per picture pixel. A fine poster (one
  * pixel each, fine pattern) carries sm, a coarse copy for when it is drawn small. */
-interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; z?: string; sm?: Poster }
+interface Poster { w: number; h: number; s?: number; pal?: number[]; px: string; z?: string; sm?: Poster; grey?: number }
 const opened = new Map<string, string | null>(); // z -> px (null while it opens)
 /** Opens a squeezed picture in the background; true once it can be drawn. */
 function open_(h: Host, a: Poster): boolean {
@@ -99,8 +99,8 @@ const SHELVES: Shelf[] = [
 		{ t: 'My physical collection', id: 'my-physical-collection' },
 		{ t: 'Blu-ray wishlists', q: tagged('wishlist') }] },
 	{ t: 'For friends', q: tagged('recom:friends') },
-	{ t: 'Every list tag', make: 'list-tags' },
-	{ t: 'Every film tag', make: 'film-tags' },
+	{ t: 'List tags', make: 'list-tags' },
+	{ t: 'Film tags', make: 'film-tags' },
 	{ t: 'Other lists', make: 'other' }
 ];
 /** A challenge's month, from its name's pun (Gothtober, Lovember) or the day it was made. */
@@ -142,14 +142,9 @@ function dots(g: Grid, x: number, y: number) {
 function frame(g: Grid, r: Rect) {
 	const p = pic(g);
 	const x0 = r.x * CW + 3, y0 = r.y * CH + 3, x1 = (r.x + r.w) * CW - 4, y1 = (r.y + r.h) * CH - 4;
-	for (const d of [0, 3]) {
-		p.rect(x0 + d, y0 + d, x1 - x0 - 2 * d, 1); p.rect(x0 + d, y1 - d, x1 - x0 - 2 * d + 1, 1);
-		p.rect(x0 + d, y0 + d, 1, y1 - y0 - 2 * d); p.rect(x1 - d, y0 + d, 1, y1 - y0 - 2 * d);
-	}
-	// stepped corners, as on a 1920s title card
-	for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
-		for (let k = 0; k < 3; k++) { p.rect(Math.min(cx, cx + sx * (8 + k * 4)), cy + sy * (6 + k * 3), 8 + k * 4, 1); p.rect(cx + sx * (6 + k * 3), Math.min(cy, cy + sy * (8 + k * 4)), 1, 8 + k * 4); }
-	}
+	// one hairline, a small square set on each corner
+	p.rect(x0, y0, x1 - x0, 1); p.rect(x0, y1, x1 - x0 + 1, 1); p.rect(x0, y0, 1, y1 - y0); p.rect(x1, y0, 1, y1 - y0);
+	for (const [cx, cy] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) p.rect(cx - 2, cy - 2, 5, 5);
 	p.ink(s.rule);
 }
 
@@ -224,10 +219,16 @@ export function reel(): Book {
 		if (!p) return void g.text(r.x, y, 'No films yet.', s.dim);
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
+		y += shelfIndex(g, h, r, y);
 		// the film strip (on a wide screen it goes under the still, beside)
 		const room = r.y + r.h - y;
-		if (withStrip && room >= 6) y += strip(g, h, r, y, Math.min(12, room >= 20 ? room - 9 : room - 1), posterSet(h));
-		if (y + 7 > r.y + r.h) return; // no room left for the ratings (a short window)
+		if (withStrip && room >= 11) y += strip(g, h, r, y, Math.min(12, room >= 22 ? room - 11 : room - 5), posterSet(h));
+		// the ratings, if there is room for them and a few recent films under; else the recent films alone
+		if (y + 11 <= r.y + r.h) y = ratings(g, r, y, films);
+		lately(g, h, r, y);
+	}
+
+	function ratings(g: Grid, r: Rect, y: number, films: Film[]) {
 		// how the ratings fall: one bar per half star, drawn to scale
 		g.text(r.x, y++, 'Ratings', s.accent);
 		const counts = Array.from({ length: 10 }, (_, i) => films.filter((f) => f.r === (i + 1) / 2).length);
@@ -240,10 +241,13 @@ export function reel(): Book {
 		y += 4;
 		const rated = films.filter((f) => f.r), mean = rated.reduce((a, f) => a + f.r!, 0) / Math.max(1, rated.length);
 		g.text(r.x, y++, `${rated.length} rated, ${mean.toFixed(2)} on average`, s.dim);
-		// and the last few watched, while there is room
-		const recent = (get<Entry[]>(h, 'diary') ?? []).slice(0, Math.max(0, r.y + r.h - y - 2));
+		return y + 1;
+	}
+
+	/** The last few watched, as many as there is room for; a tap on the heading opens the diary. */
+	function lately(g: Grid, h: Host, r: Rect, y: number) {
+		const recent = (get<Entry[]>(h, 'diary') ?? []).slice(0, Math.max(0, r.y + r.h - y - 1));
 		if (recent.length >= 2) {
-			y++;
 			g.text(r.x, y++, 'Lately', s.accent);
 			name(g, r.x, y - 1, 'Lately: the diary');
 			g.hit({ x: r.x, y: y - 1, w: r.w, h: 1 }, () => { tab = 'Diary'; });
@@ -298,6 +302,27 @@ export function reel(): Book {
 			return;
 		}
 		shelves(g, h, r, all);
+	}
+
+	/** The home's way into the lists: every top shelf in two columns, each a tap from its lists; returns the rows used. */
+	function shelfIndex(g: Grid, h: Host, r: Rect, y: number) {
+		const all = get<List[]>(h, 'lists') ?? [];
+		if (!all.length || r.y + r.h - y < 8) return 0;
+		const folds = resolve({ t: 'Lists', kids: SHELVES }, all, h).folds.filter((f) => f.n.make !== 'film-tags');
+		g.text(r.x, y, 'Lists', s.accent);
+		const total = `${all.length} lists >`;
+		g.text(r.x + r.w - total.length, y, total, s.dim);
+		name(g, r.x, y, 'Lists: every shelf');
+		g.hit({ x: r.x, y, w: r.w, h: 1 }, () => { tab = 'Lists'; path = []; list = ''; });
+		const each = Math.floor(r.w / 2), rows = Math.ceil(folds.length / 2);
+		folds.forEach((f, i) => {
+			const x = r.x + (i % 2) * each, at = y + 1 + Math.floor(i / 2), n = String(f.count);
+			g.text(x, at, f.n.t.slice(0, each - n.length - 2), s.ink);
+			g.text(x + each - 1 - n.length, at, n, s.dim);
+			name(g, x, at, f.n.t);
+			g.hit({ x, y: at, w: each, h: 1 }, () => { tab = 'Lists'; list = ''; path = [f.n.t]; k.turn('tree'); });
+		});
+		return rows + 2;
 	}
 
 	/** What a shelf holds: folds under it and lists in it. */
@@ -501,8 +526,11 @@ export function reel(): Book {
 	function hero(g: Grid, h: Host, x0: number, y: number, wpx: number, rows: number) {
 		const t = reelTheme();
 		if (!t) return 0;
-		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
-		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
+		// the theme film's own still, if the private data has one (a backdrop the user chose), for the scene to print on
+		const sa = t.film ? posterSet(h)[`still:${t.film}`] : undefined;
+		const st: Still | undefined = sa?.grey ? { w: sa.w, h: sa.h, at: (x, y) => parseInt(sa.px[Math.min(sa.h - 1, Math.max(0, y)) * sa.w + Math.min(sa.w - 1, Math.max(0, x))], 36) / sa.grey! } : undefined;
+		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}:${st ? 1 : 0}`;
+		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17, st) }; }
 		const plate = new Plate(g, CW, CH);
 		develop(plate, still.b, x0, y * CH, t.ramps, day);
 		plate.paint();
@@ -522,6 +550,26 @@ export function reel(): Book {
 		name(g, cx, y + rows, 'Next theme');
 		g.hit({ x: cx, y: y + rows, w: credit.length, h: 1 }, () => { nextTheme(); still = null; });
 		return rows + 1;
+	}
+
+	/** A thin strip of a scene over a page (see BANDS), made once a day for its width; returns the rows used. */
+	const bands = new Map<string, Buf>();
+	const BAND: Record<Tab, Band | null> = { Home: null, Diary: 'bamboo', Films: 'reeds', Lists: 'curtain', Pick: 'pit' };
+	function band(g: Grid, h: Host, kind: Band, x0: number, y: number, wpx: number, rows: number) {
+		const day = Math.floor(h.today().getTime() / 864e5), key = `${kind}:${wpx}:${rows}:${day}`;
+		let b = bands.get(key);
+		if (!b) { b = new Buf(wpx, rows * CH); BANDS[kind].paint(b, day * 31 + kind.length); bands.set(key, b); }
+		const plate = new Plate(g, CW, CH);
+		develop(plate, b, x0, y * CH, BANDS[kind].ramps, day, 0.16);
+		plate.paint();
+		return rows + 1;
+	}
+	/** A page under its band. */
+	function paged(g: Grid, h: Host, t: Tab, r: Rect, fn: (g: Grid, h: Host, r: Rect) => void) {
+		const kind = BAND[t], rows = r.h >= 24 ? 3 : 2;
+		if (!kind || r.h < 14) return fn(g, h, r);
+		const used = band(g, h, kind, r.x * CW - 8, r.y, r.w * CW + 16, rows);
+		fn(g, h, { ...r, y: r.y + used, h: r.h - used });
 	}
 
 	/** A wide screen's home, beside the profile: the theme's still (no taller than half its width: the scenes are
@@ -566,18 +614,19 @@ export function reel(): Book {
 		]);
 		y += 4;
 		const pages: Record<Tab, (g: Grid, h: Host, r: Rect) => void> = { Home: profile, Diary: diary, Films: filmsPage, Lists: lists, Pick: pickPage };
-		const tabs: Tab[] = ['Home', 'Diary', 'Films', 'Lists', 'Pick'];
+		// Lists in the middle: it is the ledger's main way round
+		const tabs: Tab[] = ['Home', 'Diary', 'Lists', 'Films', 'Pick'];
 		if (wide) {
 			profile(g, h, { x, y, w, h: g.rows - y - 2 }, tab !== 'Home');
 			const right = { x: Math.floor(g.cols / 2), y: 0, w: pw, h: g.rows };
 			frame(g, right);
 			const show = tab;
-			(show === 'Home' ? stage : pages[show])(g, h, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 });
-			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
+			paged(g, h, show, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 }, show === 'Home' ? stage : pages[show]);
+			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
 			return;
 		}
-		pages[tab](g, h, { x, y, w, h: g.rows - y - 5 });
-		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
+		paged(g, h, tab, { x, y, w, h: g.rows - y - 5 }, pages[tab]);
+		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
 	}
 
 	return { id: 'reel', title: 'Reel Ledger', dialect: () => s, draw };

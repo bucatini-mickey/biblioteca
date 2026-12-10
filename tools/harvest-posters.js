@@ -19,7 +19,7 @@
 	}
 	out.favourites = favs.map((f) => [f[0], f[1], path(f[2])]);
 	// more backdrops for the home's film strip: the favourites' and the theme films' (each film page's data-backdrop)
-	const BACKS = [...favs.map((f) => f[0]), 'onibaba', 'kuroneko', 'damnation', 'satantango', 'werckmeister-harmonies', 'alice-1988'];
+	const BACKS = [...favs.map((f) => f[0]), 'onibaba', 'kuroneko', 'alice-1988'];
 	out.backdrops = [];
 	for (const slug of [...new Set(BACKS)]) {
 		const t = await (await fetch(`/film/${slug}/`)).text();

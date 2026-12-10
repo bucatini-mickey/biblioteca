@@ -32,7 +32,7 @@ export function corner(g: Grid, s: Dialect, x: number, y: number, library: () =>
 }
 
 /** The book's own sections, spread along the bottom where a thumb reaches. It takes the three rows above `end`. */
-export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, items: (Way & { on?: boolean })[]) {
+export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, items: (Way & { on?: boolean; lead?: boolean })[]) {
 	rule(g, s, x, end - 3, w);
 	const y = end - 2;
 	// the room left over is shared evenly, so a long name never crowds its neighbour
@@ -43,7 +43,8 @@ export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, ite
 		across += n + spare;
 		const to = i === items.length - 1 ? x + w : Math.round(across);
 		if (it.on) g.fill({ x: at, y, w: n, h: 1 }, ' ', s.dark ? 0 : 5, s.accent);
-		g.text(at + Math.floor((n - it.label.length) / 2), y, it.label, it.on ? (s.dark ? 0 : 5) : s.ink, it.on ? s.accent : s.ground);
+		// a book's main way in (lead) keeps the accent even when another page is open
+		g.text(at + Math.floor((n - it.label.length) / 2), y, it.label, it.on ? (s.dark ? 0 : 5) : it.lead ? s.accent : s.ink, it.on ? s.accent : s.ground);
 		name(g, at, y, it.label);
 		g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, it.tap);
 	});

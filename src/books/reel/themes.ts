@@ -13,7 +13,9 @@ import { Plate, PICTURE, CUBE } from '../../core/tiles.ts';
 import { SPRITES, type Sprite } from './sprites.ts';
 
 export interface Spot { x: number; y: number; w: number; h: number; label: string; to: 'Diary' | 'Films' | 'Lists' | 'Pick' | 'Favourites' | 'Watchlist' }
-export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[] }
+/** A film still kept as plain brightness (from the private data: never in this repo), w x h, each value 0..1. */
+export interface Still { w: number; h: number; at: (x: number, y: number) => number }
+export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number, still?: Still) => Spot[] }
 
 /** A field of brightness, 0 black to 1 white, the size of the scene in screen pixels; each pixel also says which
  * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn; and how much film grain it takes (`g`,
@@ -220,7 +222,43 @@ function mane(b: Buf, mx: number, my: number, s: number, r: () => number) {
 	}
 }
 
-function onibaba(b: Buf, seed: number): Spot[] {
+/** Onibaba printed from the user's own backdrop (the hannya standing in the reeds at night), their drawn mask laid
+ * over the mask in the still, darkened to the night, with a few black stems in front to sink it in. (fx, fy) is
+ * where the mask's middle is in the still, as fractions; the still's mask runs from its horns to its chin over
+ * about 0.163 of the still's height, the drawing's over 26 rows. */
+function onibabaStill(b: Buf, seed: number, st: Still): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, fx = 0.483, fy = 0.3;
+	const sc = Math.max(W / st.w, H / st.h);
+	// cut about the mask, keeping it a little right of the middle and in the top half
+	const ox = Math.max(0, Math.min(st.w * sc - W, fx * st.w * sc - W * 0.56)), oy = Math.max(0, Math.min(st.h * sc - H, fy * st.h * sc - H * 0.36));
+	b.fill((x, y) => {
+		const sx = (x + ox) / sc, sy = (y + oy) / sc, x0 = Math.floor(sx), y0 = Math.floor(sy), tx = sx - x0, ty = sy - y0;
+		const v = (st.at(x0, y0) * (1 - tx) + st.at(x0 + 1, y0) * tx) * (1 - ty) + (st.at(x0, y0 + 1) * (1 - tx) + st.at(x0 + 1, y0 + 1) * tx) * ty;
+		return Math.min(1, v * 1.12); // a touch brighter, blacks kept black (the grain greys them enough)
+	});
+	const k = Math.max(0.75, (0.163 * st.h * sc) / 26), mx = fx * st.w * sc - ox, top = 0.207 * st.h * sc - oy;
+	const mask = stamp(b, 'mask', Math.round(mx - 16 * k), Math.round(top), k, {
+		fade: 12, seed,
+		shade: (sx, sy) => 0.86 * Math.max(0.2, 1.02 - 0.9 * Math.max(0, (sy - 22) / 14) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.45))
+	});
+	// thin black stems, bowed by the wind, through the hair and the reeds (stopping under the chin if they would
+	// cross the face), to sink the drawing into the still
+	const chin = top + 26 * k;
+	for (let i = 0; i < W / 9; i++) {
+		const x = r() * (W + 40) - 30, bend = 5 + r() * 14;
+		let tall = H * (0.4 + r() * 0.55);
+		if (Math.abs(x + bend * 0.6 - mx) < k * 12) tall = Math.min(tall, H - chin - 2);
+		if (tall < 8) continue;
+		b.curve([[x, H + 2], [x + bend * 0.3, H - tall * 0.5], [x + bend, H - tall]], 0.02, r() < 0.3 ? 2 : 1, 0.9);
+	}
+	return [
+		{ x: mask.x, y: mask.y, w: mask.w, h: mask.h, label: 'Four favourites', to: 'Favourites' },
+		{ x: 0, y: Math.round(H * 0.5), w: Math.round(W * 0.3), h: Math.round(H * 0.5), label: 'Pick for me', to: 'Pick' }
+	];
+}
+
+function onibaba(b: Buf, seed: number, st?: Still): Spot[] {
+	if (st) return onibabaStill(b, seed, st);
 	const r = rng(seed), W = b.w, H = b.h, ground = H - 4;
 	// dusk: the sky greying down to a hot glow low behind the reeds on the left
 	b.fill((x, y) => 0.34 + 0.2 * (y / H) + 0.45 * Math.max(0, 1 - Math.hypot(x - W * 0.24, y - H * 0.62) / (H * 0.7)) ** 2);
@@ -257,7 +295,7 @@ function onibaba(b: Buf, seed: number): Spot[] {
 // ---------------------------------------------------------------- Kuroneko
 
 /** Bamboo: a culm lit from the left, with its nodes; leaves high up. */
-function culm(b: Buf, x: number, wd: number, light: number, fog: number, r: () => number) {
+function culm(b: Buf, x: number, wd: number, light: number, fog: number, r: () => number, leaves = 6) {
 	const lean = (r() - 0.5) * 0.08;
 	for (let y = 0; y < b.h; y++) {
 		const cx = x + lean * (b.h - y);
@@ -272,7 +310,7 @@ function culm(b: Buf, x: number, wd: number, light: number, fog: number, r: () =
 		b.line(cx - 1, y, cx + wd, y, 0.04 * (1 - fog) + 0.42 * fog, 1);
 		b.line(cx, y + 1, cx + wd * 0.5, y + 1, (light * 0.9) * (1 - fog) + 0.42 * fog, 1);
 	}
-	for (let i = 0; i < 6; i++) {
+	for (let i = 0; i < leaves; i++) {
 		const ly = r() * b.h * 0.45, cx = x + lean * (b.h - ly) + wd / 2, d = r() < 0.5 ? -1 : 1, len = 12 + r() * 14;
 		b.line(cx, ly, cx + d * len, ly + len * 0.35, 0.08 * (1 - fog) + 0.42 * fog, 2);
 		b.line(cx + d * len * 0.3, ly + 2, cx + d * len * 0.9, ly + 4 + len * 0.3, 0.08 * (1 - fog) + 0.42 * fog, 1);
@@ -406,3 +444,56 @@ export function nextTheme() {
 	chosen = THEMES[(i + 1) % THEMES.length];
 	try { localStorage.setItem('reel-theme', chosen.id); } catch { /* not kept */ }
 }
+
+// ---------------------------------------------------------------- Page bands
+
+// a little colour for the bands: dusk warming the reeds, moonlight cooling the bamboo
+const DUSK = tones('#000000', '#1a1a1a', '#34201a', '#503434', '#705050', '#b07050', '#d0b090', '#f0d0b0');
+const MOON = tones('#000000', '#00001a', '#1a1a34', '#343450', '#505070', '#7070b0', '#b0b0d0', '#f0f0f0');
+export type Band = 'reeds' | 'bamboo' | 'curtain' | 'pit';
+/** A thin strip of one of the scenes, across the top of a page: the reeds (Films), the bamboo (Diary), Faust's
+ * curtain (Lists), the pit (Pick). */
+export const BANDS: Record<Band, { ramps: number[][]; paint: (b: Buf, seed: number) => void }> = {
+	reeds: { ramps: [DUSK], paint(b, seed) {
+		const r = rng(seed), W = b.w, H = b.h;
+		b.fill((x, y) => 0.22 + 0.4 * (y / H) ** 1.3 + 0.3 * Math.max(0, 1 - Math.hypot(x - W * 0.7, y - H) / (W * 0.25)) ** 2);
+		for (let i = 0; i < W / 3; i++) reed(b, r() * (W + 40) - 30, H + 2, H * (0.5 + r() * 0.75), 0.5 * (0.6 + r() * 0.5), 0.06 + r() * 0.08, 0.5 + r() * 0.2, 1, r);
+	} },
+	bamboo: { ramps: [MOON], paint(b, seed) {
+		// a full moon low in the grove, the far culms drowned in mist, a few near ones dark against it
+		const r = rng(seed), W = b.w, H = b.h, mx = W * 0.78, my = H * 0.5, mr = H * 0.34;
+		b.fill((x, y) => 0.08 + 0.55 * Math.max(0, 1 - Math.hypot(x - mx, (y - my) * 1.6) / (mr * 6)) ** 2);
+		b.oval(mx, my, mr, mr, (dx, dy) => 0.97 - 0.07 * (dx + dy));
+		for (const [n, wd, fog, light] of [[W / 30, 2, 0.75, 0.5], [W / 48, 3, 0.4, 0.65], [W / 70, 5, 0, 0.8]] as const)
+			for (let i = 0; i < n; i++) { const x = r() * W; if (Math.abs(x - mx) < mr + 14) continue; culm(b, x, wd + Math.round(r()), light, fog, r, 2); }
+		for (let y = Math.round(H * 0.7); y < H; y++) for (let x = 0; x < W; x++) b.put(x, y, 0.45, 0.35 * (y - H * 0.7) / (H * 0.3));
+	} },
+	curtain: { ramps: [RED, GOLD], paint(b) {
+		const W = b.w, H = b.h, n = Math.max(3, Math.round(W / 90)), sw = W / n;
+		b.ink = 0;
+		b.fill(() => 0.03);
+		for (let x = 0; x < W; x++) {
+			const f = (x % sw) / sw, hem = Math.round(H * 0.4 + H * 0.32 * Math.sin(Math.PI * f));
+			// velvet in deep folds, lit from above; the swags gathered towards their hooks
+			const fold = 0.5 + 0.5 * Math.cos((2 * Math.PI * x) / 9 + Math.sin(f * Math.PI) * 2);
+			for (let y = 0; y < hem; y++) { b.ink = 0; b.put(x, y, 0.16 + 0.42 * fold ** 1.6 * (1 - 0.45 * (y / H))); }
+			// the gold fringe along the hem, a tassel every few pixels
+			b.ink = 1;
+			for (let y = hem; y < hem + 3; y++) b.put(x, y, y === hem ? 0.85 : 0.6);
+			if (x % 4 === 0) for (let y = hem + 3; y < hem + 6; y++) b.put(x, y, 0.5);
+		}
+		// the hooks the swags hang from: a gold rosette at each
+		b.ink = 1;
+		for (let i = 0; i <= n; i++) b.oval(i * sw, H * 0.36, 3, 3, (dx, dy) => 0.9 - 0.3 * (dx + dy));
+	} },
+	pit: { ramps: [GREYS], paint(b, seed) {
+		// the pit in the trampled clearing: pale sky over far reeds, the ground falling away into a black mouth whose
+		// far lip catches the light; front stems cross it
+		const r = rng(seed), W = b.w, H = b.h, horizon = H * 0.45, px = W * 0.5, py = H * 0.72, pw = Math.min(60, W * 0.18);
+		b.fill((x, y) => (y < horizon ? 0.5 + 0.2 * (y / horizon) : 0.34 - 0.12 * ((y - horizon) / (H - horizon)) + 0.05 * (hash(x >> 2, y, seed) - 0.5)));
+		for (let i = 0; i < W / 3; i++) reed(b, r() * (W + 40) - 30, horizon + 3 + r() * 3, H * (0.25 + r() * 0.3), 0.4 * (0.6 + r() * 0.4), 0.26, 0.6, 1, r);
+		b.oval(px, py, pw + 6, H * 0.2, (dx, dy) => (dy < 0 ? 0.42 - 0.1 * dy : 0.2));
+		b.oval(px, py + 1, pw, H * 0.15, (dx, dy) => (dy < -0.55 ? 0.12 : 0.0));
+		for (let i = 0; i < W / 10; i++) { const x = r() * (W + 40) - 30; if (Math.abs(x - px) < pw * 0.7 && r() < 0.7) continue; reed(b, x, H + 4, H * (0.6 + r() * 0.6), 0.5 * (0.8 + r() * 0.4), 0.02, 0.8, 1, r); }
+	} }
+};

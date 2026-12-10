@@ -56,6 +56,17 @@ def poster(path, W=W, H=H, strength=STRENGTH, K=K):
 			px.append('0123456789abcdefghijklmnopqrstuvwxyz'[best])
 	return {'w': W, 'h': H, 's': 1 if W > 100 else 2, 'pal': [c[0] * 30 + c[1] * 5 + c[2] for c in pal], 'z': squeeze(''.join(px))}
 
+def still(path, W=400, H=225, levels=31):
+	# a film still kept as plain brightness (0..levels, one base-36 digit each), for a theme's scene to print on its own
+	# stock (the app dithers it with the scene's grain); cut to 16:9 about its middle
+	im = Image.open(path).convert('L')
+	iw, ih = im.size
+	if iw * H > ih * W: cw = ih * W // H; im = im.crop(((iw - cw) // 2, 0, (iw - cw) // 2 + cw, ih))
+	elif iw * H < ih * W: chh = iw * H // W; top = (ih - chh) // 2; im = im.crop((0, top, iw, top + chh))
+	im = im.resize((W, H), Image.LANCZOS)
+	px = ''.join('0123456789abcdefghijklmnopqrstuvwxyz'[round(v * levels / 255)] for v in im.getdata())
+	return {'w': W, 'h': H, 'grey': levels, 'z': squeeze(px)}
+
 def squeeze(px):
 	# the pixel digits deflated (raw, no header) and base64'd: dithered pictures shrink to about a third
 	c = zlib.compressobj(9, zlib.DEFLATED, -15)
@@ -70,12 +81,14 @@ if __name__ == '__main__':
 			for q in [a] + ([a['sm']] if 'sm' in a else []):
 				if 'px' in q: q['z'] = squeeze(q.pop('px'))
 		out_path.write_text(json.dumps(out), 'utf-8'); print('squeezed', len(out)); sys.exit()
+	# --still <image> <"still:Title|Year">: a theme's backdrop, plain brightness (see still()).
 	# --banner: a wide strip for the ledger's home, from a film's backdrop. Both kinds are made fine: one picture
 	# pixel per screen pixel (72 x 112, banner 352 x 112) with a fine ordered pattern over up to 36 colours, plus
 	# a coarse 36 x 56 copy ('sm', doubled pixels, light pattern) that reads better when a poster is drawn small.
-	banner = args[:1] == ['--banner']
-	if banner: args = args[1:]
+	banner, plain = args[:1] == ['--banner'], args[:1] == ['--still']
+	if banner or plain: args = args[1:]
 	for img, key in zip(args[::2], args[1::2]):
+		if plain: out[key] = still(img); print(key, 'still'); continue
 		if banner: out[key] = poster(img, 352, 112, 40, 30)
 		else:
 			out[key] = poster(img, 72, 112, 40, 30); out[key]['s'] = 1
