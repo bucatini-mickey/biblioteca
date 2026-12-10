@@ -11,7 +11,7 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
-import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot, type Still } from './themes.ts';
+import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
@@ -309,6 +309,11 @@ export function reel(): Book {
 		const all = get<List[]>(h, 'lists') ?? [];
 		if (!all.length || r.y + r.h - y < 8) return 0;
 		const folds = resolve({ t: 'Lists', kids: SHELVES }, all, h).folds.filter((f) => f.n.make !== 'film-tags');
+		// the shelves in a box of their own, gold, a square on each corner: the ledger's main way in
+		const box = pic(g), bx0 = r.x * CW - 5, bx1 = (r.x + r.w) * CW + 4, by0 = y * CH - 4, by1 = (y + Math.ceil(folds.length / 2) + 1) * CH + 4;
+		box.rect(bx0, by0, bx1 - bx0, 1); box.rect(bx0, by1, bx1 - bx0 + 1, 1); box.rect(bx0, by0, 1, by1 - by0); box.rect(bx1, by0, 1, by1 - by0);
+		for (const [cx, cy] of [[bx0, by0], [bx1, by0], [bx0, by1], [bx1, by1]]) box.rect(cx - 1, cy - 1, 3, 3);
+		box.ink(s.accent);
 		g.text(r.x, y, 'Lists', s.accent);
 		const total = `${all.length} lists >`;
 		g.text(r.x + r.w - total.length, y, total, s.dim);
@@ -526,11 +531,8 @@ export function reel(): Book {
 	function hero(g: Grid, h: Host, x0: number, y: number, wpx: number, rows: number) {
 		const t = reelTheme();
 		if (!t) return 0;
-		// the theme film's own still, if the private data has one (a backdrop the user chose), for the scene to print on
-		const sa = t.film ? posterSet(h)[`still:${t.film}`] : undefined;
-		const st: Still | undefined = sa?.grey ? { w: sa.w, h: sa.h, at: (x, y) => parseInt(sa.px[Math.min(sa.h - 1, Math.max(0, y)) * sa.w + Math.min(sa.w - 1, Math.max(0, x))], 36) / sa.grey! } : undefined;
-		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}:${st ? 1 : 0}`;
-		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17, st) }; }
+		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
+		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
 		const plate = new Plate(g, CW, CH);
 		develop(plate, still.b, x0, y * CH, t.ramps, day);
 		plate.paint();
@@ -590,11 +592,13 @@ export function reel(): Book {
 		const back = list && tab === 'Lists' ? () => { list = ''; } : path.length && tab === 'Lists' ? () => { path = path.slice(0, -1); k.turn('tree'); } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
 		corner(g, s, x, 1, () => { list = mood = ''; drawn = null; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
 		const p = pic(g);
-		big(p, (x + Math.floor((w - 22) / 2)) * CW, 3 * CH, 'Reel Ledger', 2);
+		// the title and Letterboxd's dots after it on the one line, so the banner can come up under them
+		const tx = x + Math.floor((w - 27) / 2);
+		big(p, tx * CW, 3 * CH, 'Reel Ledger', 2);
 		p.ink(s.ink);
 		name(g, x, 3, 'Reel Ledger');
-		dots(g, x + Math.floor((w - 4) / 2), 5);
-		let y = 7;
+		dots(g, tx + 23, 3.5);
+		let y = 6;
 		// the theme's still, on the home (and always beside the pages on a wide screen)
 		if (!wide && tab === 'Home') {
 			const rows = Math.max(8, Math.min(14, Math.floor(g.rows * 0.24)));

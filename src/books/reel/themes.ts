@@ -6,7 +6,7 @@
  *   kuroneko  the bamboo grove under the moon and the black cat (Shindō, 1968); black and white
  *   faust     Švankmajer's marionette theatre: Mephisto and two devils on their strings (1994); in colour
  * The mask, the cat and the three heads are drawn by hand (art/, through tools/sprites); the rest is drawn here.
- * Onibaba unless another is chosen: tap the credit under the still for the next, or open with ?reel=<id>
+ * A banner a day in turn (the Onibaba reed field drawn five ways among them): tap the credit under it for the next, or open with ?reel=<id>
  * (?reel=none for the plain intertitle). The choice is kept on the device.
  */
 import { Plate, PICTURE, CUBE } from '../../core/tiles.ts';
@@ -14,8 +14,7 @@ import { SPRITES, type Sprite } from './sprites.ts';
 
 export interface Spot { x: number; y: number; w: number; h: number; label: string; to: 'Diary' | 'Films' | 'Lists' | 'Pick' | 'Favourites' | 'Watchlist' }
 /** A film still kept as plain brightness (from the private data: never in this repo), w x h, each value 0..1. */
-export interface Still { w: number; h: number; at: (x: number, y: number) => number }
-export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number, still?: Still) => Spot[] }
+export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[] }
 
 /** A field of brightness, 0 black to 1 white, the size of the scene in screen pixels; each pixel also says which
  * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn; and how much film grain it takes (`g`,
@@ -160,6 +159,7 @@ interface Stamp {
 	rim?: number; // brightness of a thin lit edge where the figure meets the air above and beside it
 	seed?: number;
 	flip?: boolean; // mirrored left to right
+	flat?: number; // printed flat in this many steps of grey, barely grained, so a drawn face reads as drawn
 }
 /** A hand-drawn sprite (art/, drawn in tools/sprites), each of its pixels a k x k block with its top left at (x, y),
  * (k may be fractional) laid into the field like everything else: its colours become the theme's ramps, with a little noise from block
@@ -175,15 +175,16 @@ function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp =
 		if (ch === '.') return;
 		if (o.fade && hash(sx, sy, seed) > Math.min(1, (end + 1 - sy) / (o.fade + 1))) return;
 		const [ink, v0] = tone[parseInt(ch, 36)];
-		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (hash(sx, sy, seed + 1) - 0.5) * 0.09;
+		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (o.flat ? 0 : (hash(sx, sy, seed + 1) - 0.5) * 0.09);
 		if (o.rim !== undefined && (clear(sx - 1, sy) || clear(sx + 1, sy) || clear(sx, sy - 1))) v = Math.max(v, o.rim);
 		v = Math.max(0, Math.min(1, v));
+		if (o.flat) v = Math.round(v * (o.flat - 1)) / (o.flat - 1);
 		// k need not be whole; the columns are then cut mirror-wise from both edges in, so a drawing that is the same
 		// on both sides (a face, two eyes) stays the same on both sides
 		const cx = o.flip ? sp.w - 1 - sx : sx;
 		for (let py = y + Math.round(sy * k); py < y + Math.round((sy + 1) * k); py++) for (let px = x + col(cx); px < x + col(cx + 1); px++) {
 			if (px < 0 || py < 0 || px >= b.w || py >= b.h) continue;
-			const i = py * b.w + px; b.v[i] = v; b.c[i] = ink; b.g[i] = 0.55;
+			const i = py * b.w + px; b.v[i] = v; b.c[i] = ink; b.g[i] = o.flat ? 0.12 : 0.55;
 		}
 	}));
 	return { x, y, w: Math.round(sp.w * k), h: Math.round(sp.h * k) };
@@ -222,43 +223,7 @@ function mane(b: Buf, mx: number, my: number, s: number, r: () => number) {
 	}
 }
 
-/** Onibaba printed from the user's own backdrop (the hannya standing in the reeds at night), their drawn mask laid
- * over the mask in the still, darkened to the night, with a few black stems in front to sink it in. (fx, fy) is
- * where the mask's middle is in the still, as fractions; the still's mask runs from its horns to its chin over
- * about 0.163 of the still's height, the drawing's over 26 rows. */
-function onibabaStill(b: Buf, seed: number, st: Still): Spot[] {
-	const r = rng(seed), W = b.w, H = b.h, fx = 0.483, fy = 0.3;
-	const sc = Math.max(W / st.w, H / st.h);
-	// cut about the mask, keeping it a little right of the middle and in the top half
-	const ox = Math.max(0, Math.min(st.w * sc - W, fx * st.w * sc - W * 0.56)), oy = Math.max(0, Math.min(st.h * sc - H, fy * st.h * sc - H * 0.36));
-	b.fill((x, y) => {
-		const sx = (x + ox) / sc, sy = (y + oy) / sc, x0 = Math.floor(sx), y0 = Math.floor(sy), tx = sx - x0, ty = sy - y0;
-		const v = (st.at(x0, y0) * (1 - tx) + st.at(x0 + 1, y0) * tx) * (1 - ty) + (st.at(x0, y0 + 1) * (1 - tx) + st.at(x0 + 1, y0 + 1) * tx) * ty;
-		return Math.min(1, v * 1.12); // a touch brighter, blacks kept black (the grain greys them enough)
-	});
-	const k = Math.max(0.75, (0.163 * st.h * sc) / 26), mx = fx * st.w * sc - ox, top = 0.207 * st.h * sc - oy;
-	const mask = stamp(b, 'mask', Math.round(mx - 16 * k), Math.round(top), k, {
-		fade: 12, seed,
-		shade: (sx, sy) => 0.86 * Math.max(0.2, 1.02 - 0.9 * Math.max(0, (sy - 22) / 14) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.45))
-	});
-	// thin black stems, bowed by the wind, through the hair and the reeds (stopping under the chin if they would
-	// cross the face), to sink the drawing into the still
-	const chin = top + 26 * k;
-	for (let i = 0; i < W / 9; i++) {
-		const x = r() * (W + 40) - 30, bend = 5 + r() * 14;
-		let tall = H * (0.4 + r() * 0.55);
-		if (Math.abs(x + bend * 0.6 - mx) < k * 12) tall = Math.min(tall, H - chin - 2);
-		if (tall < 8) continue;
-		b.curve([[x, H + 2], [x + bend * 0.3, H - tall * 0.5], [x + bend, H - tall]], 0.02, r() < 0.3 ? 2 : 1, 0.9);
-	}
-	return [
-		{ x: mask.x, y: mask.y, w: mask.w, h: mask.h, label: 'Four favourites', to: 'Favourites' },
-		{ x: 0, y: Math.round(H * 0.5), w: Math.round(W * 0.3), h: Math.round(H * 0.5), label: 'Pick for me', to: 'Pick' }
-	];
-}
-
-function onibaba(b: Buf, seed: number, st?: Still): Spot[] {
-	if (st) return onibabaStill(b, seed, st);
+function onibaba(b: Buf, seed: number): Spot[] {
 	const r = rng(seed), W = b.w, H = b.h, ground = H - 4;
 	// dusk: the sky greying down to a hot glow low behind the reeds on the left
 	b.fill((x, y) => 0.34 + 0.2 * (y / H) + 0.45 * Math.max(0, 1 - Math.hypot(x - W * 0.24, y - H * 0.62) / (H * 0.7)) ** 2);
@@ -271,18 +236,14 @@ function onibaba(b: Buf, seed: number, st?: Still): Spot[] {
 	b.oval(px, py + 1, pw, 5, (dx, dy) => (dy < -0.6 ? 0.22 : 0.0));
 	for (let i = 0; i < 20; i++) { const a = r() * Math.PI, x0 = px + Math.cos(a) * pw * (0.9 + r() * 0.2), y0 = py - Math.sin(a) * 5 - 1; b.line(x0, y0, x0 + (r() - 0.5) * 12, y0 + 1 + r() * 3, 0.18, 1); }
 	// the mask in its hair, risen out of the middle reeds, right of centre: drawn by hand, each pixel a k x k block
-	const k = Math.max(1, Math.min((H * 0.38) / 40, (W * 0.14) / 32)), s = k * 13, mx = W * 0.7, top = Math.round(H * 0.26), my = top + k * 18;
+	const k = Math.max(2, Math.floor(Math.min((H * 0.5) / 26, (W * 0.2) / 32))), mx = W * 0.7, top = Math.round(H * 0.22);
 	const mid: number[] = [];
 	for (let i = 0; i < W * 0.55; i++) mid.push(r() * (W + 60) - 50);
 	mid.slice(0, mid.length / 2).forEach((x) => reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.14, 0.78, 1, r));
-	mane(b, mx, my, s, r);
-	// the drawn mask: lit from the front, its hair and shoulders sinking into the dark of the mane at the sides and below
-	const mask = stamp(b, 'mask', Math.round(mx - 16 * k), top, k, {
-		fade: 10, seed,
-		shade: (sx, sy) => Math.max(0.15, 1.08 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5))
-	});
+	// the drawn mask, in its hair: lit from the front, the hair sinking into the dark of the mane
+	const mask = hannya(b, mx, top, k, 0, seed, r);
 	// reeds in front of the mask too, thin ones through the hair; none across the face itself
-	const offFace = (x: number) => x < mx - k * 12 - 24 || x > mx + k * 9;
+	const offFace = (x: number) => x < mask.x - 24 || x > mask.x + mask.w;
 	mid.slice(mid.length / 2).forEach((x) => { if (offFace(x)) reed(b, x, ground + r() * 4, 60 + r() * 60, wind * (0.7 + r() * 0.5), 0.12, 0.74, 1, r); });
 	// front reeds: black and tall, crossing the hair and the pit
 	for (let i = 0; i < W / 8; i++) { const x = r() * (W + 60) - 50; if (!offFace(x)) continue; reed(b, x, H + 6, 90 + r() * 100, wind * (0.8 + r() * 0.5), 0.0, 0.88, 2, r); }
@@ -290,6 +251,103 @@ function onibaba(b: Buf, seed: number, st?: Still): Spot[] {
 		{ x: mask.x, y: mask.y, w: mask.w, h: mask.h, label: 'Four favourites', to: 'Favourites' },
 		{ x: px - pw, y: py - 10, w: pw * 2, h: 18, label: 'Pick for me', to: 'Pick' }
 	];
+}
+
+/** The hannya's face from the drawing (art/mask.png), large: its middle at mx, its horns at top, k screen pixels to a
+ * drawn pixel, lit from the side `from` (-1 left, 1 right, 0 the front); the hair sinks into the mane below. */
+function hannya(b: Buf, mx: number, top: number, k: number, from: number, seed: number, r: () => number) {
+	mane(b, mx, top + k * 18, k * 13, r);
+	return stamp(b, 'mask', Math.round(mx - 16 * k), Math.round(top), k, {
+		fade: 10, seed, flat: GREYS.length,
+		shade: (sx, sy) => Math.max(0.15, 1.06 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5) - 0.35 * Math.max(0, -from * (sx - 15.5) / 16))
+	});
+}
+/** Reeds that keep off a face: none crosses the box (x0..x1) above `chin`. */
+const clear = (x: number, bend: number, x0: number, x1: number) => x + bend * 20 < x0 - 6 || x > x1 + 4;
+
+/** The moon over the reed sea: plumes and stems black against it, the hannya risen on the right, lit by it. */
+function onibabaMoon(b: Buf, seed: number): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, cx = W * 0.3, cy = H * 0.42, cr = H * 0.28;
+	b.fill((x, y) => 0.08 + 0.36 * Math.max(0, (y - H * 0.5) / (H * 0.5)) ** 1.2 + 0.3 * Math.max(0, 1 - Math.hypot(x - cx, y - cy) / (cr * 3.2)) ** 2);
+	b.oval(cx, cy, cr, cr, (dx, dy) => 0.97 - 0.05 * (dx + dy));
+	// the far reeds: a low dark wall, their plumes catching the moon
+	for (let i = 0; i < W * 0.8; i++) reed(b, r() * (W + 60) - 50, H * 0.78 + r() * 6, H * (0.18 + r() * 0.2), 0.4 * (0.6 + r() * 0.4), 0.22, 0.6, 1, r);
+	const k = Math.max(2, Math.floor(Math.min((H * 0.55) / 26, (W * 0.22) / 32))), mx = W * 0.74, top = H * 0.1;
+	const face = hannya(b, mx, top, k, -1, seed, r);
+	// near reeds in silhouette, black plumes across the moon; none across the face
+	for (let i = 0; i < W / 6; i++) {
+		const x = r() * (W + 60) - 50, bend = 0.45 * (0.7 + r() * 0.5);
+		if (!clear(x, bend, face.x, face.x + face.w)) continue;
+		reed(b, x, H + 4, H * (0.55 + r() * 0.5), bend, 0.02, 0.06, r() < 0.3 ? 2 : 1, r);
+	}
+	return [{ x: face.x, y: face.y, w: face.w, h: face.h, label: 'Four favourites', to: 'Favourites' }];
+}
+
+/** Noon and a high wind: a white sky, the far bank dark, the reed sea laid over in waves, its plumes shining where a
+ * gust turns them; no one there. */
+function onibabaWind(b: Buf, seed: number): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, bank = H * 0.36;
+	b.fill((x, y) => 0.95 - 0.2 * (y / H));
+	for (let x = 0; x < W; x++) {
+		const t = bank - 4 - 3 * Math.sin(x * 0.05 + seed) - 2 * Math.sin(x * 0.17 + 1);
+		for (let y = Math.floor(t); y < bank + 4; y++) b.put(x, y, 0.38, 1);
+	}
+	const gust = (x: number) => 0.5 + 0.5 * Math.sin((x / W) * Math.PI * 3 + (seed % 7));
+	// row on row of reeds, back to front: further rows paler and shorter, all leaning the one way
+	for (let row = 0; row < 4; row++) {
+		const base = H * (0.46 + row * 0.18), n = W * (0.35 + row * 0.15), tall = H * (0.14 + row * 0.14);
+		for (let i = 0; i < n; i++) {
+			const x = r() * (W + 80) - 60, gx = gust(x);
+			reed(b, x, base + r() * 5, tall * (0.8 + r() * 0.4), (0.8 + 0.7 * gx) * (0.8 + r() * 0.3), 0.55 - row * 0.16, row === 3 ? 0.3 : 0.72 + 0.25 * gx, row === 3 ? 2 : 1, r);
+		}
+	}
+	return [{ x: 0, y: Math.round(H * 0.45), w: W, h: Math.round(H * 0.55), label: 'The reed sea', to: 'Films' }];
+}
+
+/** The storm: rain driven across the reeds, lightning far off on the left, and the hannya close, lit by it. */
+function onibabaStorm(b: Buf, seed: number): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, lx = W * 0.16;
+	b.fill((x, y) => 0.1 + 0.12 * (y / H) + 0.5 * Math.max(0, 1 - Math.hypot(x - lx, y - H * 0.15) / (W * 0.32)) ** 2);
+	// the bolt, forking as it falls
+	const bolt = (x: number, y: number, end: number, wd: number) => {
+		while (y < end) { const nx = x + (r() - 0.5) * 9, ny = y + 3 + r() * 5; b.line(x, y, nx, ny, 1, wd); if (wd > 1 && r() < 0.12) bolt(nx, ny, ny + (end - ny) * 0.4, 1); x = nx; y = ny; }
+	};
+	bolt(lx, 0, H * 0.62, 2);
+	// the reeds lashed flat
+	for (let i = 0; i < W * 0.8; i++) reed(b, r() * (W + 60) - 30, H * 0.72 + r() * 6, H * (0.2 + r() * 0.22), 1.3 * (0.7 + r() * 0.4), 0.16, 0.55, 1, r);
+	const k = Math.max(2, Math.floor(Math.min((H * 0.62) / 26, (W * 0.27) / 32))), mx = W * 0.66, top = H * 0.06;
+	const face = hannya(b, mx, top, k, -1, seed, r);
+	// rain over everything, slanting with the wind
+	for (let i = 0; i < (W * H) / 120; i++) { const x = r() * (W + 30), y = r() * H; b.line(x, y, x - 3, y + 8, 0.78, 1, 0.3); }
+	for (let i = 0; i < W / 9; i++) {
+		const x = r() * (W + 60) - 30, bend = 1.1 * (0.8 + r() * 0.4);
+		if (!clear(x, bend, face.x, face.x + face.w)) continue;
+		reed(b, x, H + 4, H * (0.5 + r() * 0.5), bend, 0.02, 0.1, r() < 0.3 ? 2 : 1, r);
+	}
+	return [{ x: face.x, y: face.y, w: face.w, h: face.h, label: 'Four favourites', to: 'Favourites' }];
+}
+
+/** The pit in its trampled clearing at evening: the far reeds against the last light, the stems lying every way, and
+ * the black mouth in the ground, its far wall lit. */
+function onibabaPit(b: Buf, seed: number): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, horizon = H * 0.4, px = W * 0.44, py = H * 0.7, pw = Math.min(W * 0.24, 120), ph = H * 0.17;
+	b.fill((x, y) => (y < horizon ? 0.55 + 0.35 * (y / horizon) - 0.25 * Math.max(0, x / W - 0.55) : 0.42 - 0.16 * ((y - horizon) / (H - horizon))));
+	for (let i = 0; i < W * 0.75; i++) reed(b, r() * (W + 60) - 50, horizon + 4 + r() * 4, H * (0.2 + r() * 0.22), 0.45 * (0.6 + r() * 0.4), 0.14, 0.88, 1, r);
+	// stems trampled flat, lying every way
+	for (let i = 0; i < W * 0.6; i++) {
+		const x0 = r() * W, y0 = horizon + 8 + r() * (H - horizon), a = r() * Math.PI, len = 6 + r() * 12;
+		b.line(x0, y0, x0 + Math.cos(a) * len, y0 + Math.sin(a) * len * 0.25, 0.2 + r() * 0.14, 1, 0.85);
+	}
+	// the pit: a lip of turned earth, then black; the far wall inside catching the light
+	b.oval(px, py, pw + 10, ph + 6, (dx, dy) => 0.2 + 0.12 * Math.max(0, dy));
+	b.oval(px, py + 2, pw, ph, (dx, dy) => (dy < -0.5 ? 0.5 - 0.5 * (dy + 1) : 0.0));
+	b.oval(px, py + 2 + ph * 0.3, pw * 0.92, ph * 0.72, 0.0);
+	for (let i = 0; i < W / 10; i++) {
+		const x = r() * (W + 60) - 30;
+		if (Math.abs(x - px) < pw * 0.8 && r() < 0.75) continue;
+		reed(b, x, H + 4, H * (0.55 + r() * 0.5), 0.5 * (0.8 + r() * 0.4), 0.02, 0.8, r() < 0.3 ? 2 : 1, r);
+	}
+	return [{ x: Math.round(px - pw), y: Math.round(py - ph), w: Math.round(pw * 2), h: Math.round(ph * 2), label: 'Pick for me', to: 'Pick' }];
 }
 
 // ---------------------------------------------------------------- Kuroneko
@@ -419,30 +477,41 @@ function faust(b: Buf, seed: number): Spot[] {
 	];
 }
 
+const ONIBABA = { name: 'Onibaba', after: 'Kaneto Shindō, 1964', film: 'Onibaba|1964', ramps: [GREYS] };
+/** The banners, in the order they come round: a day each, the Onibaba reed field drawn five ways between the others. */
 export const THEMES: Theme[] = [
-	{ id: 'onibaba', name: 'Onibaba', after: 'Kaneto Shindō, 1964', film: 'Onibaba|1964', ramps: [GREYS], scene: onibaba },
+	{ id: 'onibaba', ...ONIBABA, scene: onibaba },
 	{ id: 'kuroneko', name: 'Kuroneko', after: 'Kaneto Shindō, 1968', film: 'Kuroneko|1968', ramps: [GREYS], scene: kuroneko },
-	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust }
+	{ id: 'onibaba-moon', ...ONIBABA, scene: onibabaMoon },
+	{ id: 'onibaba-wind', ...ONIBABA, scene: onibabaWind },
+	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust },
+	{ id: 'onibaba-storm', ...ONIBABA, scene: onibabaStorm },
+	{ id: 'onibaba-pit', ...ONIBABA, scene: onibabaPit }
 ];
 
 let chosen: Theme | null | undefined;
-/** The theme: ?reel=<id> (or none) if given, else the one last chosen, else Onibaba. Remembered on the device. */
+const today = () => Math.floor(Date.now() / 864e5);
+/** The banner: one fixed by ?reel=<id> (or none; ?reel=rotate to go back to turning), else the day's in the turn,
+ * moved along by however far the credit has been tapped. Remembered on the device. */
 export function reelTheme(): Theme | null {
 	if (chosen !== undefined) return chosen;
-	let id = 'onibaba';
+	let fixed: string | null = null, turn = 0;
 	try {
 		const q = new URLSearchParams(location.search).get('reel');
-		if (q !== null) localStorage.setItem('reel-theme', q);
-		id = localStorage.getItem('reel-theme') ?? id;
-	} catch { /* no storage: the default */ }
-	chosen = id === 'none' ? null : THEMES.find((t) => t.id === id) ?? THEMES[0];
+		if (q !== null) { if (q === 'rotate') localStorage.removeItem('reel-fixed'); else localStorage.setItem('reel-fixed', q); }
+		fixed = localStorage.getItem('reel-fixed');
+		turn = Number(localStorage.getItem('reel-turn') ?? 0) || 0;
+	} catch { /* no storage: the day's */ }
+	if (fixed === 'none') return (chosen = null);
+	const n = THEMES.length;
+	chosen = THEMES.find((t) => t.id === fixed) ?? THEMES[(((today() + turn) % n) + n) % n];
 	return chosen;
 }
-/** The next theme along (tapping the credit under the still), remembered. */
+/** The next banner along (tapping the credit under it): the turn moves on from here, and keeps turning daily. */
 export function nextTheme() {
-	const now = reelTheme(), i = now ? THEMES.indexOf(now) : -1;
-	chosen = THEMES[(i + 1) % THEMES.length];
-	try { localStorage.setItem('reel-theme', chosen.id); } catch { /* not kept */ }
+	const now = reelTheme(), n = THEMES.length, i = (now ? THEMES.indexOf(now) : -1) + 1;
+	chosen = THEMES[i % n];
+	try { localStorage.removeItem('reel-fixed'); localStorage.setItem('reel-turn', String((((i - today()) % n) + n) % n)); } catch { /* not kept */ }
 }
 
 // ---------------------------------------------------------------- Page bands
