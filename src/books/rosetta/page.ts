@@ -5,8 +5,10 @@
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Pic } from '../../core/tiles.ts';
-import { pic, big, blackletter, button, CW, CH, type Dialect } from '../../core/widgets.ts';
-import { rune, line } from './runes.ts';
+import { pic, big, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { rune } from './runes.ts';
+import { band, frame } from '../scene.ts';
+import { ROSETTA, relief } from './stone.ts';
 import { wrap, name as label, mark, marks as glyphs } from '../../core/widgets.ts';
 import * as H from './hangul.ts';
 import type { Book, Host } from '../../shell/book.ts';
@@ -30,35 +32,6 @@ function granite(g: Grid) {
 	const p = pic(g);
 	for (let y = 0; y < g.rows * CH; y += 2) for (let x = 0; x < g.cols * CW; x += 2) if (noise(x, y) > 0.955) p.rect(x, y, 2, 2);
 	p.ink(15);
-}
-
-/** The ribbon a runestone's letters run inside, ending in the serpent's head. */
-function serpent(g: Grid, s: Dialect, word: string) {
-	const W = g.cols * CW, H = g.rows * CH, a = 2, b = 25;
-	const cut = pic(g);
-	const edge = (inset: number, y0: number) => {
-		line(cut, inset, y0, inset, inset + 6);
-		line(cut, inset, inset + 6, inset + 6, inset);
-		line(cut, inset + 6, inset, W - inset - 8, inset);
-		line(cut, W - inset - 8, inset, W - inset - 2, inset + 6);
-		line(cut, W - inset - 2, inset + 6, W - inset - 2, y0);
-	};
-	edge(a, H - 26);
-	edge(b, H - 26);
-	// head at one end, curled tail at the other
-	const hx = a, hy = H - 26;
-	line(cut, hx, hy, hx + 2, hy + 16); line(cut, hx + 2, hy + 16, hx + 12, hy + 22); line(cut, hx + 12, hy + 22, hx + 24, hy + 14); line(cut, hx + 24, hy + 14, b, hy);
-	cut.rect(hx + 9, hy + 6, 5, 5);
-	const tx = W - b;
-	line(cut, tx, hy, tx + 4, hy + 18); line(cut, tx + 4, hy + 18, tx + 18, hy + 20); line(cut, tx + 18, hy + 20, W - a - 2, hy);
-	cut.ink(s.dim);
-	const paint = pic(g);
-	let n = 0;
-	const next = () => word[n++ % word.length];
-	for (let y = H - 50; y > 34; y -= 18) rune(paint, 10, y, next(), 1);
-	for (let x = 34; x < W - 40; x += 14) rune(paint, x, 8, next(), 1);
-	for (let y = 36; y < H - 36; y += 18) rune(paint, W - 19, y, next(), 1);
-	paint.ink(s.accent);
 }
 
 // each course's own band: a square 32 x 32, drawn from something of that tongue
@@ -126,48 +99,126 @@ export const COURSES: Course[] = [
 	{ id: 'morse', name: 'Morse', word: '-.-. --.-', means: 'cq: anyone there?', motif: morse, ink: 6, from: 'the call itself' }
 ];
 
-export function rosetta(g: Grid, s: Dialect, open: Open) {
+/** The page a screen is written on: the whole phone, or a column in the middle of a wide screen; framed. */
+function page(g: Grid, s: Dialect, most: number) {
+	const pw = Math.min(g.cols, most), left = Math.floor((g.cols - pw) / 2);
 	granite(g);
-	serpent(g, s, 'rosetta');
-	const wide = g.cols >= 76;
-	corner(g, s, 4, 2, () => open('shelf'));
+	frame(g, { x: left, y: 0, w: pw, h: g.rows }, s.rule);
+	return { x: left + 2, w: pw - 4 };
+}
+
+/** How far on a course is: waiting today, met, of how many (null if its words are not on this device). */
+function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
+	const today = dayOf(h.today());
+	if (c.id === 'morse') { const p = h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh; return { met: p.learned, total: M.ORDER.length }; }
+	const sets: [C.Word[], string][] = c.id === 'hangul' ? [[H.LETTERS, 'cards:ko-jamo'], [H.WORDS, 'cards:ko']] : [];
+	if (c.id !== 'hangul') { const data = h.store.get<C.Lessons>('lessons', LANG_OF[c.id]); if (!data) return null; sets.push([data.words, `cards:${LANG_OF[c.id]}`]); }
+	let wait = 0, met = 0, total = 0;
+	for (const [words, key] of sets) {
+		const deck = h.store.get<C.Deck>('rosetta', key) ?? {};
+		wait += C.waiting(words, deck, today).length; met += Object.keys(deck).length; total += words.length;
+	}
+	return { wait, met, total };
+}
+
+/** A thin bar, `share` of it filled in `ink`, on the rule's track. */
+function bar(g: Grid, s: Dialect, x: number, y: number, w: number, share: number, ink: number) {
+	const track = pic(g), fill = pic(g), py = y * CH + 1;
+	for (let i = 0; i < w * CW; i++) (i < Math.round(share * w * CW) ? fill : track).rect(x * CW + i, py, 1, 2);
+	track.ink(s.rule);
+	fill.ink(ink);
+}
+
+/** The hall: the stone with its three scripts, then a course to each row, with how far each has gone. */
+export function rosetta(g: Grid, h: Host, s: Dialect, open: Open) {
+	const wide = g.cols >= 76, { x, w } = page(g, s, 84);
+	corner(g, s, x, 1, () => open('shelf'));
 	const title = pic(g);
-	[...'rosetta'].forEach((c, i) => rune(title, Math.floor((g.cols * CW - 7 * 18) / 2) + i * 18, 3 * CH + 6, c, 2));
+	[...'rosetta'].forEach((c, i) => rune(title, Math.floor((g.cols * CW - 7 * 18) / 2) + i * 18, 3 * CH, c, 2));
 	title.ink(s.ink);
 	const name = 'Rosetta';
-	g.text(Math.floor((g.cols - name.length) / 2), 6, name, s.dim);
-	const step = wide ? 3 : Math.max(3, Math.floor((g.rows - 11) / COURSES.length));
+	g.text(Math.floor((g.cols - name.length) / 2), 5, name, s.dim);
+	const across = wide ? 2 : 1, step = wide ? 3 : 4, need = Math.ceil(COURSES.length / across) * step;
+	const rows = Math.max(3, Math.min(9, g.rows - 9 - need - 2));
+	const y0 = 7 + band(g, h, 'stone', ROSETTA, (x - 1) * CW, 7, (w + 2) * CW, rows);
+	const cw = Math.floor((w - (across - 1) * 4) / across);
 	COURSES.forEach((c, n) => {
-		const col = wide ? Math.floor(n / 4) : 0, row = wide ? n % 4 : n;
-		const x = wide ? Math.floor(g.cols / 2) - 28 + col * 32 : 5, y = 8 + row * step;
+		const cx = x + (n % across) * (cw + 4), y = y0 + Math.floor(n / across) * step;
+		if (y + 3 > g.rows - 2) return;
 		const p = pic(g);
-		c.motif(p, x * CW, y * CH);
+		c.motif(p, cx * CW, y * CH);
 		p.ink(c.ink);
-		g.text(x + 6, y, c.name, s.ink);
-		label(g, x + 6, y, c.name);
-		g.text(x + 6, y + 1, c.word, s.dim);
-		g.hit({ x, y, w: 26, h: 3 }, () => open(c.id));
+		const tx = cx + 6, tw = cw - 6, st = standing(h, c);
+		g.text(tx, y, c.name.slice(0, tw), s.ink);
+		label(g, tx, y, c.name);
+		g.text(tx, y + 1, c.word.slice(0, tw), s.dim);
+		if (st) {
+			const today = st.wait ? `${st.wait} today` : st.wait === 0 ? 'done today' : '';
+			if (today) g.text(tx + tw - today.length, y, today, st.wait ? s.accent : s.good);
+			const of = `${st.met}/${st.total}`;
+			g.text(tx + tw - of.length, y + 1, of, s.dim);
+			bar(g, s, tx, y + 2, tw, st.total ? st.met / st.total : 0, c.ink);
+		}
+		g.hit({ x: cx, y, w: cw, h: 3 }, () => open(c.id));
 	});
+	const foot = 'One decree, cut in three scripts, 196 BC.';
+	if (y0 + need <= g.rows - 2) g.text(Math.floor((g.cols - foot.length) / 2), g.rows - 2, foot.slice(0, w), s.dim);
 }
 
-export function course(g: Grid, s: Dialect, c: Course, open: Open) {
-	granite(g);
-	const band = pic(g);
-	for (let x = 0; x < g.cols * CW; x += 32) { c.motif(band, x, 2 * CH); c.motif(band, x, g.rows * CH - 3 * CH); }
-	band.ink(c.ink);
-	corner(g, s, 2, 0, () => open('shelf'), { label: '< Courses', tap: () => open('rosetta') });
-	const mid = (str: string, y: number, fg: number) => g.text(Math.floor((g.cols - str.length) / 2), y, str, fg);
-	mid(c.name, 6, s.accent);
-	const p = pic(g);
-	const k = Math.min(4, Math.floor((g.cols * CW - 16) / (c.word.length * CW)));
-	big(p, Math.floor((g.cols * CW - c.word.length * CW * k) / 2), 9 * CH, c.word, k);
-	p.ink(s.ink);
-	mid(c.means, 14, s.dim);
-	mid('The course is not on this', 17, s.dim);
-	mid('device yet: sync, or load a copy.', 18, s.dim);
-	mid(`motif: ${c.from}`, g.rows - 5, s.dim);
+/** A course's head: the way out, its name, and its motif cut in the stone. Returns the row under the band. */
+function head(g: Grid, h: Host, s: Dialect, c: Course, x: number, w: number, out: () => void, back: { label: string; tap: () => void }) {
+	corner(g, s, x, 1, out, back);
+	g.text(x, 3, c.name, s.accent);
+	const st = standing(h, c);
+	if (st) { const of = `${st.met} of ${st.total} met`; g.text(x + w - of.length, 3, of, s.dim); }
+	return 4 + band(g, h, `relief-${c.id}`, relief(c.motif, s.palette[c.ink]), (x - 1) * CW, 4, (w + 2) * CW, 3);
 }
 
+/** A card in the middle of the page: the word, and (once shown) what it means. Returns the row under it. */
+function card(g: Grid, s: Dialect, x: number, y: number, w: number, word: string, means: string | undefined, tall = 9) {
+	frame(g, { x, y, w, h: tall }, s.rule);
+	const len = [...word].length, k = len * 3 <= w - 6 && tall >= 11 ? 3 : len * 2 <= w - 4 ? 2 : 1;
+	const top = y + Math.max(1, Math.floor((tall - k - 3) / 2));
+	if (k > 1) {
+		const art = pic(g);
+		big(art, (x + Math.floor((w - len * k) / 2)) * CW, top * CH, word, k);
+		art.ink(s.ink);
+		label(g, x + 2, top, word);
+	} else wrap(word, w - 4).slice(0, 2).forEach((l, i) => g.text(x + Math.floor((w - l.length) / 2), top + i, l, s.ink));
+	if (means) wrap(means, w - 4).slice(0, 2).forEach((l, i) => g.text(x + Math.floor((w - l.length) / 2), top + Math.max(k, 2) + 1 + i, l, s.accent));
+	return y + tall + 1;
+}
+
+/** The words first met today, each with what it means: today's learning, to read over. */
+function metToday(g: Grid, s: Dialect, x: number, y: number, w: number, end: number, words: C.Word[], deck: C.Deck, today: string) {
+	const met = words.filter((q) => deck[q.id]?.[2] === today);
+	if (!met.length || y + 2 >= end) return;
+	g.text(x, y++, 'Met today', s.accent);
+	for (const q of met.slice(0, end - y)) {
+		g.text(x, y, q.t.slice(0, Math.floor(w / 2) - 1), s.ink);
+		g.text(x + Math.floor(w / 2), y++, q.en.slice(0, w - Math.floor(w / 2)), s.dim);
+	}
+}
+
+/** Today at a glance: a pip for each word answered today, a hollow one for each still waiting. */
+function pips(g: Grid, s: Dialect, x: number, y: number, w: number, done: number, waiting: number) {
+	const full = pic(g), hollow = pic(g), n = Math.min(done + waiting, Math.floor((w * CW) / 8));
+	for (let i = 0; i < n; i++) {
+		const px = x * CW + i * 8, py = y * CH + 5;
+		if (i < done) full.rect(px, py, 5, 5);
+		else { hollow.rect(px, py, 5, 1); hollow.rect(px, py + 4, 5, 1); hollow.rect(px, py, 1, 5); hollow.rect(px + 4, py, 1, 5); }
+	}
+	full.ink(s.accent);
+	hollow.ink(s.dim);
+}
+
+export function course(g: Grid, h: Host, s: Dialect, c: Course, open: Open) {
+	const { x, w } = page(g, s, 60);
+	const y = head(g, h, s, c, x, w, () => open('shelf'), { label: '< Courses', tap: () => open('rosetta') });
+	card(g, s, x, y + 1, w, c.word, c.means);
+	wrap('The course is not on this device yet: sync, or load a copy.', w).forEach((l, i) => g.text(x, y + 12 + i, l, s.dim));
+	g.text(x, g.rows - 3, `motif: ${c.from}`.slice(0, w), s.dim);
+}
 
 const LANG_OF: Record<string, string> = { cymraeg: 'cy', espanol: 'es', latina: 'la', esperanto: 'eo', nihongo: 'ja', nahuatl: 'nah' };
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -194,15 +245,9 @@ export function rosettaBook(): Book {
 
 	/** Hangeul: the letters as cards, then words, how blocks are built, and the whole table. */
 	function hangul(g: Grid, h: Host) {
-		granite(g);
-		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 4;
-		corner(g, s, x, 1, () => { at = ''; hshown = false; h.go('shelf'); }, { label: '< Courses', tap: () => { at = 'rosetta'; hshown = false; } });
-		g.text(x, 3, 'Hangeul', s.accent);
-		const band = pic(g);
-		for (let bx = 0; bx < g.cols * CW; bx += 32) trio(band, bx, 4 * CH);
-		band.ink(12);
-		dock(g, s, x, w, g.rows, (['Letters', 'Words', 'Blocks', 'Table'] as const).map((r) => ({ label: r, on: hroom === r, tap: () => { hroom = r; hshown = false; } })));
-		let y = 7;
+		const { x, w } = page(g, s, 60), bottom = g.rows - 4;
+		let y = head(g, h, s, COURSES.find((c) => c.id === 'hangul')!, x, w, () => { at = ''; hshown = false; h.go('shelf'); }, { label: '< Courses', tap: () => { at = 'rosetta'; hshown = false; } });
+		dock(g, s, x, w, g.rows, (['Letters', 'Words', 'Blocks', 'Table'] as const).map((r) => ({ label: r, on: hroom === r, lead: r === 'Letters', tap: () => { hroom = r; hshown = false; } })));
 		/** One block taken apart: the block, then its letters. */
 		const parts = (bx: number, by: number, block: string) => {
 			const [a, v, z] = H.apart(block) ?? ['', '', ''];
@@ -219,16 +264,19 @@ export function rosettaBook(): Book {
 			const list = hroom === 'Letters' ? H.LETTERS : H.WORDS, key = hroom === 'Letters' ? 'cards:ko-jamo' : 'cards:ko';
 			const today = dayOf(h.today());
 			const deck = h.store.get<C.Deck>('rosetta', key) ?? {};
-			const queue = C.waiting(list, deck, today);
-			g.text(x, y, `${queue.length} waiting, ${Object.keys(deck).length} of ${list.length} met`.slice(0, w), s.dim);
+			const queue = C.waiting(list, deck, today), done = Object.values(deck).filter((d) => d[1] > today && d[2] === today).length;
+			g.text(x, y, `${queue.length} waiting`, s.dim);
+			pips(g, s, x + 12, y, w - 12, Math.min(done, 24), queue.length);
 			y += 2;
 			const card = queue[0];
 			if (!card) { g.text(x, y + 1, 'That is today done. More tomorrow.', s.ink); return; }
-			const n = [...card.t].length, k2 = Math.max(1, Math.min(3, Math.floor(w / (n * 2))));
-			glyphs(g, x + Math.floor((w - n * 2 * k2) / 2), y, card.t, s.ink, k2);
-			y += k2 + 1;
-			if (!hshown) { k.tap(g, h, x, y + 1, 'Show', () => { hshown = true; }, true); return; }
-			g.text(x, y++, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).slice(0, w), s.accent);
+			// the letter or word on its card, as large as it will go
+			frame(g, { x, y, w, h: 9 }, s.rule);
+			const n = [...card.t].length, k2 = Math.max(1, Math.min(3, Math.floor((w - 4) / (n * 2))));
+			glyphs(g, x + Math.floor((w - n * 2 * k2) / 2), y + Math.max(1, Math.floor((7 - k2 * 2) / 2)) + (k2 === 3 ? 0 : 1), card.t, s.ink, k2);
+			if (hshown) g.text(x + Math.floor((w - Math.min(w - 4, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).length)) / 2), y + 7, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).slice(0, w - 4), s.accent);
+			y += 10;
+			if (!hshown) { k.tap(g, h, x, y, 'Show', () => { hshown = true; }, true); return; }
 			if (hroom === 'Letters') for (const l of wrap(card.n ?? '', w).slice(0, 3)) g.text(x, y++, l, s.dim);
 			else [...card.t].slice(0, 5).forEach((b) => { y++; parts(x, y, b); });
 			y++;
@@ -264,8 +312,7 @@ export function rosettaBook(): Book {
 
 	/** A course: today's words as cards, and the lessons to read. */
 	function study(g: Grid, h: Host, c: Course, data: C.Lessons) {
-		granite(g);
-		const w = Math.min(44, g.cols - 4), x = Math.floor((g.cols - w) / 2), bottom = g.rows - 4;
+		const { x, w } = page(g, s, 60), bottom = g.rows - 4;
 		const shelf = () => { reading = -1; shown = false; at = ''; h.go('shelf'); };
 		const lang = LANG_OF[c.id];
 		if (reading >= 0) {
@@ -274,13 +321,8 @@ export function rosettaBook(): Book {
 			k.flow(g, h, { x, y: 3, w, h: g.rows - 4 }, 'lesson', [{ text: l.title, ink: s.accent }, { text: l.sub, ink: s.dim }, ...l.lines.map((text, i) => ({ text, gap: i === 0 || !text.startsWith('- ') }))]);
 			return;
 		}
-		corner(g, s, x, 1, shelf, { label: '< Courses', tap: () => { at = 'rosetta'; shown = false; } });
-		g.text(x, 3, c.name, s.accent);
-		const band = pic(g);
-		for (let bx = 0; bx < g.cols * CW; bx += 32) c.motif(band, bx, 4 * CH);
-		band.ink(c.ink);
-		dock(g, s, x, w, g.rows, (['Words', 'Lessons'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; shown = false; } })));
-		let y = 7;
+		let y = head(g, h, s, c, x, w, shelf, { label: '< Courses', tap: () => { at = 'rosetta'; shown = false; } });
+		dock(g, s, x, w, g.rows, (['Words', 'Lessons'] as const).map((t) => ({ label: t, on: t === tab, lead: t === 'Words', tap: () => { tab = t; shown = false; } })));
 		if (tab === 'Lessons') {
 			const body = { x, y, w, h: bottom - y };
 			const [from, to] = k.pager(g, h, body, 'lessons', data.lessons.length, 2);
@@ -295,33 +337,26 @@ export function rosettaBook(): Book {
 		const today = dayOf(h.today());
 		const key = `cards:${lang}`;
 		const deck = h.store.get<C.Deck>('rosetta', key) ?? {};
-		const queue = C.waiting(data.words, deck, today);
-		g.text(x, y, `${queue.length} waiting, ${Object.keys(deck).length} of ${data.words.length} met`.slice(0, w), s.dim);
-		y += 3;
+		const queue = C.waiting(data.words, deck, today), done = Object.values(deck).filter((d) => d[1] > today && d[2] === today).length;
+		g.text(x, y, `${queue.length} waiting`, s.dim);
+		pips(g, s, x + 12, y, w - 12, done, queue.length);
+		y += 2;
 		const word = queue[0];
 		if (!word) {
 			for (const l of wrap('That is today done. More tomorrow.', w)) g.text(x, y++, l, s.ink);
 			return;
 		}
-		const big_ = word.t.length * 2 <= w;
-		if (big_) {
-			const art = pic(g);
-			big(art, Math.floor((g.cols - word.t.length * 2) / 2) * CW, y * CH, word.t, 2);
-			art.ink(s.ink);
-			y += 4;
-		} else {
-			for (const l of wrap(word.t, w)) g.text(x, y++, l, s.ink);
-			y++;
-		}
+		y = card(g, s, x, y, w, word.t, shown ? word.en : undefined, Math.max(7, Math.min(13, Math.floor((bottom - y) * 0.45))));
 		if (!shown) {
-			k.tap(g, h, x, y + 1, 'Show', () => { shown = true; }, true);
+			k.tap(g, h, x, y, 'Show', () => { shown = true; }, true);
+			metToday(g, s, x, y + 3, w, bottom - 1, data.words, deck, today);
 			return;
 		}
-		for (const l of wrap(word.en, w)) g.text(x, y++, l, s.accent);
 		for (const l of wrap(word.n ?? '', w).slice(0, 4)) g.text(x, y++, l, s.dim);
 		const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, word.id, knew, today)); shown = false; };
 		const end = k.tap(g, h, x, y + 1, 'Knew it', say(true), true);
 		k.tap(g, h, end + 1, y + 1, 'Again', say(false));
+		metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 	}
 
 	const progress = (h: Host) => h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh;
@@ -425,22 +460,20 @@ export function rosettaBook(): Book {
 			};
 			if (at === 'hangul') { hangul(g, h); return; }
 			if (at === 'morse') {
-				granite(g);
-				const w = Math.min(40, g.cols - 6), x = Math.floor((g.cols - w) / 2);
+				const { x, w } = page(g, s, 56);
 				const clear = () => { asked = answered = result = marks = ''; };
-				corner(g, s, x, 1, () => { clear(); at = ''; h.go('shelf'); }, { label: '< Courses', tap: () => { clear(); at = 'rosetta'; } });
-				g.text(x, 3, 'Morse', s.accent);
-				dock(g, s, x, w, g.rows, (['Hear', 'Send', 'Table'] as const).map((r) => ({ label: r, on: room === r, tap: () => { room = r; clear(); } })));
-				if (room === 'Hear') hear(g, h, x, 5, w);
-				else if (room === 'Send') send(g, h, x, 5, w);
-				else table(g, h, x, 5, w);
+				const y = head(g, h, s, COURSES.find((c) => c.id === 'morse')!, x, w, () => { clear(); at = ''; h.go('shelf'); }, { label: '< Courses', tap: () => { clear(); at = 'rosetta'; } });
+				dock(g, s, x, w, g.rows, (['Hear', 'Send', 'Table'] as const).map((r) => ({ label: r, on: room === r, lead: r === 'Hear', tap: () => { room = r; clear(); } })));
+				if (room === 'Hear') hear(g, h, x, y, w);
+				else if (room === 'Send') send(g, h, x, y, w);
+				else table(g, h, x, y, w);
 				return;
 			}
 			const c = COURSES.find((x) => x.id === at);
 			const data = c && h.store.get<C.Lessons>('lessons', LANG_OF[c.id]);
 			if (c && data) study(g, h, c, data);
-			else if (c) course(g, STONE, c, open);
-			else rosetta(g, STONE, open);
+			else if (c) course(g, h, STONE, c, open);
+			else rosetta(g, h, STONE, open);
 		}
 	};
 }
