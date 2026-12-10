@@ -3,11 +3,26 @@
  * one leaf; on a wide screen two, the second showing what the first points at.
  */
 import { Grid, shade, type Rect } from '../../core/pterm.ts';
-import { blackletter, grain, heading, leaf, rule, wrap, LAMP } from '../../core/widgets.ts';
+import { blackletter, grain, heading, rule, wrap, LAMP } from '../../core/widgets.ts';
 import { has } from '../../core/face.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 import * as M from './model.ts';
+import { band, frame, under } from '../scene.ts';
+import { Plate } from '../../core/tiles.ts';
+import { CW, CH } from '../../core/widgets.ts';
+import { fullness, shelf, things } from './shelf.ts';
+
+/** A recipe's time, short: "1h 15m", "3½h+" (the + for a soak, a rest or a wait besides), "overnight". */
+export function short(time: string | undefined): string {
+	if (!time) return '';
+	const t = time.toLowerCase();
+	if (/overnight|evening to|morning/.test(t)) return 'overnight';
+	const m = t.match(/^([\d½–-]+)\s*(min|h|days?)(?:\s+(\d+)\s*min)?/);
+	if (!m) return t.slice(0, 8);
+	const unit = m[2] === 'min' ? 'm' : m[2] === 'h' ? 'h' : ' d';
+	return `${m[1].replace('–', '-')}${unit}${m[3] ? ` ${m[3]}m` : ''}${t.length > m[0].length ? '+' : ''}`;
+}
 
 type Tab = 'Pantry' | 'Cook' | 'Shop' | 'Recipes';
 const TABS: Tab[] = ['Pantry', 'Cook', 'Shop', 'Recipes'];
@@ -62,6 +77,10 @@ export function larder(): Book {
 			g.text(r.x, y, it.name.slice(0, nameW), it.qty > 0 ? s.ink : s.dim);
 			g.text(minus - 1 - a.length, y, a, it.qty > 0 ? s.ink : s.warn);
 			g.text(minus - 2 - a.length - when.length, y, when, (left ?? runs ?? 99) <= 3 ? s.warn : s.dim);
+			// how full it is, a hairline under the name
+			const gauge = new Plate(g, CW, CH), gw = Math.min(6, nameW) * CW, fill = Math.round(fullness(it, h.today()) * gw);
+			for (let i = 0; i < gw; i++) { gauge.set(r.x * CW + i, (y + 1) * CH + 1, i < fill ? ((left ?? runs ?? 99) <= 3 ? s.warn : s.good) : s.rule); if (i < fill) gauge.set(r.x * CW + i, (y + 1) * CH + 2, (left ?? runs ?? 99) <= 3 ? s.warn : s.good); }
+			gauge.paint();
 			g.hit({ x: r.x, y, w: minus - r.x, h: 2 }, () => look(h, { item: key }));
 			tap(g, h, minus, y, '-', () => M.nudge(h.store, key, -1, h.today()));
 			tap(g, h, plus, y, '+', () => M.nudge(h.store, key, 1, h.today()));
@@ -73,14 +92,22 @@ export function larder(): Book {
 		const list = { x: r.x, y: top, w: r.w, h: r.y + r.h - top };
 		const found = M.cookable(h.store, h.today()).filter((c) => !kitchen || c.r.ch === kitchen);
 		if (!found.length) return nothing(g, list, M.recipes(h.store).length ? 'Nothing within two ingredients of what you have.' : 'No recipes yet.');
-		const [from, to] = pager(g, h, list, 'cook', found.length, 2);
-		found.slice(from, to).forEach(({ r: rec, need }, i) => {
+		// under two headings: what can be cooked now, and what wants one or two things more
+		const ready = found.filter((c) => !c.need.length), short_ = found.filter((c) => c.need.length);
+		const rows: ({ head: string; ink: number } | (typeof found)[number])[] = [
+			...(ready.length ? [{ head: `Ready now (${ready.length})`, ink: s.good }, ...ready] : []),
+			...(short_.length ? [{ head: `One or two short (${short_.length})`, ink: s.warn }, ...short_] : [])
+		];
+		const [from, to] = pager(g, h, list, 'cook', rows.length, 2);
+		rows.slice(from, to).forEach((row, i) => {
 			const y = list.y + i * 2;
-			g.text(r.x, y, need.length ? `need ${need.length}` : 'ready', need.length ? s.warn : s.good);
-			const title = wrap(rec.title, r.w - 8);
-			g.text(r.x + 8, y, title[0], s.ink);
-			if (need.length) g.text(r.x + 8, y + 1, need.map((k) => M.L.displayName(k).toLowerCase()).join(', ').slice(0, r.w - 8), s.dim);
-			else if (title[1]) g.text(r.x + 8, y + 1, title[1], s.ink);
+			if ('head' in row) { heading(g, s, r.x, y + 1, r.w, row.head); g.text(r.x, y + 1, row.head, row.ink); return; }
+			const { r: rec, need } = row, when = short(rec.time);
+			g.text(r.x, y, rec.title.slice(0, r.w - when.length - 1), s.ink);
+			g.text(r.x + r.w - when.length, y, when, s.dim);
+			const kitchen_ = CUISINE[rec.ch ?? 'other'] ?? rec.ch ?? '';
+			if (need.length) g.text(r.x + 1, y + 1, `no ${need.map((k) => M.L.displayName(k).toLowerCase()).join(', ')}`.slice(0, r.w - 1), s.warn);
+			else g.text(r.x + 1, y + 1, kitchen_.slice(0, r.w - 1), s.dim);
 			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => look(h, { recipe: rec.id }));
 		});
 	}
@@ -107,8 +134,9 @@ export function larder(): Book {
 		const [from, to] = pager(g, h, list, 'recipes', all.length, 2);
 		all.slice(from, to).forEach((rec, i) => {
 			const y = list.y + i * 2;
-			g.text(r.x, y, rec.title.slice(0, r.w - 7), s.ink);
-			if (rec.time) g.text(r.x + r.w - Math.min(6, rec.time.length), y, rec.time.slice(0, 6), s.dim);
+			const when = short(rec.time);
+			g.text(r.x, y, rec.title.slice(0, r.w - when.length - 1), s.ink);
+			g.text(r.x + r.w - when.length, y, when, s.dim);
 			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => look(h, { recipe: rec.id }));
 		});
 	}
@@ -173,9 +201,11 @@ export function larder(): Book {
 		});
 	}
 
-	/** One leaf: the way back, the title, then whatever is being looked at. */
-	function inside(g: Grid, r: Rect): Rect {
-		return { x: r.x + 1, y: r.y, w: r.w - 2, h: r.h };
+	/** One page, framed: returns the space inside. */
+	function page(g: Grid, r: Rect): Rect {
+		g.fill(r, ' ', s.ink, s.ground);
+		frame(g, r, s.rule);
+		return { x: r.x + 2, y: r.y, w: r.w - 4, h: r.h };
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -183,21 +213,25 @@ export function larder(): Book {
 		let left: Rect, right: Rect | null = null;
 		if (wide) {
 			grain(g, { x: 0, y: 0, w: g.cols, h: g.rows }, 15, shade(15, 2), 2, 7);
-			const pw = Math.min(38, Math.floor(g.cols / 2)), tall = Math.min(g.rows, 30);
-			const x = Math.floor((g.cols - pw * 2) / 2), y = Math.floor((g.rows - tall) / 2);
-			left = inside(g, leaf(g, s, { x, y, w: pw, h: tall }));
-			right = inside(g, leaf(g, s, { x: x + pw, y, w: pw, h: tall }));
-		} else left = inside(g, leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows }));
+			const pw = Math.min(46, Math.floor(g.cols / 2)), tall = g.rows;
+			const x = Math.floor((g.cols - pw * 2) / 2), y = 0;
+			left = page(g, { x, y, w: pw, h: tall });
+			right = page(g, { x: x + pw, y, w: pw, h: tall });
+		} else left = page(g, { x: 0, y: 0, w: g.cols, h: g.rows });
 
 		const detail = !!(open.recipe || open.item);
 		const { x, w } = left;
 		let y = left.y;
 		corner(g, s, x, y + 1, () => { look(h, {}); h.go('shelf'); }, !wide && detail ? { label: '< Back', tap: () => look(h, {}) } : undefined);
 		blackletter(g, { x, y: y + 2, w }, 'Cellarium', s.accent);
-		rule(g, s, x, y + 5, w);
-		y += 6;
+		y += 5;
 		const end = left.y + left.h;
 		const typing = h.typing();
+		const stocked = things(h.store, h.today());
+		const shelfScene = shelf(stocked), shelfKey = `shelf-${stocked.map((t) => `${t.name}${Math.round(t.n * 4)}${t.soon ? '!' : ''}${Math.round(t.fill * 8)}`).join('.')}`;
+		// on a phone the pantry's shelf across the top; on a wide screen it heads the other page
+		if (!wide && !detail && typing === null && left.h >= 40) y += band(g, h, shelfKey, shelfScene, (x - 1) * CW, y, (w + 2) * CW, 5);
+		else rule(g, s, x, y, w), y++;
 		if (!detail && typing === null) {
 			const now = h.today(), stock = M.stock(h.store);
 			const soon = stock.filter(([, it]) => { const e = M.estimate(it, now); if (e <= 0) return false; const l = M.L.daysLeft(it, now), r = M.lasts(it, now); return (l !== null && l <= 3) || (r !== null && r <= 3); }).length;
@@ -223,7 +257,7 @@ export function larder(): Book {
 		}
 		dock(g, s, x, w, end, TABS.map((c) => {
 			const n = c === 'Shop' ? Object.keys(M.shopping(h.store)).length : 0;
-			return { label: n ? `${c} ${n}` : c, on: c === tab, tap: () => { tab = c; look(h, {}); } };
+			return { label: n ? `${c} ${n}` : c, on: c === tab, lead: c === 'Cook', tap: () => { tab = c; look(h, {}); } };
 		}));
 		if (note) {
 			const lines = wrap(note.text, w - 8).slice(0, 3);
@@ -238,9 +272,10 @@ export function larder(): Book {
 		const show = (r: Rect) => (open.recipe ? recipe(g, h, r, open.recipe) : item(g, h, r, open.item!));
 		if (!right) return detail ? show(body) : list(body);
 		list(body);
-		const other = { x: right.x, y: right.y + 1, w: right.w, h: right.h - 2 };
+		let other = { x: right.x, y: right.y + 1, w: right.w, h: right.h - 2 };
 		if (detail) show(other);
 		else {
+			other = under(g, h, shelfKey, shelfScene, other, 4);
 			const word = tab === 'Cook' ? 'In the pantry' : 'What can I cook';
 			heading(g, s, other.x, other.y, other.w, word);
 			(tab === 'Cook' ? pantry : cook)(g, h, { ...other, y: other.y + 2, h: other.h - 2 });

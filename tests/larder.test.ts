@@ -82,7 +82,7 @@ test('the pages, drawn and tapped with no screen', async () => {
 		press('Save');
 		assert.match(g.toText(), /Rice/);
 		press('Cook');
-		assert.match(g.toText(), /ready +Plain rice/);
+		assert.match(g.toText(), /Ready now \(1\)[\s\S]*Plain rice/);
 		press('Egg rice');
 		press('Shop for it');
 		assert.ok(M.shopping(s).eggs);
