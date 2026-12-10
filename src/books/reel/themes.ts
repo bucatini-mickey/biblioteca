@@ -255,11 +255,11 @@ function onibaba(b: Buf, seed: number): Spot[] {
 
 /** The hannya's face from the drawing (art/mask.png), large: its middle at mx, its horns at top, k screen pixels to a
  * drawn pixel, lit from the side `from` (-1 left, 1 right, 0 the front); the hair sinks into the mane below. */
-function hannya(b: Buf, mx: number, top: number, k: number, from: number, seed: number, r: () => number) {
+function hannya(b: Buf, mx: number, top: number, k: number, from: number, seed: number, r: () => number, dim = 1) {
 	mane(b, mx, top + k * 18, k * 13, r);
 	return stamp(b, 'mask', Math.round(mx - 16 * k), Math.round(top), k, {
 		fade: 10, seed, flat: GREYS.length,
-		shade: (sx, sy) => Math.max(0.15, 1.06 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5) - 0.35 * Math.max(0, -from * (sx - 15.5) / 16))
+		shade: (sx, sy) => dim * Math.max(0.15, 1.06 - 0.85 * Math.max(0, (sy - 25) / 15) - 0.9 * Math.max(0, Math.abs(sx - 15.5) / 16 - 0.5) - 0.35 * Math.max(0, -from * (sx - 15.5) / 16))
 	});
 }
 /** Reeds that keep off a face: none crosses the box (x0..x1) above `chin`. */
@@ -315,8 +315,12 @@ function onibabaStorm(b: Buf, seed: number): Spot[] {
 	bolt(lx, 0, H * 0.62, 2);
 	// the reeds lashed flat
 	for (let i = 0; i < W * 0.8; i++) reed(b, r() * (W + 60) - 30, H * 0.72 + r() * 6, H * (0.2 + r() * 0.22), 1.3 * (0.7 + r() * 0.4), 0.16, 0.55, 1, r);
-	const k = Math.max(2, Math.floor(Math.min((H * 0.62) / 26, (W * 0.27) / 32))), mx = W * 0.66, top = H * 0.06;
-	const face = hannya(b, mx, top, k, -1, seed, r);
+	// the hannya further back, in the dark between flashes: dimmed into its mane, sunk to the chin in the reeds, and
+	// stems across its face
+	const k = Math.max(2, Math.floor(Math.min((H * 0.45) / 26, (W * 0.2) / 32))), mx = W * 0.64, top = H * 0.12;
+	const face = hannya(b, mx, top, k, -1, seed, r, 0.76), chin = face.y + 26 * k;
+	for (let i = 0; i < W * 0.1; i++) { const x = face.x - 20 + r() * (face.w + 30); reed(b, x, H * 0.8 + r() * 6, (H * 0.8 - chin) * (0.8 + r() * 0.45), 1.1 * (0.7 + r() * 0.4), 0.08, 0.3, 1, r); }
+	for (let i = 0; i < 3; i++) { const x = face.x + face.w * (0.1 + r() * 0.6); reed(b, x, H + 4, H * (0.75 + r() * 0.2), 1.0, 0.02, 0.12, 1, r); }
 	// rain over everything, slanting with the wind
 	for (let i = 0; i < (W * H) / 120; i++) { const x = r() * (W + 30), y = r() * H; b.line(x, y, x - 3, y + 8, 0.78, 1, 0.3); }
 	for (let i = 0; i < W / 9; i++) {
@@ -384,14 +388,18 @@ function kuroneko(b: Buf, seed: number): Spot[] {
 	// three depths of bamboo, the far ones drowned in mist
 	for (const [n, wd, fog, light] of [[W / 16, 5, 0.7, 0.5], [W / 26, 9, 0.35, 0.7], [W / 44, 15, 0, 0.85]] as const)
 		for (let i = 0; i < n; i++) { const x = r() * W; if ((fog < 0.5 && Math.abs(x - mx) < mr * 0.9) || Math.abs(x - mx) < H * 0.2) continue; culm(b, x, wd + (r() * 4 - 2), light, fog, r); }
-	// ground mist, and a pale clearing where the cat sits
-	for (let y = H - 34; y < H; y++) for (let x = 0; x < W; x++) b.put(x, y, 0.55, 0.32 * (y - (H - 34)) / 34);
-	// the cat, drawn by hand, sitting in the clearing before the moon
-	const k = Math.max(1, Math.round(Math.min((H * 0.42) / 40, (W * 0.2) / 32))), cx = mx + mr * 0.35, cy = H - 12;
-	b.oval(cx, cy, k * 18, k * 3, 0.5, 0.6);
+	// the grove's floor: a low bank of dark earth across the moon's foot, its crest catching the moonlight, litter on it
+	const floor = (x: number) => H * 0.8 - 5 * Math.sin(x * 0.012 + 1) - 2 * Math.sin(x * 0.05);
+	for (let x = 0; x < W; x++) {
+		const t = floor(x);
+		for (let y = Math.floor(t); y < H; y++) b.put(x, y, y - t < 1.5 ? 0.42 : 0.14 + 0.06 * hash(x >> 1, y >> 1, seed) - 0.05 * ((y - t) / (H - t)));
+	}
+	for (let i = 0; i < W / 3; i++) { const x = r() * W, y = floor(x) + 3 + r() * (H - floor(x)); b.line(x, y, x + 2 + r() * 4, y + (r() - 0.5) * 2, 0.26, 1, 0.8); }
+	// the cat, drawn by hand, sitting on the bank before the moon, its shadow on the ground beside it
+	const k = Math.max(1, Math.round(Math.min((H * 0.42) / 40, (W * 0.2) / 32))), cx = mx + mr * 0.35, cy = floor(mx + mr * 0.35) + 2;
+	b.oval(cx + k * 6, cy + 1, k * 16, k * 2.2, 0.03, 0.9);
 	const cat = stamp(b, 'cat', Math.round(cx - 16 * k), Math.round(cy - (lastRow('cat') + 1) * k), k, { rim: 0.3, seed, shade: (sx, sy) => 1 - 0.55 * Math.max(0, (sy - 22) / 17) });
-	// mist round its paws, and near bamboo in front: one across its haunch, one across the moon's edge
-	for (let y = Math.round(cy - 8); y < H; y++) for (let x = Math.floor(cat.x - 8); x < cat.x + cat.w + 8; x++) b.put(x, y, 0.5, Math.min(0.3, 0.2 * (y - (cy - 8)) / 8));
+	// near bamboo in front: one across its haunch, one across the moon's edge
 	culm(b, cat.x + cat.w * 0.02, 11, 0.85, 0, r);
 	culm(b, mx - mr * 1.2, 10, 0.75, 0.1, r);
 	return [
