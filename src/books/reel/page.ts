@@ -192,11 +192,9 @@ export function reel(): Book {
 	/** Backdrops as a strip of film: one frame, sprocket holes above and below, a different film each day; a tap
 	 * winds on to the next. The theme's own film comes first, then the favourites, then the rest. */
 	let wound = 0;
-	function strip(g: Grid, h: Host, r: Rect, y: number, maxRows: number, favs: Film[], posters: Record<string, Poster>) {
-		const keys = Object.keys(posters).filter((k) => k.startsWith('banner:'));
+	function strip(g: Grid, h: Host, r: Rect, y: number, maxRows: number, posters: Record<string, Poster>) {
+		const keys = Object.keys(posters).filter((k) => k.startsWith('banner:')).sort();
 		if (!keys.length || maxRows < 5) return 0;
-		const t = reelTheme(), first = (k: string) => (t?.film && k === `banner:${t.film}` ? 0 : favs.some((f) => k === `banner:${f.t}|${f.y}`) ? 1 : 2);
-		keys.sort((p, q) => first(p) - first(q));
 		const day = Math.floor(h.today().getTime() / 864e5);
 		const at = keys[(day + wound) % keys.length], a = posters[at];
 		const frameRows = maxRows - 2;
@@ -219,32 +217,16 @@ export function reel(): Book {
 		return rows + 1;
 	}
 
-	function profile(g: Grid, h: Host, r: Rect) {
+	function profile(g: Grid, h: Host, r: Rect, withStrip = true) {
 		const p = get<{ joined: string; user: string; favourites: Film[] }>(h, 'profile');
 		const films = get<Film[]>(h, 'films') ?? [];
 		let y = r.y;
 		if (!p) return void g.text(r.x, y, 'No films yet.', s.dim);
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
-		const posters = posterSet(h);
-		const favs = p.favourites.slice(0, 4), art = favs.map((f) => posters[`${f.t}|${f.y}`]);
-		g.text(r.x, y++, 'Four favourites', s.accent);
-		if (art.every(Boolean)) {
-			// the user's own posters, 8-bit in the ledger's inks
-			y += 1 + pictures(g, r, y + 1, favs.map((f, i) => ({ a: art[i]!, label: f.t })));
-			y++;
-		} else {
-			const each = Math.floor(r.w / 2);
-			favs.forEach((f, i) => {
-				const x = r.x + (i % 2) * each, at = y + Math.floor(i / 2) * 3;
-				wrap(f.t, each - 2).slice(0, 2).forEach((l, j) => g.text(x, at + j, l, s.ink));
-				g.text(x, at + 2, String(f.y ?? ''), s.dim);
-			});
-			y += 7;
-		}
-		// the film strip in what room is left, keeping the ratings when the page is tall enough for both
+		// the film strip (on a wide screen it goes under the still, beside)
 		const room = r.y + r.h - y;
-		if (room >= 6) y += strip(g, h, r, y, Math.min(10, room >= 18 ? room - 8 : room - 1), favs, posters);
+		if (withStrip && room >= 6) y += strip(g, h, r, y, Math.min(12, room >= 20 ? room - 9 : room - 1), posterSet(h));
 		if (y + 7 > r.y + r.h) return; // no room left for the ratings (a short window)
 		// how the ratings fall: one bar per half star, drawn to scale
 		g.text(r.x, y++, 'Ratings', s.accent);
@@ -258,6 +240,15 @@ export function reel(): Book {
 		y += 4;
 		const rated = films.filter((f) => f.r), mean = rated.reduce((a, f) => a + f.r!, 0) / Math.max(1, rated.length);
 		g.text(r.x, y++, `${rated.length} rated, ${mean.toFixed(2)} on average`, s.dim);
+		// and the last few watched, while there is room
+		const recent = (get<Entry[]>(h, 'diary') ?? []).slice(0, Math.max(0, r.y + r.h - y - 2));
+		if (recent.length >= 2) {
+			y++;
+			g.text(r.x, y++, 'Lately', s.accent);
+			name(g, r.x, y - 1, 'Lately: the diary');
+			g.hit({ x: r.x, y: y - 1, w: r.w, h: 1 }, () => { tab = 'Diary'; });
+			for (const e of recent) line(g, r.x, y++, r.w, e, `${e.d.slice(8)} ${MONTHS[Number(e.d.slice(5, 7)) - 1].slice(0, 3)} `);
+		}
 	}
 
 	function diary(g: Grid, h: Host, r: Rect) {
@@ -533,14 +524,12 @@ export function reel(): Book {
 		return rows + 1;
 	}
 
-	/** A wide screen's home, beside the profile: the theme's still, then the film strip in what room is left. */
+	/** A wide screen's home, beside the profile: the theme's still (no taller than half its width: the scenes are
+	 * wide shots), then the film strip in what room is left. */
 	function stage(g: Grid, h: Host, r: Rect) {
-		let y = r.y;
-		const rows = Math.max(6, Math.min(16, Math.floor(r.h * 0.5)));
-		y += hero(g, h, r.x * CW, y, r.w * CW, rows);
-		const p = get<{ favourites: Film[] }>(h, 'profile');
-		const room = r.y + r.h - y;
-		if (room >= 6) strip(g, h, r, y + 1, Math.min(10, room - 1), p?.favourites.slice(0, 4) ?? [], posterSet(h));
+		const rows = Math.max(6, Math.min(r.h - 2, Math.round((r.w * CW * 0.5) / CH)));
+		const y = r.y + hero(g, h, r.x * CW, r.y, r.w * CW, rows) + 1, room = r.y + r.h - y;
+		if (room >= 7) strip(g, h, r, y, Math.min(12, room - 1), posterSet(h));
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -579,7 +568,7 @@ export function reel(): Book {
 		const pages: Record<Tab, (g: Grid, h: Host, r: Rect) => void> = { Home: profile, Diary: diary, Films: filmsPage, Lists: lists, Pick: pickPage };
 		const tabs: Tab[] = ['Home', 'Diary', 'Films', 'Lists', 'Pick'];
 		if (wide) {
-			profile(g, h, { x, y, w, h: g.rows - y - 2 });
+			profile(g, h, { x, y, w, h: g.rows - y - 2 }, tab !== 'Home');
 			const right = { x: Math.floor(g.cols / 2), y: 0, w: pw, h: g.rows };
 			frame(g, right);
 			const show = tab;
