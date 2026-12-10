@@ -73,7 +73,10 @@ export const LOOKS: Record<string, Look> = {
 	'jelly-ear': { form: 'ear', top: [I.tan, I.deepRed, I.shadow] },
 	beefsteak: { form: 'bracket', top: RED, gill: I.buff },
 	'hen-of-the-woods': { form: 'frond', top: [I.buff, I.tan, I.brown], gill: I.cream },
-	'lions-mane': { form: 'mane', top: WHITE }
+	'lions-mane': { form: 'mane', top: WHITE },
+	'fly-agaric': { form: 'cap', cap: 'dome', top: RED, gill: I.white, stem: I.white, ring: true, bulb: true, flecks: I.white, stout: 1.1 },
+	blusher: { form: 'cap', cap: 'dome', top: PINKISH, gill: I.white, stem: I.buff, ring: true, bulb: true, flecks: I.buff },
+	'liberty-cap': { form: 'cap', cap: 'cone', top: HONEY, gill: I.brown, stem: I.buff, stout: 0.35, tall: 0.9 }
 };
 
 /** Where each named part is, in art pixels, so the page can point to it. */

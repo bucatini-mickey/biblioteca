@@ -11,7 +11,9 @@ import { Plate } from '../../core/tiles.ts';
 import { blackletter, name, rule, wrap, LAMP, CW, CH, type Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, kit, type Block } from '../../shell/kit.ts';
-import { bark, scene } from './art.ts';
+import { scene } from './art.ts';
+import { floor, wood } from './floor.ts';
+import { frame, under } from '../scene.ts';
 import { fungus, leafStudy } from './forms.ts';
 
 /* lamplight, with the inks a wood needs in the places this page does not use otherwise */
@@ -57,6 +59,8 @@ const GROUPS = {
 	dubious: { mark: 'dubious', banner: 'Dubious: poison, drug or law.', bg: 9, fg: 5 }
 };
 const ORDER = ['deadly', 'avoid', 'table', 'dubious', 'protected'];
+/** Each kind of harm's colour, for its pip and heading. */
+const PIP: Record<string, number> = { deadly: 14, avoid: 7, protected: 13, table: 6, dubious: 9 };
 const PART_NAMES: Record<string, string> = { cap: 'cap', gills: 'gills', underside: 'under', stem: 'stem', base: 'base', flesh: 'flesh', smell: 'smell', body: 'body', inside: 'inside', key: 'signs' };
 /** Words in a fungus's hosts that mean a tree here (conifers name the planted ones; broadleaf names none: too wide). */
 const TREE_WORDS: Record<string, string[]> = { 'english-oak': ['oak'], 'common-beech': ['beech'], 'silver-birch': ['birch'], 'scots-pine': ['pine', 'conifer'], 'norway-spruce': ['spruce', 'conifer'], 'european-larch': ['larch', 'conifer'], 'sweet-chestnut': ['chestnut'], 'goat-willow': ['willow'], 'small-leaved-lime': ['lime'] };
@@ -126,15 +130,14 @@ export function forrester(): Book {
 					tx = k.tap(g, h, tx, y, word, () => { lookAt({ tree: tid }); h.redraw(); }, main) + 1;
 				}
 				y += 2;
-				for (const l of wrap('Tap a tree to learn to know it.', r.w).slice(0, 2)) g.text(r.x, y++, l, s.dim);
-				y++;
+				if (r.y + r.h - y > 8) { for (const l of wrap('Tap a tree to learn to know it.', r.w).slice(0, 2)) g.text(r.x, y++, l, s.dim); y++; }
 			}
 			const blocks: Block[] = [
 				{ text: 'Where', ink: s.accent }, { text: say(f.habitat) || 'Not written.' },
 				...(f.hosts ? [{ text: 'With', ink: s.accent, gap: true }, { text: say(f.hosts) }] : []),
 				...(f.group === 'table' ? [{ text: 'Your places', ink: s.accent, gap: true }, { text: mine.places || 'None yet: add them under Log.', ink: mine.places ? s.ink : s.dim }] : [])
 			];
-			k.flow(g, h, { x: r.x, y, w: r.w, h: r.y + r.h - y }, 'leaf', blocks);
+			if (r.y + r.h - y >= 3) k.flow(g, h, { x: r.x, y, w: r.w, h: r.y + r.h - y }, 'leaf', blocks);
 		} else if (leafOf === 'Trees') {
 			const list = treesFor(h, f);
 			let y = r.y;
@@ -197,7 +200,7 @@ export function forrester(): Book {
 	}
 
 	function warning(g: Grid, x: number, y: number, w: number) {
-		const text = 'Study only. Eat nothing on the word of this book.';
+		const text = "Study only. Eat nothing on this book's word.";
 		wrap(text, w).forEach((l, i) => g.text(x, y + i, l, s.dim));
 	}
 
@@ -288,7 +291,7 @@ export function forrester(): Book {
 			if (wide) {
 				const yy = k.row(g, h, { x, y, w, h: 4 }, pick) + 1;
 				quarryLeaf(g, h, { x, y: yy, w, h: foot - yy - 1 }, id, f);
-				specimen(g, h, { x: x + w + 3, y: 1, w: g.cols - x * 2 - w - 3, h: g.rows - 2 }, id, f);
+				specimen(g, h, { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 }, id, f);
 			} else {
 				dock(g, s, x, w, g.rows, pick);
 				quarryLeaf(g, h, { x, y, w, h: foot - y - 1 }, id, f);
@@ -297,7 +300,7 @@ export function forrester(): Book {
 		}
 		if (wide) {
 			k.flow(g, h, { x, y, w, h: foot - y - 1 }, 'facts', facts(h, f));
-			specimen(g, h, { x: x + w + 3, y: 1, w: g.cols - x * 2 - w - 3, h: g.rows - 2 }, id, f);
+			specimen(g, h, { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 }, id, f);
 			return;
 		}
 		dock(g, s, x, w, g.rows, (['Look', 'Facts'] as const).map((v) => ({ label: v, on: view === v, tap: () => { view = v; } })));
@@ -329,7 +332,7 @@ export function forrester(): Book {
 		if (!names.includes(part)) part = names[0];
 		const foot = g.rows - 3;
 		warning(g, x, foot, w);
-		const picture = wide ? { x: x + w + 3, y: 1, w: g.cols - x * 2 - w - 3, h: g.rows - 2 } : { x, y, w, h: Math.max(8, Math.floor((foot - y) * 0.52)) };
+		const picture = wide ? { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 } : { x, y, w, h: Math.max(8, Math.floor((foot - y) * 0.52)) };
 		if (part === 'whole' && whole) scene(g, picture, whole);
 		else {
 			const p = new Plate(g, CW, CH, picture);
@@ -359,6 +362,22 @@ export function forrester(): Book {
 
 	// ---- the lists
 
+	/** The year as twelve small squares at the end of a row: filled in the months it fruits, this month marked. */
+	function year(g: Grid, x: number, y: number, months: number[] | undefined, now: number) {
+		const p = new Plate(g, CW, CH), set = new Set(months ?? []);
+		for (let m = 1; m <= 12; m++) {
+			const px = x * CW + (m - 1) * 6, py = y * CH + 5;
+			for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+				if (set.has(m)) p.set(px + i, py + j, m === now ? s.accent : s.good);
+				else if (j === 4) p.set(px + i, py + j, s.rule);
+			}
+			if (m === now) for (let i = 0; i < 5; i++) p.set(px + i, py + 7, s.accent);
+		}
+		p.paint();
+	}
+	/** The first clause of a text, cut at a word if it will not fit. */
+	const clause = (t: string, w: number) => { let c = t.split(/[;.]/)[0].trim(); if (c.length > w) c = c.slice(0, w + 1).replace(/[ ,]+\S*$/, ''); return c; };
+
 	/** What to look for: in season now, then wanted, then the rest; wanted first within each. */
 	function quarry(g: Grid, h: Host, r: Rect) {
 		const m = month(h), all = fungi(h).filter(([, f]) => f.group === 'table');
@@ -376,11 +395,11 @@ export function forrester(): Book {
 		rows.slice(from, to).forEach((row, i) => {
 			const at = r.y + i * 2;
 			if ('head' in row) { g.text(r.x, at + 1, row.head.slice(0, r.w), s.accent); return; }
-			const mine = record(h, row.id), when = span(row.f.months);
-			g.text(r.x, at, `${mine.want ? '*' : ' '} ${row.f.name}`.slice(0, r.w - when.length - 1), mine.want ? s.accent : s.ink);
-			g.text(r.x + r.w - when.length, at, when, s.dim);
+			const mine = record(h, row.id);
+			g.text(r.x, at, `${mine.want ? '*' : ' '} ${row.f.name}`.slice(0, r.w - 11), mine.want ? s.accent : s.ink);
+			year(g, r.x + r.w - 9, at, row.f.months, m);
 			const tally = [mine.found?.length ? `found ${mine.found.length}` : '', mine.eaten?.length ? `eaten ${mine.eaten.length}` : ''].filter(Boolean).join(', ');
-			g.text(r.x + 2, at + 1, (tally || say(row.f.hosts) || say(row.f.habitat)).slice(0, r.w - 2), tally ? s.good : s.dim);
+			g.text(r.x + 2, at + 1, tally || clause(say(row.f.hosts) || say(row.f.habitat), r.w - 2), tally ? s.good : s.dim);
 			name(g, r.x + 2, at, row.f.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: row.id }); h.redraw(); });
 		});
@@ -395,9 +414,9 @@ export function forrester(): Book {
 		const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
 		const [from, to] = k.pager(g, h, body, 'dubia', list.length, 3);
 		list.slice(from, to).forEach(([id, f], i) => {
-			const at = y + i * 3, when = span(f.months);
-			g.text(r.x, at, f.name.slice(0, r.w - when.length - 1), s.ink);
-			g.text(r.x + r.w - when.length, at, when, s.dim);
+			const at = y + i * 3;
+			g.text(r.x, at, f.name.slice(0, r.w - 11), s.ink);
+			year(g, r.x + r.w - 9, at, f.months, month(h));
 			g.text(r.x + 2, at + 1, f.latin.slice(0, r.w - 2), s.dim);
 			name(g, r.x, at, f.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: id }); h.redraw(); });
@@ -409,15 +428,25 @@ export function forrester(): Book {
 		const y = k.row(g, h, r, [{ label: 'Harmful', on: !keyOpen, tap: () => { keyOpen = false; } }, { label: 'Rules', on: keyOpen, tap: () => { keyOpen = true; } }]);
 		const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
 		if (keyOpen) return safety(g, h, body);
-		const list = fungi(h).filter(([, f]) => f.group !== 'table' && f.group !== 'dubious');
-		const [from, to] = k.pager(g, h, body, 'fungi', list.length, 2);
-		list.slice(from, to).forEach(([id, f], i) => {
-			const at = body.y + i * 2, mark = GROUPS[f.group].mark;
-			g.text(r.x, at, f.name.slice(0, r.w - mark.length - 1), s.ink);
-			g.text(r.x + r.w - mark.length, at, mark, f.group === 'protected' ? s.good : s.warn);
-			g.text(r.x, at + 1, f.latin.slice(0, r.w), s.dim);
-			name(g, r.x, at, f.name);
-			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: id }); h.redraw(); });
+		// under a heading for each kind of harm, each with its colour, worst first
+		const rows: ({ head: string; ink: number } | { id: string; f: Fungus })[] = [];
+		for (const [group, head] of [['deadly', 'Deadly'], ['avoid', 'Makes people ill'], ['protected', 'Protected: leave it']] as const) {
+			const list = fungi(h).filter(([, f]) => f.group === group);
+			if (!list.length) continue;
+			rows.push({ head: `${head} (${list.length})`, ink: PIP[group] });
+			rows.push(...list.map(([id, f]) => ({ id, f })));
+		}
+		const [from, to] = k.pager(g, h, body, 'fungi', rows.length, 2);
+		rows.slice(from, to).forEach((row, i) => {
+			const at = body.y + i * 2;
+			if ('head' in row) { g.text(r.x, at + 1, row.head.slice(0, r.w), row.ink); return; }
+			const pip = new Plate(g, CW, CH);
+			for (let j = 0; j < 6; j++) for (let q = 0; q < 6; q++) pip.set(r.x * CW + 1 + q, at * CH + 5 + j, PIP[row.f.group]);
+			pip.paint();
+			g.text(r.x + 2, at, row.f.name.slice(0, r.w - 2), s.ink);
+			g.text(r.x + 2, at + 1, row.f.latin.slice(0, r.w - 2), s.dim);
+			name(g, r.x + 2, at, row.f.name);
+			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: row.id }); h.redraw(); });
 		});
 	}
 
@@ -506,28 +535,35 @@ export function forrester(): Book {
 		draw(g: Grid, h: Host) {
 			g.clear(s.ink, s.ground);
 			const wide = g.cols >= 76;
-			const kind = open.tree === 'english-oak' ? 'oak' : 'birch';
-			bark(g, 0, kind);
-			bark(g, g.cols - 1, kind);
 			const x = 2, w = wide ? 36 : g.cols - 4;
+			// the hairline round the page; on a wide screen a second round the picture beside it
+			frame(g, { x: 0, y: 0, w: w + 4, h: g.rows }, s.rule);
+			if (wide) frame(g, { x: w + 4, y: 0, w: g.cols - w - 4, h: g.rows }, s.rule);
 			if (open.fungus) return closeFungus(g, h, x, w, wide);
 			if (open.tree) return closeTree(g, h, x, w, wide);
 			corner(g, s, x, 1, () => h.go('shelf'));
 			blackletter(g, { x, y: 2, w }, 'Sylva', s.accent);
-			rule(g, s, x, 5, w);
-			dock(g, s, x, w, g.rows, (['Quarry', 'Trees', 'Dubia', 'Beware'] as const).map((t) => ({ label: t, on: t === tab, tap: () => { tab = t; keyOpen = false; } })));
+			dock(g, s, x, w, g.rows, (['Quarry', 'Trees', 'Dubia', 'Beware'] as const).map((t) => ({ label: t, on: t === tab, lead: t === 'Quarry', tap: () => { tab = t; keyOpen = false; } })));
 			const foot = g.rows - 5;
 			warning(g, x, foot, w);
-			const r = { x, y: 6, w, h: foot - 7 };
+			let r = { x, y: 5, w, h: foot - 6 };
+			// on a phone, the tab's own scene across the top: the floor with what is in season, the deadly, the
+			// doubtful by night, or the trees of the guide
+			if (!wide) {
+				const all = fungi(h), m = month(h), ids = (want: (f: Fungus) => boolean) => all.filter(([, f]) => want(f)).map(([id]) => id).slice(0, 6);
+				const sc = tab === 'Trees' ? wood(trees(h).map(([id]) => id).slice(0, 9)) : tab === 'Beware' ? floor(ids((f) => f.group === 'deadly')) : tab === 'Dubia' ? floor(ids((f) => f.group === 'dubious'), true) : floor(ids((f) => f.group === 'table' && !!f.months?.includes(m)));
+				r = under(g, h, `sylva-${tab}-${all.length}-${m}`, sc, r, r.h >= 34 ? 5 : 3);
+			}
 			const empty = !Object.keys(h.store.all('fungi')).length;
 			if (empty) {
 				wrap('The field guide is not on this device yet. Open Keys and data, then Sync now, or Load a copy.', w).forEach((l, i) => g.text(x, r.y + i, l, s.ink));
 				if (!wide) scene(g, { x: 1, y: r.y + 5, w: g.cols - 2, h: foot - r.y - 6 }, 'birch');
+				void rule;
 			} else if (tab === 'Quarry') quarry(g, h, r);
 			else if (tab === 'Trees') treeList(g, h, r);
 			else if (tab === 'Dubia') dubia(g, h, r);
 			else beware(g, h, r);
-			if (wide) scene(g, { x: x + w + 3, y: 0, w: g.cols - x - w - 5, h: g.rows }, tab === 'Trees' ? 'oak' : 'birch');
+			if (wide) scene(g, { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 }, tab === 'Trees' ? 'oak' : 'birch');
 		}
 	};
 }
