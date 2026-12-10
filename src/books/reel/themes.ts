@@ -318,9 +318,9 @@ function onibabaStorm(b: Buf, seed: number): Spot[] {
 	// the hannya further back, in the dark between flashes: dimmed into its mane, sunk to the chin in the reeds, and
 	// stems across its face
 	const k = Math.max(2, Math.floor(Math.min((H * 0.45) / 26, (W * 0.2) / 32))), mx = W * 0.64, top = H * 0.12;
-	const face = hannya(b, mx, top, k, -1, seed, r, 0.76), chin = face.y + 26 * k;
-	for (let i = 0; i < W * 0.1; i++) { const x = face.x - 20 + r() * (face.w + 30); reed(b, x, H * 0.8 + r() * 6, (H * 0.8 - chin) * (0.8 + r() * 0.45), 1.1 * (0.7 + r() * 0.4), 0.08, 0.3, 1, r); }
-	for (let i = 0; i < 3; i++) { const x = face.x + face.w * (0.1 + r() * 0.6); reed(b, x, H + 4, H * (0.75 + r() * 0.2), 1.0, 0.02, 0.12, 1, r); }
+	const face = hannya(b, mx, top, k, -1, seed, r, 0.9), chin = face.y + 26 * k;
+	for (let i = 0; i < W * 0.1; i++) { const x = face.x - 20 + r() * (face.w + 30); reed(b, x, H * 0.8 + r() * 6, (H * 0.8 - chin) * (0.55 + r() * 0.35), 1.1 * (0.7 + r() * 0.4), 0.08, 0.3, 1, r); }
+	for (let i = 0; i < 2; i++) { const x = face.x + face.w * (i ? 0.05 : 0.62); reed(b, x, H + 4, H * (0.75 + r() * 0.2), 1.0, 0.02, 0.12, 1, r); }
 	// rain over everything, slanting with the wind
 	for (let i = 0; i < (W * H) / 120; i++) { const x = r() * (W + 30), y = r() * H; b.line(x, y, x - 3, y + 8, 0.78, 1, 0.3); }
 	for (let i = 0; i < W / 9; i++) {
@@ -331,27 +331,23 @@ function onibabaStorm(b: Buf, seed: number): Spot[] {
 	return [{ x: face.x, y: face.y, w: face.w, h: face.h, label: 'Four favourites', to: 'Favourites' }];
 }
 
-/** The pit in its trampled clearing at evening: the far reeds against the last light, the stems lying every way, and
- * the black mouth in the ground, its far wall lit. */
-function onibabaPit(b: Buf, seed: number): Spot[] {
-	const r = rng(seed), W = b.w, H = b.h, horizon = H * 0.4, px = W * 0.44, py = H * 0.7, pw = Math.min(W * 0.24, 120), ph = H * 0.17;
-	b.fill((x, y) => (y < horizon ? 0.55 + 0.35 * (y / horizon) - 0.25 * Math.max(0, x / W - 0.55) : 0.42 - 0.16 * ((y - horizon) / (H - horizon))));
-	for (let i = 0; i < W * 0.75; i++) reed(b, r() * (W + 60) - 50, horizon + 4 + r() * 4, H * (0.2 + r() * 0.22), 0.45 * (0.6 + r() * 0.4), 0.14, 0.88, 1, r);
-	// stems trampled flat, lying every way
-	for (let i = 0; i < W * 0.6; i++) {
-		const x0 = r() * W, y0 = horizon + 8 + r() * (H - horizon), a = r() * Math.PI, len = 6 + r() * 12;
-		b.line(x0, y0, x0 + Math.cos(a) * len, y0 + Math.sin(a) * len * 0.25, 0.2 + r() * 0.14, 1, 0.85);
+/** The reed sea at night, no one in it: a low moon behind the far reeds, its light silvering the plumes, the stems
+ * standing dark in rows down to the black foreground grass. */
+function onibabaNight(b: Buf, seed: number): Spot[] {
+	const r = rng(seed), W = b.w, H = b.h, cx = W * 0.62, cy = H * 0.3, cr = H * 0.22;
+	// a dark sky, the moon, and a bank of mist lying low over the field, so the stems stand black against it
+	b.fill((x, y) => 0.06 + 0.32 * Math.exp(-(((y - H * 0.62) / (H * 0.16)) ** 2)) + 0.4 * Math.max(0, 1 - Math.hypot(x - cx, y - cy) / (cr * 4)) ** 2);
+	b.oval(cx, cy, cr, cr, (dx, dy) => 0.96 - 0.05 * (dx + dy));
+	// row on row back to front, stems black: the far rows short with plumes silvered nearest the moon, the near ones
+	// tall, their plumes dark across it
+	for (let row = 0; row < 4; row++) {
+		const base = H * (0.52 + row * 0.17), n = W * (0.22 + row * 0.08), tall = H * (0.14 + row * 0.17);
+		for (let i = 0; i < n; i++) {
+			const x = r() * (W + 80) - 60, lit = Math.max(0, 1 - Math.abs(x - cx) / (W * 0.5));
+			reed(b, x, base + r() * 5, tall * (0.8 + r() * 0.4), 0.35 * (0.7 + r() * 0.5), 0.03, row >= 2 ? 0.06 : 0.5 + 0.4 * lit, row === 3 ? 2 : 1, r);
+		}
 	}
-	// the pit: a lip of turned earth, then black; the far wall inside catching the light
-	b.oval(px, py, pw + 10, ph + 6, (dx, dy) => 0.2 + 0.12 * Math.max(0, dy));
-	b.oval(px, py + 2, pw, ph, (dx, dy) => (dy < -0.5 ? 0.5 - 0.5 * (dy + 1) : 0.0));
-	b.oval(px, py + 2 + ph * 0.3, pw * 0.92, ph * 0.72, 0.0);
-	for (let i = 0; i < W / 10; i++) {
-		const x = r() * (W + 60) - 30;
-		if (Math.abs(x - px) < pw * 0.8 && r() < 0.75) continue;
-		reed(b, x, H + 4, H * (0.55 + r() * 0.5), 0.5 * (0.8 + r() * 0.4), 0.02, 0.8, r() < 0.3 ? 2 : 1, r);
-	}
-	return [{ x: Math.round(px - pw), y: Math.round(py - ph), w: Math.round(pw * 2), h: Math.round(ph * 2), label: 'Pick for me', to: 'Pick' }];
+	return [{ x: 0, y: Math.round(H * 0.45), w: W, h: Math.round(H * 0.55), label: 'Pick for me', to: 'Pick' }];
 }
 
 // ---------------------------------------------------------------- Kuroneko
@@ -494,7 +490,7 @@ export const THEMES: Theme[] = [
 	{ id: 'onibaba-wind', ...ONIBABA, scene: onibabaWind },
 	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust },
 	{ id: 'onibaba-storm', ...ONIBABA, scene: onibabaStorm },
-	{ id: 'onibaba-pit', ...ONIBABA, scene: onibabaPit }
+	{ id: 'onibaba-night', ...ONIBABA, scene: onibabaNight }
 ];
 
 let chosen: Theme | null | undefined;
