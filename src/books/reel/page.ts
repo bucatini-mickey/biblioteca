@@ -56,6 +56,8 @@ function posterSet(h: Host): Record<string, Poster> {
 const fit = (a: Poster, w: number) => (a.sm && w < a.w * (a.s ?? 1) * 0.75 ? a.sm : a);
 const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y * a.w + x], 36); return a.pal ? PICTURE + a.pal[v] : v; };
 interface Mood { id: string; name: string; group: string; blurb: string }
+/** A mood of the user's own, blended from the atlas's: its picks are the films in any of them, those in several first. */
+interface Mine { id: string; name: string; mix: string[] }
 interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
 const STANDING = [['hi', 10, 'soon'], ['own', 6, 'owned'], ['wl', 8, 'watchlist'], ['seen', 7, 'seen']] as const;
@@ -155,6 +157,8 @@ export function reel(): Book {
 	let mood = '';
 	let order: 'Best' | 'A-Z' | 'Newest' = 'Best';
 	let drawn: Pick | null = null;
+	let making: { name: string; mix: string[] } | null = null;
+	let naming = false;
 	let path: string[] = [];
 
 	const get = <T,>(h: Host, key: string) => h.store.get<T>('reel', key);
@@ -465,20 +469,87 @@ export function reel(): Book {
 		});
 	}
 
+	const mine = (h: Host) => Object.values(h.store.all<Mine>('reelmine')).filter((m) => m && m.mix);
+	const fkey = (f: Pick) => `${f.t}|${f.y}`;
+	/** A mood's picks: the atlas's own list, or for one of the user's the blend of its moods' lists. */
+	function picksFor(h: Host, id: string, picks: Record<string, Pick[]>): Pick[] {
+		const m = mine(h).find((x) => x.id === id);
+		if (!m) return picks[id] ?? [];
+		const by = new Map<string, { f: Pick; sum: number; n: number }>();
+		for (const one of m.mix) for (const f of picks[one] ?? []) { const e = by.get(fkey(f)) ?? { f, sum: 0, n: 0 }; e.sum += f.s; e.n++; by.set(fkey(f), e); }
+		return [...by.values()].map((e) => ({ ...e.f, s: Math.round((e.sum / e.n) * (1 + 0.3 * (e.n - 1))) })).sort((x, y) => y.s - x.s);
+	}
+	/** One film from the whole list, the better fits likelier but none certain, and none of those drawn lately for this
+	 * mood (up to most of the list), so the draw walks through it rather than circling the top few. */
+	function draw_(h: Host, id: string, list: Pick[]): Pick | null {
+		if (!list.length) return null;
+		const recent = (h.store.get<{ keys: string[] }>('reelmine', `drawn:${id}`)?.keys ?? []);
+		const keep = Math.min(recent.length, Math.floor(list.length * 0.7));
+		const avoid = new Set(keep ? recent.slice(-keep) : []);
+		const pool = list.filter((f) => !avoid.has(fkey(f)));
+		const w = pool.map((f) => 0.2 + (f.s / 100) ** 2);
+		let t = Math.random() * w.reduce((x, y) => x + y, 0), i = 0;
+		while (i < pool.length - 1 && (t -= w[i]) > 0) i++;
+		h.store.put('reelmine', `drawn:${id}`, { keys: [...recent, fkey(pool[i])].slice(-60) });
+		return pool[i];
+	}
+
+	/** Making a mood: a name, then the moods it blends, ticked from the atlas's. */
+	function makePage(g: Grid, h: Host, r: Rect, moods: Mood[]) {
+		const m = making!;
+		let y = r.y;
+		if (naming) {
+			g.text(r.x, y, 'Name the mood', s.accent);
+			wrap(`${h.typing() ?? ''}_`, r.w).slice(0, 3).forEach((l, i) => g.text(r.x, y + 2 + i, l, s.ink));
+			const end = k.tap(g, h, r.x, y + 6, 'Done', () => h.finish(true), true);
+			k.tap(g, h, end + 1, y + 6, 'Cancel', () => h.finish(false));
+			return;
+		}
+		g.text(r.x, y, m.name.slice(0, r.w), s.accent);
+		y++;
+		g.text(r.x, y, `Blends ${m.mix.length || 'nothing yet'}: tick the moods`.slice(0, r.w), s.dim);
+		y += 2;
+		const end = k.tap(g, h, r.x, y, 'Keep it', () => {
+			if (!m.mix.length) return;
+			const id = `mine-${Date.now().toString(36)}`;
+			h.store.put('reelmine', id, { id, name: m.name, mix: m.mix });
+			making = null; mood = id; drawn = null;
+		}, m.mix.length > 0);
+		k.tap(g, h, end + 1, y, 'Cancel', () => { making = null; });
+		y += 2;
+		const body = { ...r, y, h: r.y + r.h - y };
+		const [from, to] = k.pager(g, h, body, 'blend', moods.length, 1);
+		moods.slice(from, to).forEach((md, i) => {
+			const on = m.mix.includes(md.id), at = y + i;
+			g.text(r.x, at, on ? '[x]' : '[ ]', on ? s.accent : s.dim);
+			g.text(r.x + 4, at, md.name.slice(0, r.w - 4), on ? s.ink : s.dim);
+			name(g, r.x + 4, at, md.name);
+			g.hit({ x: r.x, y: at, w: r.w, h: 1 }, () => { m.mix = on ? m.mix.filter((q) => q !== md.id) : [...m.mix, md.id]; h.redraw(); });
+		});
+	}
+
 	function pickPage(g: Grid, h: Host, r: Rect) {
 		const moods = get<Mood[]>(h, 'moods') ?? [], picks = get<Record<string, Pick[]>>(h, 'picks') ?? {};
-		const chosen = moods.find((m) => m.id === mood);
+		if (making) return makePage(g, h, r, moods);
+		const own = mine(h).map((m) => ({ id: m.id, name: m.name, group: 'Your own', blurb: `A blend of ${m.mix.map((q) => moods.find((x) => x.id === q)?.name ?? q).join(', ')}.` }));
+		const chosen = [...own, ...moods].find((m) => m.id === mood);
 		if (!chosen) {
-			// the moods by group, as a contents page
+			// a new mood first, then the moods by group, as a contents page (the user's own at the head)
+			k.tap(g, h, r.x, r.y, 'New mood', () => {
+				making = { name: '', mix: [] }; naming = true;
+				h.ask('', (v) => { naming = false; if (v && v.trim() && making) making.name = v.trim(); else making = null; h.redraw(); });
+			}, true);
 			const rows: ({ head: string } | Mood)[] = [];
 			let group = '';
-			for (const m of moods) { if (m.group !== group) { rows.push({ head: m.group }); group = m.group; } rows.push(m); }
+			for (const m of [...own, ...moods]) { if (m.group !== group) { rows.push({ head: m.group }); group = m.group; } rows.push(m); }
 			// a blank line between moods, as between the list folds: easier to read and to tap
-			const [from, to] = k.pager(g, h, r, 'moods', rows.length, 2);
+			const list = { ...r, y: r.y + 2, h: r.h - 2 };
+			const [from, to] = k.pager(g, h, list, 'moods', rows.length, 2);
 			rows.slice(from, to).forEach((row, i) => {
-				const y = r.y + i * 2;
+				const y = list.y + i * 2;
 				if ('head' in row) return void g.text(r.x, y, row.head, s.accent);
 				g.text(r.x + 1, y, row.name.slice(0, r.w - 1), s.ink);
+				name(g, r.x + 1, y, row.name);
 				g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { mood = row.id; drawn = null; k.turn('picks'); h.redraw(); });
 			});
 			return;
@@ -487,9 +558,10 @@ export function reel(): Book {
 		g.text(r.x, y++, chosen.name, s.accent);
 		wrap(chosen.blurb, r.w).slice(0, 2).forEach((l) => g.text(r.x, y++, l, s.dim));
 		y++;
-		const list_ = picks[mood] ?? [];
-		const end = k.tap(g, h, r.x, y, 'Pick one for me', () => { drawn = list_[Math.floor(Math.random() * Math.min(10, list_.length))] ?? null; }, true);
-		if (drawn) k.tap(g, h, end + 1, y, 'Back to list', () => { drawn = null; });
+		const list_ = picksFor(h, mood, picks);
+		let end = k.tap(g, h, r.x, y, drawn ? 'Another' : 'Pick one for me', () => { drawn = draw_(h, mood, list_); }, true);
+		if (drawn) end = k.tap(g, h, end + 1, y, 'Back to list', () => { drawn = null; });
+		else if (own.some((m) => m.id === mood)) k.tap(g, h, end + 1, y, 'Forget mood', () => { h.store.remove('reelmine', mood); h.store.remove('reelmine', `drawn:${mood}`); mood = ''; });
 		y += 2;
 		if (!drawn) {
 			// the key: each colour named in its colour
@@ -516,6 +588,7 @@ export function reel(): Book {
 			if (lb && h.open && card.y + card.h + 1 < r.y + r.h) k.tap(g, h, r.x, card.y + card.h + 1, 'Open on Letterboxd', () => h.open!(`https://letterboxd.com/film/${lb}/`));
 			return;
 		}
+		// the whole list, each film a tap to its card
 		const body = { ...r, y, h: r.y + r.h - y };
 		const [from, to] = k.pager(g, h, body, 'picks', list_.length, 2);
 		list_.slice(from, to).forEach((f, i) => {
@@ -523,6 +596,8 @@ export function reel(): Book {
 			g.text(r.x, at, `${f.t}`.slice(0, r.w - 5), standing(f)?.[1] ?? s.ink);
 			g.text(r.x + r.w - 4, at, String(f.y), s.dim);
 			g.text(r.x + 1, at + 1, `${f.rt} min${f.dir ? ', ' + f.dir : ''}${f.c ? ', ' + f.c : ''}`.slice(0, r.w - 1), s.dim);
+			name(g, r.x, at, f.t);
+			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { drawn = f; h.redraw(); });
 		});
 	}
 
@@ -589,7 +664,7 @@ export function reel(): Book {
 		const left = { x: wide ? Math.floor(g.cols / 2) - pw : 0, y: 0, w: pw, h: g.rows };
 		frame(g, left);
 		const x = left.x + 2, w = pw - 4;
-		const back = list && tab === 'Lists' ? () => { list = ''; } : path.length && tab === 'Lists' ? () => { path = path.slice(0, -1); k.turn('tree'); } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
+		const back = list && tab === 'Lists' ? () => { list = ''; } : path.length && tab === 'Lists' ? () => { path = path.slice(0, -1); k.turn('tree'); } : making && tab === 'Pick' && !naming ? () => { making = null; } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
 		corner(g, s, x, 1, () => { list = mood = ''; drawn = null; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
 		const p = pic(g);
 		// the title and Letterboxd's dots after it on the one line, so the banner can come up under them
@@ -626,11 +701,11 @@ export function reel(): Book {
 			frame(g, right);
 			const show = tab;
 			paged(g, h, show, { x: right.x + 2, y: 2, w: right.w - 4, h: g.rows - 6 }, show === 'Home' ? stage : pages[show]);
-			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
+			dock(g, s, right.x + 2, right.w - 4, g.rows - 1, tabs.map((t) => ({ label: t, on: t === show, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; making = null; } })));
 			return;
 		}
 		paged(g, h, tab, { x, y, w, h: g.rows - y - 5 }, pages[tab]);
-		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; } })));
+		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; making = null; } })));
 	}
 
 	return { id: 'reel', title: 'Reel Ledger', dialect: () => s, draw };

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const lb = join(root, '../Letterboxd');
+const lb = process.env.LETTERBOXD ?? join(root, '../Letterboxd'); // a worktree can point it at the real folder
 const dir = process.argv[2] ?? join(lb, readdirSync(lb).filter((d) => /^export-\d{4}-\d\d-\d\d$/.test(d)).sort().pop());
 
 /** RFC 4180 rows (quoted fields may hold commas, quotes and line breaks). */
@@ -77,7 +77,7 @@ if (existsSync(atlasFile)) {
 	atlas.moods.forEach((m, i) => {
 		picks[m.id] = unseen.map((f) => ({ f, s: B64.indexOf(f[col.moods][i] ?? 'A') / 63 }))
 			.filter((x) => x.s > 0 && (!m.rt_max || x.f[col.rt] <= m.rt_max))
-			.map((x) => ({ ...x, k: 0.55 * x.s + 0.3 * x.f[col.taste] + 0.15 * x.f[col.qual] })).sort((a, b) => b.k - a.k).slice(0, 30)
+			.map((x) => ({ ...x, k: 0.55 * x.s + 0.3 * x.f[col.taste] + 0.15 * x.f[col.qual] })).sort((a, b) => b.k - a.k).slice(0, 80)
 			.map(({ f, s }) => { const k = key(f[col.t], f[col.y]); return { t: f[col.t], y: f[col.y], lb: f[col.lb] || undefined, rt: f[col.rt], dir: f[col.dir] || undefined, c: f[col.c] || undefined, wl: f[col.wl] || wlSet.has(k) ? 1 : undefined, seen: seenSet.has(k) ? 1 : undefined, own: ownSet.has(k) ? 1 : undefined, hi: hiSet.has(k) ? 1 : undefined, s: Math.round(s * 100) }; });
 	});
 }

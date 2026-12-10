@@ -18,7 +18,7 @@ const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
 /** Volumes on the shelf that are apps of their own, and where they live. */
 const ELSEWHERE: Record<string, string> = { grimoire: 'https://bucatini-mickey.github.io/grimoire/' };
 
-export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'dispatchout', 'notes', 'forage', 'reel', 'reelnotes'];
+export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'dispatchout', 'notes', 'forage', 'reel', 'reelnotes', 'reelmine'];
 const s = LAMP;
 
 const SAYS = { off: 'this device only', waiting: 'to send', busy: 'sending', done: 'saved', offline: 'offline', key: 'key refused' };
