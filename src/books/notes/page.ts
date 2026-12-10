@@ -15,6 +15,8 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, kit } from '../../shell/kit.ts';
 import type { Snapshot } from '../dispatch/page.ts';
+import { band, frame } from '../scene.ts';
+import { marble } from './marble.ts';
 
 export const LAID: Dialect = {
 	// 0 iron-gall ink, 1 sepia, 2 faded ink, 3 pale rule, 4 laid paper, 5 fresh paper, 6 margin red, 7 old red,
@@ -82,15 +84,35 @@ export function notes(): Book {
 		p.paint();
 	}
 
+	/** When a leaf was written, as a time (the queue's dates carry no year: the latest such date not ahead). */
+	function when(h: Host, l: Leaf): number {
+		const now = h.today(), d = l.date.split(',')[0].trim();
+		if (!d) return 0;
+		let t = Date.parse(`${d} ${now.getFullYear()}`);
+		if (t > now.getTime() + 864e5) t = Date.parse(`${d} ${now.getFullYear() - 1}`);
+		return Number.isNaN(t) ? 0 : t;
+	}
+	/** The chapter written in last: a wide screen opens on it, so its right page is never bare. */
+	function latest(h: Host): string {
+		let best = '', at = -1;
+		for (const c of chapters(h)) for (const l of leaves(h, c.id)) { const t = when(h, l); if (t > at) { at = t; best = c.id; } }
+		return best;
+	}
+
 	function contents(g: Grid, h: Host, r: Rect) {
 		const list = chapters(h);
 		const [from, to] = k.pager(g, h, r, 'contents', list.length, 2);
 		list.slice(from, to).forEach((c, i) => {
-			const y = r.y + i * 2, n = leaves(h, c.id).length;
+			const y = r.y + i * 2, all = leaves(h, c.id), n = all.length, last = all[0];
 			g.text(r.x, y, c.title.slice(0, r.w - 4), c.id === chapter ? s.accent : c.id === HARANG ? 10 : s.ink);
 			name(g, r.x, y, c.title);
 			if (n) g.text(r.x + r.w - 3, y, String(n).padStart(3), s.dim);
-			if (c.sub) g.text(r.x + 1, y + 1, c.sub.slice(0, r.w - 1), s.dim);
+			// under the title, the newest note's first words and its date; else what the chapter is for
+			if (last) {
+				const date = last.date.split(',')[0].trim(), room = r.w - 1 - (date ? date.length + 1 : 0);
+				g.text(r.x + 1, y + 1, last.text.replace(/\s+/g, ' ').slice(0, room), s.dim);
+				if (date) g.text(r.x + r.w - date.length, y + 1, date, s.dim);
+			} else if (c.sub) g.text(r.x + 1, y + 1, c.sub.slice(0, r.w - 1), s.dim);
 			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { chapter = c.id; open = ''; k.turn('leaves'); h.redraw(); });
 		});
 	}
@@ -172,8 +194,11 @@ export function notes(): Book {
 		big(p, x * CW, 3 * CH, 'Commonplace', 2);
 		p.ink(s.ink);
 		name(g, x, 3, 'Commonplace');
-		ornaments(g, x + 23, x + w - 2, wide ? g.rows - 3 : 6);
-		const top = 7, bottom = g.rows - 2;
+		frame(g, { x: x - 3, y: 0, w: w + 5, h: g.rows }, s.rule);
+		// the marbled endpaper across the head of the page, then the ribbon lying over it
+		const rows = g.rows >= 34 ? 3 : 2, top = 6 + band(g, h, 'marble', marble(7), (x - 2) * CW, 6, (w + 3) * CW, rows);
+		ornaments(g, x + 23, x + w - 2, wide ? g.rows - 3 : 6 + rows);
+		const bottom = g.rows - 2;
 		if (typing) {
 			g.text(x, top, typing.label, s.accent);
 			const lines = wrap(`${h.typing() ?? ''}_`, Math.min(w, 52));
@@ -187,6 +212,8 @@ export function notes(): Book {
 			// the contents always open on the left, the chapter or the note on the right
 			const left = { x, y: top, w: 30, h: bottom - top }, right = { x: x + 36, y: top, w: w - 36, h: bottom - top };
 			rules(g, { ...right, h: right.h - 1 });
+			// with nothing chosen, the chapter written in last lies open
+			if (!chapter) chapter = latest(h);
 			contents(g, h, left);
 			if (open) leafPage(g, h, right);
 			else if (chapter) leavesPage(g, h, right);
