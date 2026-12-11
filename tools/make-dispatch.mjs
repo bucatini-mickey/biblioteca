@@ -33,16 +33,19 @@ const snap = {
 	updated: st.updated,
 	usage: pick(st.usage ?? {}, ['five', 'week', 'five_reset', 'week_reset', 'why']),
 	next: st.cadence?.next, cadence: st.cadence?.label,
-	hold: !!st.control?.hold, away: !!st.away?.active,
+	hold: !!st.control?.hold, away: !!st.away?.active, awayUntil: st.away?.active ? st.away.until : undefined,
 	forecast: { ready: st.forecast?.ready ?? 0 },
 	tasks: (st.tasks ?? []).filter((t) => t.status !== 'done').slice(0, 60).map((t) => pick(t, ['id', 'title', 'project', 'status', 'score', 'model', 'size', 'kind', 'note', 'priority'])),
-	items: (st.items ?? []).slice(0, 40).map((i) => pick(i, ['id', 'type', 'project', 'date', 'text', 'detail', 'options', 'default'])),
+	// every card that waits, so the Tidy sheet can clear the lot (the Decide tab pages through them)
+	items: (st.items ?? []).slice(0, 160).map((i) => pick(i, ['id', 'type', 'project', 'date', 'text', 'detail', 'options', 'default'])),
 	results: (st.results ?? []).slice(0, 20).map((r) => pick(r, ['date', 'text', 'project'])),
 	projects: Object.fromEntries(Object.entries(st.project_info ?? {}).filter(([k]) => live(k)).map(([k, v]) => [k, v.title ?? k])),
 	weights: liveOnly(st.project_weights),
 	rack: pick(st.rack ?? {}, ['weights', 'muted', 'pins']),
 	control: pick(st.control ?? {}, ['mode', 'hold', 'tempo']),
 	groups: st.groups ?? [],
+	// the clean-up rules' proposals (plan.py cleanup), for the Tidy sheet
+	cleanup: (st.cleanup ?? []).map((r) => pick(r, ['id', 'kind', 'project', 'title', 'age_days', 'proposed', 'why', 'opts'])),
 	// requests from the phone already handed to the planner (the bridge's ledger), newest 200
 	handled: Object.entries(ledger.done ?? {}).sort((a, b) => b[1].localeCompare(a[1])).slice(0, 200).map(([k]) => k),
 	notes: Object.fromEntries(Object.entries(cfg.projects ?? {}).map(([k, v]) => [k, v.brief ? notesOf(v.brief) : []]).filter(([k, n]) => n.length && live(k)))

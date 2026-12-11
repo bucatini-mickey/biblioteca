@@ -7,7 +7,10 @@
  * Garden: the stones; a stone opens its project (weight, hold, notes, new work, its tasks).
  * Queue: what will run, in order; a task can be pinned first or run now.
  * Decide: what waits on the user, with its options as buttons.
- * Console: the control room (after the old RBMK board): a rod per project, the fuel left, hold and push.
+ * Tidy: everything old on one sheet (open tasks, waiting cards, finished work), each with what to do with it,
+ *   Rosemary's clean-up proposals filled in; one Send hands the lot over as Triage decisions.
+ * Console: the control room (after the old RBMK board): a rod per project, the fuel left, the mode, the pace
+ *   (how often Rosemary looks), away, hold and push.
  *
  * Reads `dispatch/now` (Rosemary's copy of the queue, tools/make-dispatch.mjs). Writes what the user asks into
  * `dispatchout` (requests, and the `rack` and `control` settings); Rosemary's bridge hands them to the planner.
@@ -30,12 +33,15 @@ export const SUMI: Dialect = {
 };
 const s = SUMI;
 
-export interface Task { id: string; title: string; project: string; status: string; score?: number; model?: string; size?: string; kind?: string; note?: string }
+export interface Task { id: string; title: string; project: string; status: string; score?: number; model?: string; size?: string; kind?: string; note?: string; priority?: string }
+/** A row of Rosemary's clean-up list: what it proposes for something old, and the choices it allows. */
+export interface Clean { id: string; kind: string; project: string; title: string; age_days: number; proposed: string; why: string; opts: string[] }
 export interface Snapshot {
 	handled?: string[];
 	updated: string;
 	usage: { five: number; week: number; five_reset?: string; week_reset?: string; why?: string };
-	next?: string; cadence?: string; hold?: boolean; away?: boolean;
+	next?: string; cadence?: string; hold?: boolean; away?: boolean; awayUntil?: string;
+	cleanup?: Clean[];
 	forecast?: { ready: number };
 	tasks: Task[];
 	items: { id: string; type: string; project: string; date: string; text: string; detail?: string; options?: string[]; default?: string }[];
@@ -45,10 +51,27 @@ export interface Snapshot {
 	rack?: { weights?: Record<string, number>; muted?: string[]; pins?: string[] };
 	control?: { mode?: string; hold?: boolean; tempo?: string };
 }
-interface Out { kind: 'note' | 'task' | 'answer' | 'run' | 'push'; project?: string; task?: string; item?: string; text?: string; created: string; status: 'new' | 'done' }
+/** One choice on the Tidy sheet, in the planner's own terms: a task (keep, park, drop, prioritise), a card (keep, clear), finished work (keep, clear). */
+export interface Choice { id: string; kind: 'task' | 'question' | 'tidy'; action: string; title: string }
+interface Out {
+	kind: 'note' | 'task' | 'answer' | 'run' | 'push' | 'away' | 'tidy';
+	project?: string; task?: string; item?: string; text?: string;
+	/** new work: its priority, and whether it should start on Rosemary's next look */
+	priority?: string; now?: boolean;
+	/** away: on (for `until`, e.g. 3d) or off */
+	action?: 'on' | 'off'; until?: string;
+	choices?: Choice[];
+	created: string; status: 'new' | 'done';
+}
+interface Control { mode?: string; hold?: boolean; tempo?: string; tempo_at?: string; updated?: string }
 interface Rack { weights: Record<string, number>; muted: string[]; pins: string[] }
 
-type Tab = 'Garden' | 'Queue' | 'Decide' | 'Console';
+type Tab = 'Garden' | 'Queue' | 'Decide' | 'Tidy' | 'Console';
+
+const PRIORITY: [string, string][] = [['P0', 'Urgent'], ['P1', 'Soon'], ['P2', 'Normal'], ['P3', 'Someday']];
+/** The planner's modes and tempos (plan.py MODES, TEMPOS), as the Console offers them. */
+const MODES: [string, string][] = [['economy', 'Economy'], ['normal', 'Normal'], ['quality', 'Quality'], ['max', 'Max']];
+const TEMPOS: [string, string, string][] = [['daily', 'Daily', 'once a day, 08:07'], ['checkpoints', 'Twice', 'twice a day, 08:07 and 20:07'], ['still', '3-hourly', 'every 3 hours, 08:07 to 23:07'], ['steady', 'Hourly', 'hourly while you are up'], ['brisk', 'Brisk', 'every 15 minutes, for 2 hours']];
 
 /** A brush circle left open: the stroke runs clockwise from the top for `share` of the way round. */
 function enso(p: Plate, cx: number, cy: number, R: number, share: number) {
@@ -80,6 +103,8 @@ function bamboo(p: Plate, x: number, top: number, h: number, share: number) {
 interface Rock { cx: number; cy: number; rx: number; ry: number; tall: number; seed: number; moss: number; waits: boolean; held: boolean }
 
 const MOSS = [9, 10, 8, 14, 12, 15, 11, 13];
+/** A fixed speckle in [0, 1) for a pixel: the same every draw, so the moss does not shimmer. */
+const grain = (x: number, y: number, seed: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + seed * 37.719) * 43758.5453; return v - Math.floor(v); };
 const hash = (t: string) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /**
@@ -102,7 +127,14 @@ function rake(p: Plate, area: { x0: number; y0: number; x1: number; y1: number }
 			const r = stood, nx = (px - r.cx) / r.rx, top = inside(r, px, py, r.cy - r.tall), ny = (py - (r.cy - r.tall)) / r.ry;
 			if (r.held) { if (top > 0.8 || inside(r, px, py, Math.max(r.cy - r.tall, Math.min(r.cy, py))) > 0.8 || py > r.cy + r.ry * 0.7) p.set(px, py, 2); continue; }
 			if (top <= 1) p.set(px, py, top > 0.86 && ny > 0 ? 0 : nx + ny < -0.7 && top < 0.65 ? 3 : nx + ny < -0.2 ? 2 : 1);
-			else p.set(px, py, nx > 0.55 ? 0 : py > r.cy - r.tall * 0.3 && nx < 0.2 ? r.moss : nx < -0.6 ? 2 : 1);
+			else {
+				// the side in shade, then the moss: grown up from the foot in a ragged edge and speckled through the
+				// stone's own ink, thicker low down, so it reads as growth on the rock rather than a painted patch
+				const stone = nx > 0.55 ? 0 : nx < -0.6 ? 2 : 1;
+				const up = (py - (r.cy - r.tall * 0.55)) / (r.tall * 0.55 + r.ry) + 0.18 * Math.sin(px / 3.1 + r.seed) + 0.1 * Math.sin(px / 1.7 + r.seed * 2.3);
+				const grow = up - Math.abs(nx + 0.15) * 0.55, speck = grain(px, py, r.seed);
+				p.set(px, py, grow > 0.25 && speck < Math.min(0.85, (grow - 0.25) * 1.6) ? (speck < 0.12 && stone > 0 ? 0 : r.moss) : stone);
+			}
 		} else if (at && near < 10 && near >= 0) {
 			const ring = Math.round(near);
 			if (ring % 3 === 2) p.set(px, py, ring === 2 && at.waits ? 6 : 3);
@@ -151,9 +183,9 @@ const KEY: [string, string, string][] = [
 	['庭', 'niwa', 'garden'], ['列', 'retsu', 'queue'], ['決', 'kimeru', 'decide'], ['制', 'sei', 'console'],
 	['確', 'tashika', 'a check'], ['答', 'kotae', 'answer'], ['重', 'omoi', 'weight'],
 	['記', 'shirusu', 'note'], ['新', 'atarashii', 'new work'], ['走', 'hashiru', 'run now'],
-	['押', 'osu', 'push'], ['今', 'ima', 'now']
+	['押', 'osu', 'push'], ['今', 'ima', 'now'], ['掃', 'haku', 'tidy: sweep away'], ['速', 'hayasa', 'pace']
 ];
-const TABS: [Tab, string][] = [['Garden', '庭'], ['Queue', '列'], ['Decide', '決'], ['Console', '制']];
+const TABS: [Tab, string][] = [['Garden', '庭'], ['Queue', '列'], ['Decide', '決'], ['Tidy', '掃'], ['Console', '制']];
 
 /** A mark and a number after it, e.g. 待 8. Returns the cell after. */
 function counted(g: Grid, x: number, y: number, ch: string, n: string, ink: number): number {
@@ -169,7 +201,13 @@ export function dispatch(): Book {
 	let open = '';
 	let task = '';
 	let keyOpen = false;
-	let adding: { text: string; kind: 'task' | 'note'; project: string } | null = null;
+	/** the add page, open while typing: what it is, whose, how soon; `now` when Do now was pressed */
+	let adding: { kind: 'task' | 'note'; project: string; priority: string; now?: boolean } | null = null;
+	/** the project the Queue and the Tidy sheet are cut down to ('' for all) */
+	let only = '';
+	/** the Tidy sheet: what the user chose for each row (else Rosemary's proposal), and which part is open */
+	let sheet: Record<string, string> = {};
+	let part: 'Tasks' | 'Waiting' | 'Finished' = 'Tasks';
 	let typing: { label: string; send: (text: string) => void } | null = null;
 
 	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
@@ -180,9 +218,14 @@ export function dispatch(): Book {
 	}
 	const weight = (h: Host, snap: Snapshot, p: string) => rack(h, snap).weights[p] ?? snap.weights?.[p] ?? 5;
 	const setRack = (h: Host, snap: Snapshot, change: (r: Rack) => void) => { const r = rack(h, snap); change(r); h.store.put('dispatchout', 'rack', r); };
-	const control = (h: Host, snap: Snapshot) => ({ ...(snap.control ?? {}), ...(h.store.get<{ hold?: boolean }>('dispatchout', 'control') ?? {}) });
+	const control = (h: Host, snap: Snapshot): Control => ({ ...(snap.control ?? {}), ...(h.store.get<Control>('dispatchout', 'control') ?? {}) });
+	const setControl = (h: Host, snap: Snapshot, change: (c: Control) => void) => { const c = control(h, snap); change(c); c.updated = new Date().toISOString(); h.store.put('dispatchout', 'control', c); };
+	/** Requests not yet taken up by Rosemary, with their keys. */
+	const pending = (h: Host) => { const done = h.store.get<Snapshot>('dispatch', 'now')?.handled ?? []; return Object.entries(h.store.all<Out>('dispatchout')).filter(([key, o]) => key.startsWith('r') && o.status === 'new' && !done.includes(key)).sort(([a], [b]) => a.localeCompare(b)).map(([, o]) => o); };
+	/** Away as the user last asked for it (still on its way), else as Rosemary reports it. */
+	const away = (h: Host, snap: Snapshot) => { const asked = pending(h).filter((o) => o.kind === 'away').pop(); return asked ? { on: asked.action === 'on', until: asked.until ?? '', asked: true } : { on: !!snap.away, until: '', asked: false }; };
 	const title = (snap: Snapshot, p: string) => snap.projects?.[p] ?? p;
-	const short = (snap: Snapshot, p: string) => title(snap, p).split(/[ ,:(]/)[0];
+	const short = (snap: Snapshot, p: string) => (p ? title(snap, p) : 'Loose').split(/[ ,:(]/)[0];
 	const projectsOf = (snap: Snapshot) => Object.keys({ ...(snap.weights ?? {}), ...(snap.projects ?? {}) });
 	/** Sent and not yet taken up by Rosemary (the copy lists what the bridge has handed over). */
 	const sent = (h: Host, p?: string) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key, o]) => key.startsWith('r') && o.status === 'new' && !(h.store.get<Snapshot>('dispatch', 'now')?.handled ?? []).includes(key) && (!p || o.project === p)).length;
@@ -190,6 +233,29 @@ export function dispatch(): Book {
 	function ask(h: Host, label: string, done: (text: string) => void) {
 		typing = { label, send: done };
 		h.ask('', (v) => { const t = typing; typing = null; if (v && v.trim() && t) t.send(v.trim()); });
+	}
+
+	function submit(h: Host, a: NonNullable<typeof adding>, text: string) {
+		if (a.kind === 'note') {
+			send(h, { kind: 'note', project: a.project || undefined, text });
+			keep(h, a.project || 'loose', text, new Date().toISOString());
+		} else send(h, { kind: 'task', project: a.project || undefined, text, priority: a.now ? 'P0' : a.priority, ...(a.now ? { now: true } : {}) });
+	}
+
+	/** A line of project names to cut a list down by: All, then each project with something in the list. Returns the row after. */
+	function chips(g: Grid, h: Host, snap: Snapshot, r: Rect, among: string[], key: string): number {
+		const ps = [...new Set(among)].sort((p, q) => weight(h, snap, q) - weight(h, snap, p) || p.localeCompare(q));
+		if (only && !ps.includes(only)) only = '';
+		let x = r.x, y = r.y;
+		for (const [p, label] of [['', 'All'], ...ps.map((p) => [p, short(snap, p)])] as [string, string][]) {
+			if (x + label.length > r.x + r.w) { x = r.x; y++; }
+			const on = only === p;
+			if (on) g.fill({ x: x - 1, y, w: label.length + 2, h: 1 }, ' ', 5, s.accent);
+			g.text(x, y, label, on ? 5 : s.dim, on ? s.accent : undefined);
+			g.hit({ x: x - 1, y, w: label.length + 2, h: 1 }, () => { only = p; k.turn(key); h.redraw(); });
+			x += label.length + 2;
+		}
+		return y + 2;
 	}
 
 	// ---- Garden ----------------------------------------------------------------------------------------------
@@ -277,6 +343,74 @@ export function dispatch(): Book {
 		});
 	}
 
+	function queue(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		const y = chips(g, h, snap, r, snap.tasks.map((t) => t.project), 'queue');
+		taskList(g, h, snap, { x: r.x, y, w: r.w, h: r.y + r.h - y }, snap.tasks.filter((t) => !only || t.project === only), 'queue');
+	}
+
+	// ---- Tidy: everything old on one sheet, each with what to do with it, sent at once ------------------------
+	interface Line { id: string; kind: Choice['kind']; project: string; title: string; meta: string; opts: string[]; proposed: string }
+	const WORD: Record<string, string> = { keep: 'Keep', park: 'Park', drop: 'Drop', prioritise: 'Urgent', clear: 'Clear' };
+	const TONE: Record<string, number> = { keep: s.dim, park: 8, drop: s.accent, prioritise: s.accent, clear: 9 };
+	function lines(snap: Snapshot): Record<typeof part, Line[]> {
+		const clean = new Map((snap.cleanup ?? []).map((c) => [c.id, c]));
+		const hint = (id: string) => { const c = clean.get(id); return c && c.proposed !== 'keep' ? ` . ${c.why}` : ''; };
+		const pick = (id: string, opts: string[]) => { const c = clean.get(id); return c && opts.includes(c.proposed) ? c.proposed : 'keep'; };
+		const old = (id: string) => { const c = clean.get(id); return c?.age_days ? `${c.age_days}d . ` : ''; };
+		return {
+			Tasks: snap.tasks.filter((t) => t.status !== 'running').map((t) => ({ id: t.id, kind: 'task' as const, project: t.project, title: t.title, opts: ['keep', 'park', 'drop', 'prioritise'], proposed: pick(t.id, ['keep', 'park', 'drop']), meta: `${old(t.id)}${t.status}${t.priority ? ' . ' + t.priority : ''}${t.kind === 'you' ? ' . yours' : ''}${hint(t.id)}` })),
+			Waiting: snap.items.map((it) => ({ id: it.id, kind: 'question' as const, project: it.project || 'loose', title: it.text, opts: ['keep', 'clear'], proposed: pick(it.id, ['keep', 'clear']), meta: `${it.date} . ${it.type}${hint(it.id)}` })),
+			Finished: (snap.cleanup ?? []).filter((c) => c.id.startsWith('done-')).map((c) => ({ id: c.id, kind: 'tidy' as const, project: c.project || 'loose', title: c.title, opts: ['keep', 'clear'], proposed: c.proposed, meta: `${c.age_days}d . ${c.why}` }))
+		};
+	}
+	function tidy(g: Grid, h: Host, snap: Snapshot, r: Rect) {
+		const all = lines(snap);
+		const sentIds = new Set(pending(h).filter((o) => o.kind === 'tidy').flatMap((o) => (o.choices ?? []).map((c) => c.id)));
+		const chosen = (l: Line) => sheet[l.id] ?? l.proposed;
+		const changes = (Object.values(all).flat()).filter((l) => !sentIds.has(l.id) && chosen(l) !== 'keep');
+		let y = r.y;
+		// the parts, each with how many it holds
+		let x = r.x;
+		for (const pt of ['Tasks', 'Waiting', 'Finished'] as const) {
+			const label = `${pt} ${all[pt].length}`, on = part === pt;
+			if (on) g.fill({ x: x - 1, y, w: label.length + 2, h: 1 }, ' ', 5, s.accent);
+			g.text(x, y, label, on ? 5 : s.ink, on ? s.accent : undefined);
+			g.hit({ x: x - 1, y, w: label.length + 2, h: 1 }, () => { part = pt; k.turn('tidy'); h.redraw(); });
+			x += label.length + 3;
+		}
+		y += 2;
+		const here = all[part];
+		y = chips(g, h, snap, { ...r, y }, here.map((l) => l.project), 'tidy');
+		const shown = here.filter((l) => !only || l.project === only);
+		// what to do with every row shown, in one tap
+		g.text(r.x, y, 'All shown', s.dim);
+		let bx = r.x + 10;
+		for (const o of here[0]?.opts ?? []) bx = k.tap(g, h, bx, y, WORD[o], () => { for (const l of shown) if (!sentIds.has(l.id)) sheet[l.id] = o; }) + 1;
+		y += 2;
+		// the foot: how many changes, and the one button that sends them all
+		const foot = r.y + r.h - 2;
+		const send_ = () => {
+			const choices: Choice[] = changes.map((l) => ({ id: l.id, kind: l.kind, action: chosen(l), title: l.title.slice(0, 120) }));
+			if (choices.length) send(h, { kind: 'tidy', choices, text: `${choices.length}` });
+			sheet = {};
+		};
+		const end = changes.length ? k.tap(g, h, r.x, foot, `Send ${changes.length}`, send_, true) : r.x;
+		if (Object.keys(sheet).length) k.tap(g, h, end + 1, foot, 'Undo choices', () => { sheet = {}; });
+		else if (!changes.length) g.text(r.x, foot, sentIds.size ? `${sentIds.size} sent, for Rosemary's next look` : 'Tap a row to change what happens to it.', sentIds.size ? s.good : s.dim);
+		const list = { x: r.x, y, w: r.w, h: foot - y - 1 };
+		if (!shown.length) return void g.text(r.x, y, 'Nothing here.', s.dim);
+		const [from, to] = k.pager(g, h, list, 'tidy', shown.length, 2);
+		shown.slice(from, to).forEach((l, i) => {
+			const yy = list.y + i * 2, gone = sentIds.has(l.id), act = chosen(l), word = gone ? 'sent' : WORD[act];
+			const label = `${only ? '' : short(snap, l.project) + ': '}${l.title}`;
+			g.text(r.x, yy, (label.length > r.w - 9 ? label.slice(0, r.w - 10) + '~' : label), gone ? s.dim : s.ink);
+			if (act !== 'keep' && !gone) g.fill({ x: r.x + r.w - 8, y: yy, w: 8, h: 1 }, ' ', 5, TONE[act]);
+			g.text(r.x + r.w - 7, yy, word, act !== 'keep' && !gone ? 5 : s.dim, act !== 'keep' && !gone ? TONE[act] : undefined);
+			g.text(r.x + 1, yy + 1, `${sheet[l.id] === undefined && act !== 'keep' ? 'suggested . ' : ''}${l.meta}`.slice(0, r.w - 1), s.dim);
+			if (!gone) g.hit({ x: r.x, y: yy, w: r.w, h: 2 }, () => { sheet[l.id] = l.opts[(l.opts.indexOf(act) + 1) % l.opts.length]; h.redraw(); });
+		});
+	}
+
 	// ---- Decide ----------------------------------------------------------------------------------------------
 	function decide(g: Grid, h: Host, snap: Snapshot, r: Rect) {
 		const answered = new Set(outs(h).filter((o) => o.kind === 'answer').map((o) => o.item));
@@ -350,12 +484,26 @@ export function dispatch(): Book {
 			weigh(g, h, snap, r.x, y + 1, r.w, project);
 		} else g.text(r.x, y, 'Tap a rod to set its weight.', s.dim);
 		y += 3;
-		const c = control(h, snap);
-		y = k.row(g, h, { x: r.x, y, w: r.w, h: 4 }, [
-			{ label: c.hold ? 'Release queue' : 'Hold queue', on: !!c.hold, tap: () => h.store.put('dispatchout', 'control', { hold: !c.hold }) },
+		const c = control(h, snap), lead = 7, aw = away(h, snap);
+		// how the planner spends: its mode, how often it looks (the pace), away, and the queue held or pushed
+		g.text(r.x, y, 'Mode', s.dim);
+		y = k.row(g, h, { x: r.x + lead, y, w: r.w - lead, h: 4 }, MODES.map(([m, word]) => ({ label: word, on: (c.mode ?? 'normal') === m, tap: () => setControl(h, snap, (x) => { x.mode = m; }) })));
+		g.text(r.x, y, 'Pace', s.dim);
+		y = k.row(g, h, { x: r.x + lead, y, w: r.w - lead, h: 4 }, TEMPOS.map(([m, word]) => ({ label: word, on: c.tempo === m, tap: () => setControl(h, snap, (x) => { x.tempo = m; x.tempo_at = new Date().toISOString(); }) })));
+		const pace = TEMPOS.find(([m]) => m === c.tempo);
+		if (pace) { g.text(r.x + lead, y, pace[2].slice(0, r.w - lead), s.dim); y += 2; }
+		g.text(r.x, y, 'Away', s.dim);
+		const spells: [string, string][] = [['1d', '1 day'], ['3d', '3 days'], ['7d', '1 week']];
+		y = k.row(g, h, { x: r.x + lead, y, w: r.w - lead, h: 4 }, [
+			{ label: 'Here', on: !aw.on, tap: () => { if (aw.on) send(h, { kind: 'away', action: 'off' }); } },
+			...spells.map(([u, word]) => ({ label: word, on: aw.on && aw.until === u, tap: () => send(h, { kind: 'away', action: 'on', until: u }) }))
+		]);
+		if (aw.on) g.text(r.x + lead, y++, (aw.asked ? 'asked: spends the spare tokens while you are away' : snap.awayUntil ? `away until ${new Date(snap.awayUntil).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'away').slice(0, r.w - lead), s.dim);
+		g.text(r.x, y, 'Queue', s.dim);
+		y = k.row(g, h, { x: r.x + lead, y, w: r.w - lead, h: 4 }, [
+			{ label: c.hold ? 'Release' : 'Hold', on: !!c.hold, tap: () => setControl(h, snap, (x) => { x.hold = !c.hold; }) },
 			{ label: 'Push one', tap: () => send(h, { kind: 'push', text: '1' }) }
 		]);
-		g.text(r.x, y++, [c.mode, c.tempo].filter(Boolean).join(' . ').slice(0, r.w), s.dim);
 		if (snap.next) g.text(r.x, y++, `next look ${new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, s.dim);
 		const n = sent(h);
 		if (n) g.text(r.x, y++, `${n} sent, for Rosemary's next look`, s.good);
@@ -384,7 +532,7 @@ export function dispatch(): Book {
 	/** The seal by the title (GO, HOLD or AWAY) and, under it, when Rosemary looks next. */
 	function status(g: Grid, h: Host, snap: Snapshot, x: number, y: number) {
 		const c = control(h, snap);
-		if (snap.away) seal(g, x, y, '休', 'AWAY'); else if (c.hold) seal(g, x, y, '止', 'HOLD'); else seal(g, x, y, '進', 'GO');
+		if (away(h, snap).on) seal(g, x, y, '休', 'AWAY'); else if (c.hold) seal(g, x, y, '止', 'HOLD'); else seal(g, x, y, '進', 'GO');
 		if (snap.next) g.text(x - 2, y + 1, `next ${new Date(snap.next).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, s.dim);
 	}
 
@@ -405,33 +553,39 @@ export function dispatch(): Book {
 			name(g, x + w - 3, 1, 'Key');
 			g.hit({ x: x + w - 5, y: 0, w: 5, h: 2 }, () => { keyOpen = !keyOpen; k.turn('key'); h.redraw(); });
 			// quick add: type first, then say what it is and whose
-			k.tap(g, h, x + w - 3, 3, '+', () => ask(h, 'Add to the queue', (t) => { adding = { text: t, kind: 'task', project: project || '' }; }), true);
+			k.tap(g, h, x + w - 3, 3, '+', () => {
+				adding = { kind: 'task', project: project || '', priority: 'P2' };
+				typing = { label: 'Add to the queue', send: () => {} };
+				h.ask('', (v) => { const a = adding; typing = null; adding = null; if (v && v.trim() && a) submit(h, a, v.trim()); });
+			}, true);
 		}
 		frame(g, { x: x - 2, y: 0, w: w + 4, h: g.rows }, s.rule);
 		let y = 6;
 		if (typing) {
 			g.text(x, y, typing.label, s.accent);
-			wrap(`${h.typing() ?? ''}_`, Math.min(w, 56)).forEach((l, i) => g.text(x, y + 2 + i, l, s.ink));
-			const end = k.tap(g, h, x, y + 6, 'Send', () => h.finish(true), true);
-			k.tap(g, h, end + 1, y + 6, 'Cancel', () => h.finish(false));
-			return;
-		}
-		if (adding && snap) {
-			const a = adding;
-			wrap(a.text, w).slice(0, 5).forEach((l) => g.text(x, y++, l, s.ink));
-			y++;
-			g.text(x, y, 'As', s.dim);
-			k.row(g, h, { x: x + 4, y, w: w - 4, h: 2 }, (['task', 'note'] as const).map((kd) => ({ label: kd === 'task' ? 'Work' : 'Note', on: a.kind === kd, tap: () => { a.kind = kd; } })));
-			y += 3;
-			g.text(x, y++, 'For', s.dim);
-			y = k.row(g, h, { x, y, w, h: 10 }, [{ label: 'Sort it', on: a.project === '', tap: () => { a.project = ''; } },
-				...projectsOf(snap).map((p) => ({ label: short(snap, p), on: a.project === p, tap: () => { a.project = p; } }))]) + 1;
-			const end = k.tap(g, h, x, y, 'Send', () => {
-				send(h, { kind: a.kind, project: a.project || undefined, text: a.text });
-				if (a.kind === 'note') keep(h, a.project || 'loose', a.text, new Date().toISOString());
-				adding = null;
-			}, true);
-			k.tap(g, h, end + 1, y, 'Cancel', () => { adding = null; });
+			const lines = wrap(`${h.typing() ?? ''}_`, Math.min(w, 56)).slice(-4);
+			lines.forEach((l, i) => g.text(x, y + 2 + i, l, s.ink));
+			y += 3 + Math.max(2, lines.length);
+			if (adding && snap) {
+				// the add page: what it is, how soon and whose, chosen while typing, all on the one page
+				const a = adding, lead = 9;
+				g.text(x, y, 'As', s.dim);
+				y = k.row(g, h, { x: x + lead, y, w: w - lead, h: 2 }, (['task', 'note'] as const).map((kd) => ({ label: kd === 'task' ? 'Work' : 'Note', on: a.kind === kd, tap: () => { a.kind = kd; } })));
+				if (a.kind === 'task') {
+					g.text(x, y, 'Priority', s.dim);
+					y = k.row(g, h, { x: x + lead, y, w: w - lead, h: 4 }, PRIORITY.map(([pr, word]) => ({ label: word, on: a.priority === pr, tap: () => { a.priority = pr; } })));
+				}
+				g.text(x, y, 'Project', s.dim);
+				y = k.row(g, h, { x: x + lead, y, w: w - lead, h: 12 }, [{ label: 'Sort it', on: a.project === '', tap: () => { a.project = ''; } },
+					...projectsOf(snap).sort((p, q) => weight(h, snap, q) - weight(h, snap, p)).map((p) => ({ label: short(snap, p), on: a.project === p, tap: () => { a.project = p; } }))]) + 1;
+				let end = k.tap(g, h, x, y, 'Send', () => h.finish(true), true);
+				if (a.kind === 'task') end = k.tap(g, h, end + 1, y, 'Do now', () => { a.now = true; h.finish(true); });
+				k.tap(g, h, end + 1, y, 'Cancel', () => h.finish(false));
+				if (a.kind === 'task') wrap('Do now makes it urgent and pushes one run, so it starts at Rosemary\'s next look.', w).forEach((l, i) => g.text(x, y + 3 + i, l, s.dim));
+				return;
+			}
+			const end = k.tap(g, h, x, y, 'Send', () => h.finish(true), true);
+			k.tap(g, h, end + 1, y, 'Cancel', () => h.finish(false));
 			return;
 		}
 		if (!snap) {
@@ -451,7 +605,8 @@ export function dispatch(): Book {
 			garden(g, h, snap, left);
 			if (keyOpen) key(g, h, right);
 			else if (tab === 'Garden') project ? projectPage(g, h, snap, right) : g.text(right.x, right.y, 'Tap a stone to open its project.', s.dim);
-			else if (tab === 'Queue') taskList(g, h, snap, right, snap.tasks, 'queue');
+			else if (tab === 'Queue') queue(g, h, snap, right);
+			else if (tab === 'Tidy') tidy(g, h, snap, right);
 			else if (tab === 'Decide') decide(g, h, snap, right);
 			else console_(g, h, snap, right);
 		} else {
@@ -460,7 +615,8 @@ export function dispatch(): Book {
 			const body = { x, y, w, h: bottom - y - 1 };
 			if (keyOpen) key(g, h, body);
 			else if (tab === 'Garden') (project ? projectPage : garden)(g, h, snap, body);
-			else if (tab === 'Queue') taskList(g, h, snap, body, snap.tasks, 'queue');
+			else if (tab === 'Queue') queue(g, h, snap, body);
+			else if (tab === 'Tidy') tidy(g, h, snap, body);
 			else if (tab === 'Decide') decide(g, h, snap, body);
 			else console_(g, h, snap, body);
 		}

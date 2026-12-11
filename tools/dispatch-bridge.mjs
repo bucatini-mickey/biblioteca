@@ -2,7 +2,8 @@
 //
 // The Dispatch book writes intents into its `dispatchout` collection (synced to the data repo as
 // dispatchout.json): requests r… {kind: note|task|answer|run|push, project, task, item, text, created, status},
-// and the settings docs `rack` {weights, muted, pins} and `control` {hold}.
+// and the settings docs `rack` {weights, muted, pins} and `control` {hold, mode, tempo, tempo_at}. New kinds: away {action, until};
+// tidy {choices}, the Tidy sheet, handed over as Triage decisions (`plan.py decisions <dir> --apply`); a task may carry priority and now.
 //
 // This prints the planner commands each one maps to. It is a DRY RUN unless given --apply, and --apply is not
 // to be used until the user says yes (it changes the queue). Nothing here edits the queue's files directly.
@@ -12,7 +13,7 @@
 // A file data/bridge.off stops it. At most --max requests (default 20) a run.
 //
 //   node tools/dispatch-bridge.mjs [path/to/dispatchout.json] [--apply] [--max n]
-import { readFileSync, existsSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -38,10 +39,10 @@ for (const [key, rec] of Object.entries(data).sort(([a], [b]) => a.localeCompare
 	if (!v) continue;
 	if (key === 'rack' || key === 'control') {
 		if (at <= (ledger.synced[key] ?? 0)) continue; // nothing changed on the phone since the last sync
-		// control from the book holds only `hold`; the planner's own control doc keeps its other fields
+		// control from the book holds hold, mode and tempo; the planner's own control doc keeps its other fields
 		let doc = v;
 		if (key === 'control') {
-			const path = join(QUEUE, 'control.json');
+			const path = join(QUEUE, 'runs', 'panel-control.json');
 			const old = existsSync(path) ? JSON.parse(readFileSync(path, 'utf-8')) : {};
 			doc = { ...old, ...v };
 			delete doc._synced;
@@ -52,10 +53,24 @@ for (const [key, rec] of Object.entries(data).sort(([a], [b]) => a.localeCompare
 		continue;
 	}
 	if (!key.startsWith('r') || v.status !== 'new' || ledger.done[key]) continue;
-	if (plan.filter((x) => x.why !== `settings: ${x.key}`).length >= max) { waiting++; continue; }
+	if (new Set(plan.filter((x) => x.why !== `settings: ${x.key}`).map((x) => x.key)).size >= max) { waiting++; continue; }
 	const p = v.project ? ['--project', v.project] : [];
+	const pri = v.priority ? ['--priority', v.priority] : [];
 	if (v.kind === 'note') plan.push({ key, why: 'a note', cmd: ['add', ...p, '--kind', 'note', '--from', 'phone', v.text] });
-	else if (v.kind === 'task') plan.push({ key, why: 'new work', cmd: ['add', ...p, '--kind', 'task', '--from', 'phone', v.text] });
+	else if (v.kind === 'task' && v.now) {
+		// Do now: urgent, then one push, so it starts at the next look
+		plan.push({ key, why: 'new work, to do now', cmd: ['add', ...p, '--priority', 'P0', '--kind', 'task', '--from', 'phone', v.text], more: true });
+		plan.push({ key, why: 'and one push for it', cmd: ['push', '1'] });
+	}
+	else if (v.kind === 'task') plan.push({ key, why: 'new work', cmd: ['add', ...p, ...pri, '--kind', 'task', '--from', 'phone', v.text] });
+	else if (v.kind === 'away') plan.push({ key, why: v.action === 'off' ? 'back' : `away for ${v.until || 'the longest allowed'}`, cmd: v.action === 'off' ? ['away', 'off'] : ['away', 'on', ...(v.until ? [v.until] : []), 'set', 'from', 'the', 'phone'] });
+	else if (v.kind === 'tidy' && Array.isArray(v.choices) && v.choices.length) {
+		// the sheet's choices as Triage decisions in a folder of their own, applied by the planner's own rules
+		const dir = join(tmp, key), at = v.created || new Date().toISOString();
+		mkdirSync(join(dir, 'decisions'), { recursive: true });
+		for (const c of v.choices) writeFileSync(join(dir, 'decisions', `${encodeURIComponent(c.id)}.json`), JSON.stringify({ status: 'new', where: 'rosemary', kind: c.kind, action: c.action, at, title: c.title ?? c.id }));
+		plan.push({ key, why: `the Tidy sheet: ${v.choices.length} choices (${[...new Set(v.choices.map((c) => c.action))].join(', ')})`, cmd: ['decisions', dir, '--apply'] });
+	}
 	else if (v.kind === 'push') plan.push({ key, why: 'push', cmd: ['push', v.text || '1'] });
 	else if (v.kind === 'run') plan.push({ key, why: `run ${v.task} now (pinned first, then one push)`, cmd: ['push', '1'] });
 	// an answer goes in as a note on its project, quoting the item, for the next look to act on
@@ -70,7 +85,7 @@ for (const step of plan) {
 	execFileSync('py', ['tools/plan.py', ...step.cmd], { cwd: QUEUE, stdio: 'inherit' });
 	// recorded one by one, so a failure part way leaves the rest to be tried again
 	if (step.key === 'rack' || step.key === 'control') ledger.synced[step.key] = step.at;
-	else ledger.done[step.key] = new Date().toISOString();
+	else if (!step.more) ledger.done[step.key] = new Date().toISOString();
 	writeFileSync(LEDGER, JSON.stringify(ledger, null, 1));
 }
 if (!apply) console.log('\n(dry run: nothing changed. With --apply each is recorded in data/bridge-ledger.json and shows as done on the phone after the next copy.)');
