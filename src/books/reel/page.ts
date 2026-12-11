@@ -11,6 +11,7 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
+import { filmKey, theirFilms } from './theirs.ts';
 import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
@@ -58,7 +59,7 @@ const inkAt = (a: Poster, x: number, y: number) => { const v = parseInt(a.px[y *
 interface Mood { id: string; name: string; group: string; blurb: string }
 /** A mood of the user's own, blended from the atlas's: its picks are the films in any of them, those in several first. */
 interface Mine { id: string; name: string; mix: string[] }
-interface Pick { t: string; y: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
+interface Pick { t: string; y: number; r?: number; lb?: string; rt: number; dir?: string; c?: string; wl?: number; seen?: number; own?: number; hi?: number; s: number }
 /** Letterboxd's own colours for what a film already is to you: wanted soon, owned, watchlist, seen. */
 const STANDING = [['hi', 10, 'soon'], ['own', 6, 'owned'], ['wl', 8, 'watchlist'], ['seen', 7, 'seen']] as const;
 const standing = (f: Pick) => STANDING.find(([k]) => f[k]);
@@ -150,7 +151,11 @@ function frame(g: Grid, r: Rect) {
 	p.ink(s.rule);
 }
 
-export function reel(): Book {
+/** `visitor`: the public ledger, a book on its own for anyone to look through. Its picks are films the owner has seen
+ * and liked, for the visitor's mood, less any the visitor has seen (their own export, read on their device). */
+export function reel(opts: { visitor?: boolean } = {}): Book {
+	const visitor = !!opts.visitor;
+	let said = '';
 	const k = kit(s);
 	let tab: Tab = 'Home';
 	let list = '';
@@ -529,21 +534,45 @@ export function reel(): Book {
 	}
 
 	function pickPage(g: Grid, h: Host, r: Rect) {
-		const moods = get<Mood[]>(h, 'moods') ?? [], picks = get<Record<string, Pick[]>>(h, 'picks') ?? {};
+		const moods = get<Mood[]>(h, 'moods') ?? [], picks = get<Record<string, Pick[]>>(h, visitor ? 'recs' : 'picks') ?? {};
 		if (making) return makePage(g, h, r, moods);
+		// a visitor's own films, if they have given their export: left out of every list and every draw
+		const theirs = visitor ? new Set(h.store.get<{ seen: string[] }>('reelmine', 'visitor')?.seen ?? []) : null;
 		const own = mine(h).map((m) => ({ id: m.id, name: m.name, group: 'Your own', blurb: `A blend of ${m.mix.map((q) => moods.find((x) => x.id === q)?.name ?? q).join(', ')}.` }));
 		const chosen = [...own, ...moods].find((m) => m.id === mood);
 		if (!chosen) {
 			// a new mood first, then the moods by group, as a contents page (the user's own at the head)
-			k.tap(g, h, r.x, r.y, 'New mood', () => {
+			let top = r.y;
+			if (visitor) {
+				// for a visitor: what this is, and their own films to leave out
+				wrap('Films I have seen and liked, for the mood you are in. Give your Letterboxd export and I leave out what you have seen.', r.w).slice(0, 3).forEach((l) => g.text(r.x, top++, l, s.dim));
+				top++;
+				const end = k.tap(g, h, r.x, top, theirs!.size ? 'Forget yours' : 'Your Letterboxd', () => {
+					if (theirs!.size) { h.store.remove('reelmine', 'visitor'); said = ''; return; }
+					const input = document.createElement('input');
+					input.type = 'file'; input.accept = '.zip,.csv';
+					input.onchange = async () => {
+						const f = input.files?.[0];
+						if (!f) return;
+						try { const seen = await theirFilms(f); h.store.put('reelmine', 'visitor', { seen: [...seen] }); said = `${seen.size} of your films left out`; }
+						catch { said = 'That could not be read: give the export as it comes (.zip), or its watched.csv'; }
+						h.redraw();
+					};
+					input.click();
+				});
+				const note = theirs!.size ? said || `${theirs!.size} of your films left out` : said;
+				if (note) wrap(note, r.w - (end - r.x) - 1).slice(0, 1).forEach((l) => g.text(end + 1, top, l, s.dim));
+				top += 2;
+			}
+			k.tap(g, h, r.x, top, 'New mood', () => {
 				making = { name: '', mix: [] }; naming = true;
 				h.ask('', (v) => { naming = false; if (v && v.trim() && making) making.name = v.trim(); else making = null; h.redraw(); });
-			}, true);
+			}, !visitor);
 			const rows: ({ head: string } | Mood)[] = [];
 			let group = '';
 			for (const m of [...own, ...moods]) { if (m.group !== group) { rows.push({ head: m.group }); group = m.group; } rows.push(m); }
 			// a blank line between moods, as between the list folds: easier to read and to tap
-			const list = { ...r, y: r.y + 2, h: r.h - 2 };
+			const list = { ...r, y: top + 2, h: r.y + r.h - top - 2 };
 			const [from, to] = k.pager(g, h, list, 'moods', rows.length, 2);
 			rows.slice(from, to).forEach((row, i) => {
 				const y = list.y + i * 2;
@@ -558,12 +587,12 @@ export function reel(): Book {
 		g.text(r.x, y++, chosen.name, s.accent);
 		wrap(chosen.blurb, r.w).slice(0, 2).forEach((l) => g.text(r.x, y++, l, s.dim));
 		y++;
-		const list_ = picksFor(h, mood, picks);
+		const list_ = picksFor(h, mood, picks).filter((f) => !theirs?.has(filmKey(f.t, f.y)));
 		let end = k.tap(g, h, r.x, y, drawn ? 'Another' : 'Pick one for me', () => { drawn = draw_(h, mood, list_); }, true);
 		if (drawn) end = k.tap(g, h, end + 1, y, 'Back to list', () => { drawn = null; });
 		else if (own.some((m) => m.id === mood)) k.tap(g, h, end + 1, y, 'Forget mood', () => { h.store.remove('reelmine', mood); h.store.remove('reelmine', `drawn:${mood}`); mood = ''; });
 		y += 2;
-		if (!drawn) {
+		if (!drawn && !visitor) {
 			// the key: each colour named in its colour
 			let lx = r.x;
 			for (const [, ink, word] of STANDING) { if (lx + word.length > r.x + r.w) break; g.text(lx, y, word, ink); lx += word.length + 2; }
@@ -582,7 +611,8 @@ export function reel(): Book {
 			const at = card.y + 2 + Math.min(3, lines.length) * 2 + 1;
 			wrap(sub, card.w - 4).slice(0, 2).forEach((l, i) => g.text(card.x + Math.floor((card.w - l.length) / 2), at + i, l, s.dim));
 			const st = standing(drawn);
-			if (st) { const said = { soon: 'high on your watchlist', owned: 'on your shelf', watchlist: 'on your watchlist', seen: 'seen before' }[st[2]]; g.text(card.x + Math.floor((card.w - said.length) / 2), at + 2, said, st[1]); }
+			if (visitor && drawn.r) { const w = Math.ceil(drawn.r) + 10, sx = card.x + Math.floor((card.w - w) / 2); g.text(sx, at + 2, 'I gave it', s.dim); stars(g, sx + 10, at + 2, drawn.r); }
+			else if (st) { const said = { soon: 'high on your watchlist', owned: 'on your shelf', watchlist: 'on your watchlist', seen: 'seen before' }[st[2]]; g.text(card.x + Math.floor((card.w - said.length) / 2), at + 2, said, st[1]); }
 			// under the card: the film's own page
 			const lb = drawn.lb;
 			if (lb && h.open && card.y + card.h + 1 < r.y + r.h) k.tap(g, h, r.x, card.y + card.h + 1, 'Open on Letterboxd', () => h.open!(`https://letterboxd.com/film/${lb}/`));
@@ -665,7 +695,8 @@ export function reel(): Book {
 		frame(g, left);
 		const x = left.x + 2, w = pw - 4;
 		const back = list && tab === 'Lists' ? () => { list = ''; } : path.length && tab === 'Lists' ? () => { path = path.slice(0, -1); k.turn('tree'); } : making && tab === 'Pick' && !naming ? () => { making = null; } : mood && tab === 'Pick' ? () => { if (drawn) drawn = null; else mood = ''; } : null;
-		corner(g, s, x, 1, () => { list = mood = ''; drawn = null; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
+		if (!visitor) corner(g, s, x, 1, () => { list = mood = ''; drawn = null; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
+		else if (back) k.tap(g, h, x, 1, '< Back', back);
 		const p = pic(g);
 		// the title and Letterboxd's dots after it on the one line, so the banner can come up under them
 		const tx = x + Math.floor((w - 27) / 2);
