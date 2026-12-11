@@ -3,6 +3,7 @@
  * face, the back button top left, the same buttons and taps. What a book changes is its dialect: colours,
  * frame, heading and motif, each motif taken from something real in its subject.
  */
+import { say as speak, voiceNote, type Lang } from './speak.ts';
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Pic } from '../../core/tiles.ts';
 import { pic, big, CW, CH, type Dialect } from '../../core/widgets.ts';
@@ -225,6 +226,8 @@ export function course(g: Grid, h: Host, s: Dialect, c: Course, open: Open) {
 }
 
 const LANG_OF: Record<string, string> = { cymraeg: 'cy', espanol: 'es', latina: 'la', esperanto: 'eo', nihongo: 'ja', nahuatl: 'nah' };
+/** A Hear button: says the word in the course's voice; returns where it ends. */
+const hear_ = (k: ReturnType<typeof kit>, g: Grid, h: Host, x: number, y: number, lang: Lang, text: string) => k.tap(g, h, x, y, 'Hear', () => speak(lang, text));
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The book: the hall of courses, a stone for each. */
@@ -280,13 +283,18 @@ export function rosettaBook(): Book {
 			glyphs(g, x + Math.floor((w - n * 2 * k2) / 2), y + Math.max(1, Math.floor((7 - k2 * 2) / 2)) + (k2 === 3 ? 0 : 1), card.t, s.ink, k2);
 			if (hshown) g.text(x + Math.floor((w - Math.min(w - 4, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).length)) / 2), y + 7, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).slice(0, w - 4), s.accent);
 			y += 10;
-			if (!hshown) { k.tap(g, h, x, y, 'Show', () => { hshown = true; }, true); return; }
+			if (!hshown) {
+				const end = k.tap(g, h, x, y, 'Show', () => { hshown = true; }, true);
+				hear_(k, g, h, end + 1, y, 'ko', card.t);
+				g.text(x, y + 2, voiceNote('ko').slice(0, w), s.dim);
+				return;
+			}
 			if (hroom === 'Letters') for (const l of wrap(card.n ?? '', w).slice(0, 3)) g.text(x, y++, l, s.dim);
 			else [...card.t].slice(0, 5).forEach((b) => { y++; parts(x, y, b); });
 			y++;
 			const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, card.id, knew, today)); hshown = false; };
 			const end = k.tap(g, h, x, Math.min(y + 1, bottom - 2), 'Knew it', say(true), true);
-			k.tap(g, h, end + 1, Math.min(y + 1, bottom - 2), 'Again', say(false));
+			hear_(k, g, h, k.tap(g, h, end + 1, Math.min(y + 1, bottom - 2), 'Again', say(false)) + 1, Math.min(y + 1, bottom - 2), 'ko', card.t);
 			return;
 		}
 		if (hroom === 'Blocks') {
@@ -351,15 +359,18 @@ export function rosettaBook(): Book {
 			return;
 		}
 		y = card(g, s, x, y, w, word.t, shown ? word.en : undefined, Math.max(7, Math.min(13, Math.floor((bottom - y) * 0.45))));
+		const voice = lang as Lang;
 		if (!shown) {
-			k.tap(g, h, x, y, 'Show', () => { shown = true; }, true);
-			metToday(g, s, x, y + 3, w, bottom - 1, data.words, deck, today);
+			const end = k.tap(g, h, x, y, 'Show', () => { shown = true; }, true);
+			hear_(k, g, h, end + 1, y, voice, word.t);
+			g.text(x, y + 2, voiceNote(voice).slice(0, w), s.dim);
+			metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 			return;
 		}
 		for (const l of wrap(word.n ?? '', w).slice(0, 4)) g.text(x, y++, l, s.dim);
 		const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, word.id, knew, today)); shown = false; };
 		const end = k.tap(g, h, x, y + 1, 'Knew it', say(true), true);
-		k.tap(g, h, end + 1, y + 1, 'Again', say(false));
+		hear_(k, g, h, k.tap(g, h, end + 1, y + 1, 'Again', say(false)) + 1, y + 1, voice, word.t);
 		metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 	}
 
