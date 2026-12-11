@@ -14,7 +14,7 @@ import { SPRITES, type Sprite } from './sprites.ts';
 
 export interface Spot { x: number; y: number; w: number; h: number; label: string; to: 'Diary' | 'Films' | 'Lists' | 'Pick' | 'Favourites' | 'Watchlist' }
 /** A film still kept as plain brightness (from the private data: never in this repo), w x h, each value 0..1. */
-export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[] }
+export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[]; home?: boolean }
 
 /** A field of brightness, 0 black to 1 white, the size of the scene in screen pixels; each pixel also says which
  * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn; and how much film grain it takes (`g`,
@@ -482,16 +482,19 @@ function faust(b: Buf, seed: number): Spot[] {
 }
 
 const ONIBABA = { name: 'Onibaba', after: 'Kaneto Shindō, 1964', film: 'Onibaba|1964', ramps: [GREYS] };
-/** The banners, in the order they come round: a day each, the Onibaba reed field drawn five ways between the others. */
+/** The banners, in the order they come round, a day each. */
+// the home turns through the banners carrying the user's own drawings (the mask, the cat, the faces and hands);
+// the two drawn wholly in code are the pages' bands instead
 export const THEMES: Theme[] = [
-	{ id: 'onibaba', ...ONIBABA, scene: onibaba },
-	{ id: 'kuroneko', name: 'Kuroneko', after: 'Kaneto Shindō, 1968', film: 'Kuroneko|1968', ramps: [GREYS], scene: kuroneko },
-	{ id: 'onibaba-moon', ...ONIBABA, scene: onibabaMoon },
+	{ id: 'onibaba', ...ONIBABA, scene: onibaba, home: true },
+	{ id: 'kuroneko', name: 'Kuroneko', after: 'Kaneto Shindō, 1968', film: 'Kuroneko|1968', ramps: [GREYS], scene: kuroneko, home: true },
+	{ id: 'onibaba-moon', ...ONIBABA, scene: onibabaMoon, home: true },
+	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust, home: true },
+	{ id: 'onibaba-storm', ...ONIBABA, scene: onibabaStorm, home: true },
 	{ id: 'onibaba-wind', ...ONIBABA, scene: onibabaWind },
-	{ id: 'faust', name: 'Faust', after: 'Jan Švankmajer, 1994', film: 'Faust|1994', ramps: [RED, FLESH, GOLD, MOSS, LACQ, SKIN, BONE], scene: faust },
-	{ id: 'onibaba-storm', ...ONIBABA, scene: onibabaStorm },
 	{ id: 'onibaba-night', ...ONIBABA, scene: onibabaNight }
 ];
+const TURN = THEMES.filter((t) => t.home);
 
 let chosen: Theme | null | undefined;
 const today = () => Math.floor(Date.now() / 864e5);
@@ -507,14 +510,14 @@ export function reelTheme(): Theme | null {
 		turn = Number(localStorage.getItem('reel-turn') ?? 0) || 0;
 	} catch { /* no storage: the day's */ }
 	if (fixed === 'none') return (chosen = null);
-	const n = THEMES.length;
-	chosen = THEMES.find((t) => t.id === fixed) ?? THEMES[(((today() + turn) % n) + n) % n];
+	const n = TURN.length;
+	chosen = THEMES.find((t) => t.id === fixed) ?? TURN[(((today() + turn) % n) + n) % n];
 	return chosen;
 }
 /** The next banner along (tapping the credit under it): the turn moves on from here, and keeps turning daily. */
 export function nextTheme() {
-	const now = reelTheme(), n = THEMES.length, i = (now ? THEMES.indexOf(now) : -1) + 1;
-	chosen = THEMES[i % n];
+	const now = reelTheme(), n = TURN.length, i = (now ? TURN.indexOf(now) : -1) + 1;
+	chosen = TURN[i % n];
 	try { localStorage.removeItem('reel-fixed'); localStorage.setItem('reel-turn', String((((i - today()) % n) + n) % n)); } catch { /* not kept */ }
 }
 
@@ -523,10 +526,12 @@ export function nextTheme() {
 // a little colour for the bands: dusk warming the reeds, moonlight cooling the bamboo
 const DUSK = tones('#000000', '#1a1a1a', '#34201a', '#503434', '#705050', '#b07050', '#d0b090', '#f0d0b0');
 const MOON = tones('#000000', '#00001a', '#1a1a34', '#343450', '#505070', '#7070b0', '#b0b0d0', '#f0f0f0');
-export type Band = 'reeds' | 'bamboo' | 'curtain' | 'pit';
+export type Band = 'reeds' | 'bamboo' | 'curtain' | 'pit' | 'wind' | 'night';
 /** A thin strip of one of the scenes, across the top of a page: the reeds (Films), the bamboo (Diary), Faust's
- * curtain (Lists), the pit (Pick). */
+ * curtain (Lists), and the two Onibaba scenes drawn wholly in code: the wind in the reeds (Films), the reeds by moonlight (Diary). */
 export const BANDS: Record<Band, { ramps: number[][]; paint: (b: Buf, seed: number) => void }> = {
+	wind: { ramps: [GREYS], paint(b, seed) { onibabaWind(b, seed); } },
+	night: { ramps: [GREYS], paint(b, seed) { onibabaNight(b, seed); } },
 	reeds: { ramps: [DUSK], paint(b, seed) {
 		const r = rng(seed), W = b.w, H = b.h;
 		b.fill((x, y) => 0.22 + 0.4 * (y / H) ** 1.3 + 0.3 * Math.max(0, 1 - Math.hypot(x - W * 0.7, y - H) / (W * 0.25)) ** 2);

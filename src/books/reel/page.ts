@@ -193,35 +193,16 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		return Math.ceil(tall / CH);
 	}
 
-	/** Backdrops as a strip of film: one frame, sprocket holes above and below, a different film each day; a tap
-	 * winds on to the next. The theme's own film comes first, then the favourites, then the rest. */
-	let wound = 0;
-	function strip(g: Grid, h: Host, r: Rect, y: number, maxRows: number, posters: Record<string, Poster>) {
-		const keys = Object.keys(posters).filter((k) => k.startsWith('banner:')).sort();
-		if (!keys.length || maxRows < 5) return 0;
-		const day = Math.floor(h.today().getTime() / 864e5);
-		const at = keys[(day + wound) % keys.length], a = posters[at];
-		const frameRows = maxRows - 2;
-		let tw = Math.min(a.w * (a.s ?? 1), r.w * CW - 8), th = Math.round((a.h * tw) / a.w);
-		if (th > frameRows * CH) { th = frameRows * CH; tw = Math.round((a.w * th) / a.h); }
-		const x0 = r.x * CW + Math.floor((r.w * CW - tw) / 2), y0 = (y + 1) * CH;
+	/** A list's banner: the backdrop of the first of its films Rosemary has one for, cut to the band's height. */
+	function backdrop(g: Grid, a: Poster, x0: number, y: number, wpx: number, rows: number) {
+		const th = rows * CH, sh = Math.min(a.h, Math.round((a.w * th) / wpx)), oy = Math.floor((a.h - sh) / 3);
 		const plate = new Plate(g, CW, CH);
-		// the film base, black, a little wider than the frame, with its two rows of holes
-		const bx = x0 - 4, bw = tw + 8, top = y0 - 12, bot = y0 + th + 12;
-		for (let j = top; j < bot; j++) for (let i = bx; i < bx + bw; i++) plate.set(i, j, 1);
-		for (let i = bx + 4; i + 6 < bx + bw; i += 14) for (const hy of [top + 3, y0 + th + 4]) for (let j = 0; j < 5; j++) for (let q = 0; q < 6; q++) plate.set(i + q, hy + j, j === 0 || q === 0 ? 2 : 3);
-		for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) plate.set(x0 + i, y0 + j, inkAt(a, Math.floor((i * a.w) / tw), Math.floor((j * a.h) / th)));
+		for (let j = 0; j < th; j++) for (let i = 0; i < wpx; i++) plate.set(x0 + i, y * CH + j, inkAt(a, Math.min(a.w - 1, Math.floor((i * a.w) / wpx)), oy + Math.min(sh - 1, Math.floor((j * sh) / th))));
 		plate.paint();
-		const rows = Math.ceil((bot - y * CH) / CH);
-		const [title, year] = at.slice(7).split('|'), cap = `${title}, ${year}`;
-		g.text(r.x + r.w - Math.min(cap.length, r.w), y + rows, cap.slice(0, r.w), s.dim);
-		if (keys.length > 1) g.text(r.x, y + rows, `${keys.indexOf(at) + 1}/${keys.length}`, s.dim);
-		name(g, r.x, y, `${cap}: wind on`);
-		g.hit({ x: r.x, y, w: r.w, h: rows }, () => { wound++; });
 		return rows + 1;
 	}
 
-	function profile(g: Grid, h: Host, r: Rect, withStrip = true) {
+	function profile(g: Grid, h: Host, r: Rect) {
 		const p = get<{ joined: string; user: string; favourites: Film[] }>(h, 'profile');
 		const films = get<Film[]>(h, 'films') ?? [];
 		let y = r.y;
@@ -229,9 +210,6 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
 		y += shelfIndex(g, h, r, y);
-		// the film strip (on a wide screen it goes under the still, beside)
-		const room = r.y + r.h - y;
-		if (withStrip && room >= 11) y += strip(g, h, r, y, Math.min(12, room >= 22 ? room - 11 : room - 5), posterSet(h));
 		// the ratings, if there is room for them and a few recent films under; else the recent films alone
 		if (y + 11 <= r.y + r.h) y = ratings(g, r, y, films);
 		lately(g, h, r, y);
@@ -661,7 +639,7 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 
 	/** A thin strip of a scene over a page (see BANDS), made once a day for its width; returns the rows used. */
 	const bands = new Map<string, Buf>();
-	const BAND: Record<Tab, Band | null> = { Home: null, Diary: 'bamboo', Films: 'reeds', Lists: 'curtain', Pick: 'pit' };
+	const BAND: Record<Tab, Band | null> = { Home: null, Diary: 'night', Films: 'wind', Lists: 'curtain', Pick: 'reeds' };
 	function band(g: Grid, h: Host, kind: Band, x0: number, y: number, wpx: number, rows: number) {
 		const day = Math.floor(h.today().getTime() / 864e5), key = `${kind}:${wpx}:${rows}:${day}`;
 		let b = bands.get(key);
@@ -673,18 +651,19 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 	}
 	/** A page under its band. */
 	function paged(g: Grid, h: Host, t: Tab, r: Rect, fn: (g: Grid, h: Host, r: Rect) => void) {
-		const kind = BAND[t], rows = r.h >= 24 ? 3 : 2;
+		const kind = BAND[t], rows = r.h >= 30 ? 4 : r.h >= 24 ? 3 : 2;
 		if (!kind || r.h < 14) return fn(g, h, r);
-		const used = band(g, h, kind, r.x * CW - 8, r.y, r.w * CW + 16, rows);
+		// an open list carries its own banner, a backdrop from one of its films
+		const open = t === 'Lists' && list ? (get<List[]>(h, 'lists') ?? []).find((l) => l.id === list) : undefined, posters = open ? posterSet(h) : {};
+		const art = open?.films.map((f) => posters[`banner:${f.t}|${f.y}`]).find(Boolean);
+		const used = art ? backdrop(g, art, r.x * CW - 8, r.y, r.w * CW + 16, rows + 2) : band(g, h, kind, r.x * CW - 8, r.y, r.w * CW + 16, rows);
 		fn(g, h, { ...r, y: r.y + used, h: r.h - used });
 	}
 
-	/** A wide screen's home, beside the profile: the theme's still (no taller than half its width: the scenes are
-	 * wide shots), then the film strip in what room is left. */
+	/** A wide screen's home, beside the profile: the theme's still, no taller than half its width (the scenes are
+	 * wide shots). */
 	function stage(g: Grid, h: Host, r: Rect) {
-		const rows = Math.max(6, Math.min(r.h - 2, Math.round((r.w * CW * 0.5) / CH)));
-		const y = r.y + hero(g, h, r.x * CW, r.y, r.w * CW, rows) + 1, room = r.y + r.h - y;
-		if (room >= 7) strip(g, h, r, y, Math.min(12, room - 1), posterSet(h));
+		hero(g, h, r.x * CW, r.y, r.w * CW, Math.max(6, Math.min(r.h - 2, Math.round((r.w * CW * 0.5) / CH))));
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -727,7 +706,7 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		// Lists in the middle: it is the ledger's main way round
 		const tabs: Tab[] = ['Home', 'Diary', 'Lists', 'Films', 'Pick'];
 		if (wide) {
-			profile(g, h, { x, y, w, h: g.rows - y - 2 }, tab !== 'Home');
+			profile(g, h, { x, y, w, h: g.rows - y - 2 });
 			const right = { x: Math.floor(g.cols / 2), y: 0, w: pw, h: g.rows };
 			frame(g, right);
 			const show = tab;
