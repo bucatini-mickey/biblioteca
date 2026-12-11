@@ -12,9 +12,10 @@ import { blackletter, name, rule, wrap, LAMP, CW, CH, type Dialect } from '../..
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, kit, type Block } from '../../shell/kit.ts';
 import { scene } from './art.ts';
-import { floor, wood } from './floor.ts';
+import { floor, wood as woodScene } from './floor.ts';
 import { frame, under } from '../scene.ts';
 import { fungus, leafStudy } from './forms.ts';
+import { treeForm, thumb, grove, WOODS } from './woods.ts';
 
 /* lamplight, with the inks a wood needs in the places this page does not use otherwise */
 export const FOREST: Dialect = { ...LAMP, palette: LAMP.palette.map((c, i) => (i === 12 ? '#b57c1c' : i === 13 ? '#6a9138' : i === 14 ? '#df3f22' : c)) };
@@ -68,7 +69,8 @@ const say = (t: Told | string | undefined) => (typeof t === 'string' ? t : t?.te
 
 export function forrester(): Book {
 	const k = kit(s);
-	let tab: 'Quarry' | 'Trees' | 'Dubia' | 'Beware' = 'Quarry';
+	let tab: 'Quarry' | 'Trees' | 'Woods' | 'Dubia' | 'Beware' = 'Quarry';
+	let wood = '';
 	let leafOf: 'Find' | 'Trees' | 'Beware' | 'Look' | 'Log' = 'Find';
 	let keyOpen = false;
 	let typing = '';
@@ -83,6 +85,8 @@ export function forrester(): Book {
 	const trees = (h: Host) => Object.entries(h.store.all<Tree>('trees')).sort((a, b) => a[1].name.localeCompare(b[1].name));
 	const lookAt = (what: typeof open) => { open = what; view = 'Look'; leafOf = 'Find'; part = ''; k.turn('facts'); k.turn('part'); k.turn('leaf'); };
 	const record = (h: Host, id: string) => h.store.get<Forage>('forage', id) ?? {};
+	/** A list row's little picture, three cells wide and two tall, at the row's left. */
+	const pictured = (g: Grid, x: number, y: number, what: { fungus?: string; tree?: string }) => { const p = new Plate(g, CW, CH); thumb(p, x * CW, y * CH, 3 * CW - 2, 2 * CH - 1, what); p.paint(); };
 	const keep = (h: Host, id: string, change: (r: Forage) => Forage) => h.store.put('forage', id, change(record(h, id)));
 	const month = (h: Host) => h.today().getMonth() + 1;
 	const today = (h: Host) => { const d = h.today(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -328,13 +332,17 @@ export function forrester(): Book {
 		y += 1;
 		const whole = id === 'english-oak' ? 'oak' : id === 'silver-birch' ? 'birch' : null;
 		const told: [string, Told | undefined][] = [['where', t.where], ['leaf', t.leaf], ['bark', t.bark], ['shape', t.habit], ['bud', t.bud], ['twig', t.twig], ['fruit', t.flower_fruit], ['season', t.season], ['like', t.confused_with]];
-		const names = [...told.filter(([, v]) => v).map(([key]) => key), ...(t.fungi?.length ? ['fungi'] : []), ...(whole ? ['whole'] : [])];
+		const names = ['whole', ...told.filter(([, v]) => v).map(([key]) => key), ...(t.fungi?.length ? ['fungi'] : [])];
 		if (!names.includes(part)) part = names[0];
 		const foot = g.rows - 3;
 		warning(g, x, foot, w);
 		const picture = wide ? { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 } : { x, y, w, h: Math.max(8, Math.floor((foot - y) * 0.52)) };
-		if (part === 'whole' && whole) scene(g, picture, whole);
-		else {
+		if (part === 'whole' && whole && wide) scene(g, picture, whole);
+		else if (part === 'whole') {
+			const p = new Plate(g, CW, CH, picture), side = Math.min(picture.w * CW, picture.h * CH * 1.1);
+			treeForm(p, picture.x * CW + (picture.w * CW - side) / 2, picture.y * CH + 4, side, picture.h * CH - 8, id);
+			p.paint();
+		} else {
 			const p = new Plate(g, CW, CH, picture);
 			leafStudy(p, picture.x * CW, picture.y * CH, picture.w * CW, picture.h * CH, id);
 			p.paint();
@@ -356,7 +364,7 @@ export function forrester(): Book {
 				}
 				g.text(x, at + 1, (f.note ?? '').slice(0, w), s.dim);
 			});
-		} else if (part === 'whole') k.flow(g, h, body, 'part', [{ text: 'Its shape, and the threads below that join a fungus to it.', ink: s.dim }]);
+		} else if (part === 'whole') k.flow(g, h, body, 'part', [{ text: say(t.habit) || 'Its shape as it stands.' }, ...(t.where ? [{ text: say(t.where), ink: s.dim, gap: true }] : [])]);
 		else k.flow(g, h, body, 'part', [{ text: say(told.find(([key]) => key === part)?.[1]) }]);
 	}
 
@@ -396,13 +404,52 @@ export function forrester(): Book {
 			const at = r.y + i * 2;
 			if ('head' in row) { g.text(r.x, at + 1, row.head.slice(0, r.w), s.accent); return; }
 			const mine = record(h, row.id);
-			g.text(r.x, at, `${mine.want ? '*' : ' '} ${row.f.name}`.slice(0, r.w - 11), mine.want ? s.accent : s.ink);
+			pictured(g, r.x, at, { fungus: row.id });
+			g.text(r.x + 3, at, `${mine.want ? '*' : ' '} ${row.f.name}`.slice(0, r.w - 14), mine.want ? s.accent : s.ink);
 			year(g, r.x + r.w - 9, at, row.f.months, m);
 			const tally = [mine.found?.length ? `found ${mine.found.length}` : '', mine.eaten?.length ? `eaten ${mine.eaten.length}` : ''].filter(Boolean).join(', ');
-			g.text(r.x + 2, at + 1, tally || clause(say(row.f.hosts) || say(row.f.habitat), r.w - 2), tally ? s.good : s.dim);
-			name(g, r.x + 2, at, row.f.name);
+			g.text(r.x + 5, at + 1, tally || clause(say(row.f.hosts) || say(row.f.habitat), r.w - 5), tally ? s.good : s.dim);
+			name(g, r.x + 5, at, row.f.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: row.id }); h.redraw(); });
 		});
+	}
+
+	/** The kinds of woodland: each a row with its trees drawn small; opened, what it is, how to know it, and its
+	 * trees and fungi to tap through to. */
+	function woods(g: Grid, h: Host, r: Rect) {
+		const open_ = WOODS.find((w) => w.id === wood);
+		if (!open_) {
+			const [from, to] = k.pager(g, h, r, 'woods', WOODS.length, 3);
+			WOODS.slice(from, to).forEach((w, i) => {
+				const at = r.y + i * 3;
+				const p = new Plate(g, CW, CH);
+				grove(p, r.x * CW, at * CH + 1, 6 * CW - 2, 2 * CH + 12, w.trees.slice(0, 3));
+				p.paint();
+				g.text(r.x + 7, at, w.name.slice(0, r.w - 7), s.ink);
+				wrap(w.what, r.w - 7).slice(0, 2).forEach((l, j) => g.text(r.x + 7, at + 1 + j, l, s.dim));
+				name(g, r.x + 7, at, w.name);
+				g.hit({ x: r.x, y: at, w: r.w, h: 3 }, () => { wood = w.id; k.turn('wood'); h.redraw(); });
+			});
+			return;
+		}
+		let y = r.y;
+		g.text(r.x, y++, open_.name.slice(0, r.w), s.accent);
+		const tall = Math.max(5, Math.min(9, Math.floor(r.h * 0.22)));
+		const p = new Plate(g, CW, CH);
+		grove(p, r.x * CW, y * CH + 4, r.w * CW, tall * CH - 6, open_.trees);
+		p.paint();
+		y += tall + 1;
+		const known = new Map(fungi(h)), treeOf = new Map(trees(h));
+		const blocks: Block[] = [{ text: open_.what }, { text: 'How to know it', ink: s.accent, gap: true }, { text: open_.know }];
+		if (open_.others) blocks.push({ text: `Also: ${open_.others}.`, ink: s.dim });
+		k.flow(g, h, { x: r.x, y, w: r.w, h: Math.max(4, r.y + r.h - y - 6) }, 'wood', blocks);
+		// its trees and fungi, each a tap through to its page
+		let ty = r.y + r.h - 5, tx = r.x;
+		g.text(r.x, ty++, 'Trees', s.accent);
+		for (const id of open_.trees) { const t = treeOf.get(id); if (!t) continue; const word = t.name.replace(/ \(.*\)/, ''); if (tx + word.length + 2 > r.x + r.w) break; tx = k.tap(g, h, tx, ty, word, () => { lookAt({ tree: id }); h.redraw(); }) + 1; }
+		ty += 1; tx = r.x;
+		g.text(r.x, ty++, 'Fungi to look for', s.accent);
+		for (const id of open_.fungi) { const f = known.get(id); if (!f) continue; const word = f.name.replace(/ \(.*\)| \/.*/, ''); if (tx + word.length + 2 > r.x + r.w) break; tx = k.tap(g, h, tx, ty, word, () => { lookAt({ fungus: id }); h.redraw(); }, f.group === 'table') + 1; }
 	}
 
 	/** Dubia: the doubtful ones. Edible only under conditions, or a drug, or against the law: known, not eaten. */
@@ -415,10 +462,11 @@ export function forrester(): Book {
 		const [from, to] = k.pager(g, h, body, 'dubia', list.length, 3);
 		list.slice(from, to).forEach(([id, f], i) => {
 			const at = y + i * 3;
-			g.text(r.x, at, f.name.slice(0, r.w - 11), s.ink);
+			pictured(g, r.x, at, { fungus: id });
+			g.text(r.x + 4, at, f.name.slice(0, r.w - 15), s.ink);
 			year(g, r.x + r.w - 9, at, f.months, month(h));
-			g.text(r.x + 2, at + 1, f.latin.slice(0, r.w - 2), s.dim);
-			name(g, r.x, at, f.name);
+			g.text(r.x + 4, at + 1, f.latin.slice(0, r.w - 4), s.dim);
+			name(g, r.x + 4, at, f.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: id }); h.redraw(); });
 		});
 	}
@@ -440,12 +488,13 @@ export function forrester(): Book {
 		rows.slice(from, to).forEach((row, i) => {
 			const at = body.y + i * 2;
 			if ('head' in row) { g.text(r.x, at + 1, row.head.slice(0, r.w), row.ink); return; }
+			pictured(g, r.x, at, { fungus: row.id });
 			const pip = new Plate(g, CW, CH);
-			for (let j = 0; j < 6; j++) for (let q = 0; q < 6; q++) pip.set(r.x * CW + 1 + q, at * CH + 5 + j, PIP[row.f.group]);
+			for (let j = 0; j < 6; j++) for (let q = 0; q < 6; q++) pip.set((r.x + 3) * CW + 2 + q, at * CH + 5 + j, PIP[row.f.group]);
 			pip.paint();
-			g.text(r.x + 2, at, row.f.name.slice(0, r.w - 2), s.ink);
-			g.text(r.x + 2, at + 1, row.f.latin.slice(0, r.w - 2), s.dim);
-			name(g, r.x + 2, at, row.f.name);
+			g.text(r.x + 5, at, row.f.name.slice(0, r.w - 5), s.ink);
+			g.text(r.x + 5, at + 1, row.f.latin.slice(0, r.w - 5), s.dim);
+			name(g, r.x + 5, at, row.f.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ fungus: row.id }); h.redraw(); });
 		});
 	}
@@ -474,9 +523,10 @@ export function forrester(): Book {
 		const [from, to] = k.pager(g, h, r, 'trees', list.length, 2);
 		list.slice(from, to).forEach(([id, t], i) => {
 			const at = r.y + i * 2;
-			g.text(r.x, at, t.name.slice(0, r.w), s.ink);
-			g.text(r.x, at + 1, t.latin.slice(0, r.w), s.dim);
-			name(g, r.x, at, t.name);
+			pictured(g, r.x, at, { tree: id });
+			g.text(r.x + 4, at, t.name.slice(0, r.w - 4), s.ink);
+			g.text(r.x + 4, at + 1, t.latin.slice(0, r.w - 4), s.dim);
+			name(g, r.x + 4, at, t.name);
 			g.hit({ x: r.x, y: at, w: r.w, h: 2 }, () => { lookAt({ tree: id }); h.redraw(); });
 		});
 	}
@@ -541,9 +591,9 @@ export function forrester(): Book {
 			if (wide) frame(g, { x: w + 4, y: 0, w: g.cols - w - 4, h: g.rows }, s.rule);
 			if (open.fungus) return closeFungus(g, h, x, w, wide);
 			if (open.tree) return closeTree(g, h, x, w, wide);
-			corner(g, s, x, 1, () => h.go('shelf'));
+			corner(g, s, x, 1, () => { wood = ''; h.go('shelf'); }, tab === 'Woods' && wood ? { label: '< Back', tap: () => { wood = ''; } } : undefined);
 			blackletter(g, { x, y: 2, w }, 'Sylva', s.accent);
-			dock(g, s, x, w, g.rows, (['Quarry', 'Trees', 'Dubia', 'Beware'] as const).map((t) => ({ label: t, on: t === tab, lead: t === 'Quarry', tap: () => { tab = t; keyOpen = false; } })));
+			dock(g, s, x, w, g.rows, (['Quarry', 'Trees', 'Woods', 'Dubia', 'Beware'] as const).map((t) => ({ label: t, on: t === tab, lead: t === 'Quarry', tap: () => { tab = t; keyOpen = false; wood = ''; } })));
 			const foot = g.rows - 5;
 			warning(g, x, foot, w);
 			let r = { x, y: 5, w, h: foot - 6 };
@@ -551,7 +601,7 @@ export function forrester(): Book {
 			// doubtful by night, or the trees of the guide
 			if (!wide) {
 				const all = fungi(h), m = month(h), ids = (want: (f: Fungus) => boolean) => all.filter(([, f]) => want(f)).map(([id]) => id).slice(0, 6);
-				const sc = tab === 'Trees' ? wood(trees(h).map(([id]) => id).slice(0, 9)) : tab === 'Beware' ? floor(ids((f) => f.group === 'deadly')) : tab === 'Dubia' ? floor(ids((f) => f.group === 'dubious'), true) : floor(ids((f) => f.group === 'table' && !!f.months?.includes(m)));
+				const sc = tab === 'Trees' || tab === 'Woods' ? woodScene(trees(h).map(([id]) => id).slice(0, 9)) : tab === 'Beware' ? floor(ids((f) => f.group === 'deadly')) : tab === 'Dubia' ? floor(ids((f) => f.group === 'dubious'), true) : floor(ids((f) => f.group === 'table' && !!f.months?.includes(m)));
 				r = under(g, h, `sylva-${tab}-${all.length}-${m}`, sc, r, r.h >= 34 ? 5 : 3);
 			}
 			const empty = !Object.keys(h.store.all('fungi')).length;
@@ -561,6 +611,7 @@ export function forrester(): Book {
 				void rule;
 			} else if (tab === 'Quarry') quarry(g, h, r);
 			else if (tab === 'Trees') treeList(g, h, r);
+			else if (tab === 'Woods') woods(g, h, r);
 			else if (tab === 'Dubia') dubia(g, h, r);
 			else beware(g, h, r);
 			if (wide) scene(g, { x: x + w + 5, y: 1, w: g.cols - x - w - 7, h: g.rows - 2 }, tab === 'Trees' ? 'oak' : 'birch');
