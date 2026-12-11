@@ -271,7 +271,10 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	term = new TileTerm(element, () => {
 		const dpr = devicePixelRatio || 1;
 		const wide = innerWidth >= 800;
-		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / ((wide ? 76 : 36) * CW)), Math.floor((innerHeight * dpr) / ((wide ? 23 : 32) * CH))));
+		// a wide screen (a laptop) asks for at least 100 x 30 cells, so its text is smaller and more of each book shows
+		// (the shelf keeps its larger size: it is a picture, drawn to fill the screen)
+		const [across, down] = !wide ? [36, 32] : page === 'shelf' ? [76, 23] : [100, 30];
+		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / (across * CW)), Math.floor((innerHeight * dpr) / (down * CH))));
 		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : s)).palette }, scale };
 	}, draw);
 	term.draw();
