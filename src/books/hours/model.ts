@@ -4,6 +4,7 @@
  * practice parts done that day.
  */
 import type { Store } from '../../store/store.ts';
+import { REGIMEN } from './regimen.ts';
 
 export interface Chore { what: string; hour: number; done?: string; daily?: boolean }
 export interface Exercise { id: string; name: string; seconds: number; cues: string[]; dose?: Record<string, string> }
@@ -37,7 +38,8 @@ export function strike(store: Store, id: string, today: string) {
 	if (c) change(store, id, { done: c.done === today ? undefined : today });
 }
 
-export const routine = (store: Store) => store.get<Routine>('routine', 'main');
+/** The practice: the Horarium's own regimen (core, back, knees, balance and a sit). */
+export const routine = (_store?: Store): Routine => REGIMEN;
 export const sat = (store: Store, day: string) => store.get<string[]>('sittings', day) ?? [];
 
 export function toggleSat(store: Store, day: string, part: string) {
@@ -45,7 +47,7 @@ export function toggleSat(store: Store, day: string, part: string) {
 	store.put('sittings', day, done.includes(part) ? done.filter((p) => p !== part) : [...done, part]);
 }
 
-export const stage = (store: Store) => store.get<string>('sittings', 'stage') ?? 'A';
+export const stage = (store: Store) => { const s = store.get<string>('sittings', 'stage') ?? 'A'; return s in REGIMEN.stages ? s : 'A'; };
 export const setStage = (store: Store, to: string) => store.put('sittings', 'stage', to);
 
 /** The practice in outline: from the owner's routine if it is here, else four plain parts. */
