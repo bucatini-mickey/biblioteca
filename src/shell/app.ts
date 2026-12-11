@@ -24,7 +24,8 @@ const s = LAMP;
 const SAYS = { off: 'this device only', waiting: 'to send', busy: 'sending', done: 'saved', offline: 'offline', key: 'key refused' };
 
 /** `preview`: a copy for looking at, which never asks for or reads a key. */
-export async function start(books: Book[], seed?: (store: Store) => void, preview = false) {
+/** `only`: a single book standing alone (the public ledger), with no shelf or keys to go to. */
+export async function start(books: Book[], seed?: (store: Store) => void, preview = false, only?: string) {
 	const { local, kept } = await deviceLocal();
 	const store = new Store(local);
 	await store.open(COLLECTIONS);
@@ -41,7 +42,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 
 	const known = (p: string) => p === 'keys' || VOLUMES.some((v) => v.id === p);
 	chooseLook(new URLSearchParams(location.search).get('look'));
-	let page = known(location.hash.slice(1)) ? location.hash.slice(1) : 'shelf';
+	let page = only ?? (known(location.hash.slice(1)) ? location.hash.slice(1) : 'shelf');
 	const book = () => books.find((b) => b.id === page);
 
 	let term: TileTerm | undefined;
@@ -49,6 +50,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const redraw = () => term?.draw();
 	const go = (p: string) => {
 		if (term?.editing) term.endEntry(false);
+		if (only) { redraw(); return; }
 		// a spine whose book is an app of its own opens that app
 		if (ELSEWHERE[p]) { location.assign(ELSEWHERE[p]); return; }
 		page = known(p) ? p : 'shelf';
@@ -258,7 +260,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		const b = book();
 		const act = shut() ? { label: 'Unlock', tap: byFinger(stored) ? () => void openByFinger() : () => go('keys') }
 			: connected ? { label: 'Sync', tap: () => void sync.run(true) } : undefined;
-		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys'), act }, flame);
+		const light = !connected ? 'out' : sync.state === 'offline' || sync.state === 'key' ? 'low' : 'lit';
+		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys'), act, light }, flame);
 		else if (page === 'keys') keys(g);
 		else if (b) b.draw(g, host);
 		else unwritten(g, page);

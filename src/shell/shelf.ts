@@ -66,18 +66,24 @@ function spine(g: Grid, r: Rect, book: Volume, painted = false) {
 	// raised bands over the sewing cords
 	for (const at of [5, 12, h - 42, h - 9]) for (let i = 2; i < w - 2; i++) { p.set(x + i, y + at - 1, 0); p.set(x + i, y + at, gilt); p.set(x + i, y + at + 1, gilt); p.set(x + i, y + at + 2, shade(b.leather, 1)); }
 	// the title label, ruled in gold
-	const long = Math.max(...b.lines.map((l) => l.length)) * CW + 10;
+	const long = Math.max(...b.lines.map((l) => l.length)) * CW + 24;
 	const roomy = h - 58 >= long; // room for the label and the tool below it
 	const top = y + 16 + Math.max(0, Math.floor(((roomy ? h - 58 : h - 32) - long) / 2));
-	for (let j = 0; j < long; j++) for (let i = 4; i < w - 4; i++) p.set(x + i, top + j, j < 2 || j >= long - 2 ? gilt : b.label);
+	for (let j = 0; j < long; j++) for (let i = 4; i < w - 4; i++) p.set(x + i, top + j, j < 2 || j >= long - 2 || ((j === 4 || j === long - 5) && i > 5 && i < w - 6) ? gilt : b.label);
+	// a small fleuron tooled at each end of the title, inside the double rule
+	for (const fy of [top + 8, top + long - 9]) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) + Math.abs(j) <= 2) p.set(x + Math.floor(w / 2) + i, fy + j, gilt);
 	// the tool, at the foot
 	const tool = TOOLS[b.id], cx = x + w / 2, cy = y + h - 25;
 	if (roomy) for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) if (tool(i, j)) p.set(cx + i, cy + j, gilt);
 	p.paint();
-	const letters = pic(g);
+	// the title tooled into the label: gold on a black label, else pale, each letter with a dark edge under it
 	const lw = 15, from = x + Math.floor((w - b.lines.length * lw) / 2);
-	b.lines.forEach((l, n) => sideways(letters, from + n * lw, top + Math.floor((long - l.length * CW) / 2), l));
-	letters.ink(b.label === 4 ? 0 : 4);
+	const at = (l: string) => top + Math.floor((long - l.length * CW) / 2);
+	const ink = b.label === 4 ? 0 : b.label === 0 ? (dark ? 4 : 6) : 4;
+	if (b.label !== 0 && ink !== 0) { const sh = pic(g); b.lines.forEach((l, n) => sideways(sh, from + n * lw + 1, at(l) + 1, l)); sh.ink(shade(b.label, 0)); }
+	const letters = pic(g);
+	b.lines.forEach((l, n) => sideways(letters, from + n * lw, at(l), l));
+	letters.ink(ink);
 	name(g, r.x, r.y, b.lines.join(' '));
 }
 
@@ -97,14 +103,14 @@ const FLAME = [[0, 0, 0], [1, -1, -2], [-1, 1, 1], [0, 2, 2]];
 export const FLAMES = FLAME.length;
 
 /** A brass oil lamp, lit, with the glow it throws on the back of the case. */
-function lamp(g: Grid, r: Rect, moment: number) {
-	const [lean, rise, reach] = FLAME[moment % FLAMES];
+function lamp(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit') {
+	const [lean, rise, reach0] = FLAME[moment % FLAMES], reach = light === 'low' ? reach0 - 22 : reach0;
 	const p = new Plate(g, CW, CH, r);
 	const cx = (r.x + r.w / 2) * CW, foot = (r.y + r.h) * CH - 1;
 	const flameY = foot - 62;
 	for (let y = r.y * CH; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
 		const far = d(x - cx, (y - flameY) * 0.8) - reach;
-		if ((far < 20 && (x + y) % 3 === 0) || (far < 34 && x % 4 === 0 && y % 4 === 0) || (far < 46 && x % 8 === 0 && y % 8 === 4)) p.set(x, y, 7);
+		if (light !== 'out' && ((far < 20 && (x + y) % 3 === 0) || (far < 34 && x % 4 === 0 && y % 4 === 0) || (far < 46 && x % 8 === 0 && y % 8 === 4))) p.set(x, y, 7);
 	}
 	const turned = (from: number, to: number, half: (t: number) => number, ink: (x: number, w: number) => number) => {
 		for (let y = from; y <= to; y++) { const w = half((y - from) / Math.max(1, to - from)); for (let x = -w; x <= w; x++) p.set(cx + x, y, ink(x, w)); }
@@ -119,7 +125,8 @@ function lamp(g: Grid, r: Rect, moment: number) {
 		const t = (y - (foot - 96)) / 54, w = Math.round(5 + 8 * Math.exp(-(((t - 0.72) / 0.24) ** 2)));
 		p.set(cx - w, y, 4); p.set(cx + w, y, 3); if (t > 0.35 && t < 0.9) p.set(cx - w + 3, y, 5);
 	}
-	const tip = 16 + rise;
+	if (light === 'out') { for (let y = -3; y <= 2; y++) p.set(cx, flameY + y + 8, 0); p.paint(); return; }
+	const tip = (light === 'low' ? 7 : 16) + rise;
 	for (let y = -tip; y <= 9; y++) {
 		const w = y > 0 ? Math.sqrt(Math.max(0, 81 - y * y)) * 0.62 : 5.6 * Math.max(0, 1 + y / (tip + 1)) ** 1.4;
 		const bend = y < 0 ? Math.round(lean * 2 * (y / tip) ** 2) : 0;
@@ -141,7 +148,9 @@ function thicknesses(books: Volume[], room: number): number[] {
 	return w;
 }
 
-type Foot = { label: string; note: string; tap: () => void; act?: { label: string; tap: () => void } };
+/** `light`: how the lantern (the lamp on a laptop) stands. Out while not logged in (a tap starts logging in), lit
+ * while logged in, burning low when the copy cannot reach GitHub. */
+type Foot = { label: string; note: string; tap: () => void; act?: { label: string; tap: () => void }; light?: 'out' | 'lit' | 'low' };
 
 // ---- the phone's cabinet: a lacquered tansu filling the screen top to bottom
 
@@ -249,50 +258,25 @@ function rail(g: Grid, r: Rect) {
 }
 
 /** A paper lantern (andon) standing in its niche: a lattice of dark wood over lit paper, its glow on the walls. */
-function andon(g: Grid, r: Rect, moment: number, lit = true) {
+function andon(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit') {
+	const lit = light !== 'out', low = light === 'low';
 	const [, rise, reach] = FLAME[moment % FLAMES];
 	const p = new Plate(g, CW, CH, r);
 	const cx = (r.x + r.w / 2) * CW, foot = (r.y + r.h) * CH - 1, bw = Math.min(r.w * CW - 16, 34), top = foot - Math.min(r.h * CH - 18, 76);
 	const midY = (top + foot) / 2;
 	for (let y = r.y * CH + 5; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
 		const far = d((x - cx) * 0.9, (y - midY) * 0.7) - bw / 2 - reach;
-		if (lit && ((far < 6 && (x + y) % 2 === 0) || (far < 16 && (x + y) % 3 === 0) || (far < 28 && x % 4 === 0 && y % 4 === 0))) p.set(x, y, far < 6 ? 8 : far < 16 ? 7 : 6);
+		if (lit && ((far < 6 && (x + y) % 2 === 0) || (!low && far < 16 && (x + y) % 3 === 0) || (!low && far < 28 && x % 4 === 0 && y % 4 === 0))) p.set(x, y, far < 6 ? 8 : far < 16 ? 7 : 6);
 	}
 	const left = Math.round(cx - bw / 2);
 	for (let y = top; y <= foot - 6; y++) for (let i = 0; i < bw; i++) {
 		const frame = i < 2 || i >= bw - 2 || y < top + 2 || y > foot - 9 || (i === Math.floor(bw / 2)) || (y - top) % 14 === 0;
 		const core = d(i - bw / 2, (y - midY + rise) * 0.6) < bw / 3;
-		p.set(left + i, y, frame ? IRON : !lit ? ((i + y) % 2 ? 3 : 2) : core ? 5 : 4);
+		p.set(left + i, y, frame ? IRON : !lit ? ((i + y) % 2 ? 3 : 2) : low ? (core && (i + y) % 2 ? 4 : 3) : core ? 5 : 4);
 	}
 	// its feet and its little roof
 	for (let i = -2; i < bw + 2; i++) { p.set(left + i, top - 1, IRON); p.set(left + i, top - 2, i > 0 && i < bw - 1 ? IRON : 0); }
 	for (const fx of [left, left + bw - 3]) for (let y = foot - 6; y <= foot; y++) for (let i = 0; i < 3; i++) p.set(fx + i, y, IRON);
-	p.paint();
-}
-
-/** A small chest with gilt corners and a hasp: padlocked when shut; open, its lid thrown back and gold inside. */
-function chest(g: Grid, r: Rect, open: boolean) {
-	const p = new Plate(g, CW, CH, r);
-	const W = Math.min(r.w * CW - 8, 44), x0 = Math.round((r.x + r.w / 2) * CW - W / 2), foot = (r.y + r.h) * CH - 2, H = 20, top = foot - H;
-	const box = (x: number, y: number, w: number, h: number, ink: number) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.set(x + i, y + j, ink); };
-	// the body: wood, dark edges, a gilt band and gilt corners
-	box(x0, top, W, H, LACQUER); box(x0 + 2, top + 2, W - 4, H - 4, REVEAL);
-	for (let i = 2; i < W - 2; i += 5) box(x0 + i, top + 2, 1, H - 4, LACQUER); // its boards
-	box(x0, top + 8, W, 2, GILT);
-	for (const cx of [x0, x0 + W - 4]) { box(cx, top, 4, 4, GILT); box(cx, foot - 3, 4, 4, GILT); }
-	if (open) {
-		// the lid thrown back, and the glint of what is inside
-		box(x0 + 1, top - 12, W - 2, 3, LACQUER); box(x0 + 3, top - 9, W - 6, 9, IRON);
-		for (let i = 6; i < W - 6; i += 4) box(x0 + i, top - 4 + ((i / 4) % 2), 3, 2, GILT);
-		box(x0 + 2, top - 1, W - 4, 1, GILT_DARK);
-	} else {
-		// the lid shut, the hasp down, a padlock on it
-		box(x0 - 1, top - 4, W + 2, 4, LACQUER); box(x0, top - 3, W, 2, REVEAL);
-		const cx = x0 + Math.floor(W / 2);
-		box(cx - 2, top - 2, 4, 9, GILT_DARK);
-		box(cx - 4, top + 5, 9, 7, GILT); p.set(cx, top + 8, IRON); p.set(cx, top + 9, IRON);
-		for (let t = 0; t <= 10; t++) { const a = Math.PI * (t / 10); p.set(cx + Math.round(Math.cos(a) * 3), top + 4 - Math.round(Math.sin(a) * 4), GILT_DARK); }
-	}
 	p.paint();
 }
 
@@ -349,15 +333,12 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 		});
 		if (kept) {
 			post(g, { x: x0 + room, y, w: 1, h: bay });
-			// the lantern stands on a small locked chest: the chest is the lock, shut while the key is, its lid up
-			// once it is open; a tap does what is due (unlock, or sync)
-			const low = 3, nr = { x: x0 + room + 1, y, w: kept, h: bay - low }, cr = { x: nr.x, y: y + bay - low, w: kept, h: low };
-			andon(g, nr, moment);
-			chest(g, cr, foot.act?.label !== 'Unlock');
-			if (foot.act) {
-				name(g, cr.x, cr.y, foot.act.label);
-				g.hit(cr, foot.act.tap);
-			}
+			// the lantern is the lock: out while not logged in, lit while logged in, low when the copy cannot reach
+			// GitHub; a tap does what is due (log in, unlock, or sync)
+			const nr = { x: x0 + room + 1, y, w: kept, h: bay };
+			andon(g, nr, moment, foot.light);
+			name(g, nr.x, nr.y, foot.act?.label ?? 'Log in');
+			g.hit(nr, foot.act?.tap ?? foot.tap);
 		}
 		rail(g, { x: 0, y: y + bay, w: W, h: 1 });
 	});
@@ -414,7 +395,12 @@ export function shelf(g: Grid, open: (id: string) => void, foot: Foot, moment = 
 			g.hit(r, () => open(b.id));
 			x += widths[n];
 		});
-		if (last) lamp(g, { x: x0 + post + inner - 7, y: top, w: 7, h: bay - 2 }, moment);
+		if (last) {
+			const lr = { x: x0 + post + inner - 7, y: top, w: 7, h: bay - 2 };
+			lamp(g, lr, moment, foot.light);
+			name(g, lr.x, lr.y, foot.act?.label ?? 'Log in');
+			g.hit(lr, foot.act?.tap ?? foot.tap);
+		}
 		board(g, { x: x0, y: floor, w: caseW, h: 2 });
 	});
 

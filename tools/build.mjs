@@ -35,12 +35,13 @@ writeFileSync(join(out, 'manifest.webmanifest'), JSON.stringify({
 }));
 for (const n of [192, 512]) writeFileSync(join(out, `icon-${n}.png`), icon(n));
 const version = createHash('sha256').update(js).digest('hex').slice(0, 10);
-// opens without signal; takes a newer version whenever the network has one
+// opens without signal; takes a newer version whenever the network has one. Every request asks the server again
+// (cache: no-cache), so the browser's own ten-minute copy of a page never stands in for a newer one
 writeFileSync(join(out, 'sw.js'), `const C='library-${version}',F=['./','app.js','manifest.webmanifest','icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('library-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
-e.respondWith(fetch(e.request).then(r=>{if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(e.request,x))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
+e.respondWith(fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'}).then(r=>{if(r.ok){const x=r.clone();caches.open(C).then(c=>c.put(e.request,x))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
 `);
 console.log(`built dist/app (${(js.length / 1024).toFixed(0)} KB)`);
 
