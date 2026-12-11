@@ -111,13 +111,20 @@ export class Syncer {
 			const remote = this.remote;
 			if (!remote) return;
 			this.set('busy');
-			try {
-				for (const name of all ? this.names : [...this.store.dirty]) await syncOne(this.store, remote, name);
-				this.set(this.store.dirty.size ? 'waiting' : 'done');
-			} catch (e) {
-				this.message = e instanceof Error ? e.message : String(e);
-				this.set(e instanceof BadKey ? 'key' : 'offline');
+			// each collection on its own, so one that fails (a file too big, a bad line) neither stops the rest
+			// nor hides behind a 'saved': the message names it
+			const failed: string[] = [];
+			let key = false;
+			for (const name of all ? this.names : [...this.store.dirty]) {
+				try { await syncOne(this.store, remote, name); }
+				catch (e) {
+					if (e instanceof BadKey) key = true;
+					failed.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+					if (key) break;
+				}
 			}
+			if (failed.length) { this.set(key ? 'key' : 'offline'); this.message = failed.join('; '); this.onState(); }
+			else this.set(this.store.dirty.size ? 'waiting' : 'done');
 		});
 		return this.running;
 	}
