@@ -66,12 +66,13 @@ function spine(g: Grid, r: Rect, book: Volume, painted = false) {
 	// raised bands over the sewing cords
 	for (const at of [5, 12, h - 42, h - 9]) for (let i = 2; i < w - 2; i++) { p.set(x + i, y + at - 1, 0); p.set(x + i, y + at, gilt); p.set(x + i, y + at + 1, gilt); p.set(x + i, y + at + 2, shade(b.leather, 1)); }
 	// the title label, ruled in gold
-	const long = Math.max(...b.lines.map((l) => l.length)) * CW + 24;
+	// the label: room for a fleuron at each end, if the spine is long enough to keep its tool as well
+	const words = Math.max(...b.lines.map((l) => l.length)) * CW, dressed = h - 58 >= words + 24, long = words + (dressed ? 24 : 10);
 	const roomy = h - 58 >= long; // room for the label and the tool below it
 	const top = y + 16 + Math.max(0, Math.floor(((roomy ? h - 58 : h - 32) - long) / 2));
-	for (let j = 0; j < long; j++) for (let i = 4; i < w - 4; i++) p.set(x + i, top + j, j < 2 || j >= long - 2 || ((j === 4 || j === long - 5) && i > 5 && i < w - 6) ? gilt : b.label);
+	for (let j = 0; j < long; j++) for (let i = 4; i < w - 4; i++) p.set(x + i, top + j, j < 2 || j >= long - 2 || (dressed && (j === 4 || j === long - 5) && i > 5 && i < w - 6) ? gilt : b.label);
 	// a small fleuron tooled at each end of the title, inside the double rule
-	for (const fy of [top + 8, top + long - 9]) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) + Math.abs(j) <= 2) p.set(x + Math.floor(w / 2) + i, fy + j, gilt);
+	if (dressed) for (const fy of [top + 8, top + long - 9]) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) + Math.abs(j) <= 2) p.set(x + Math.floor(w / 2) + i, fy + j, gilt);
 	// the tool, at the foot
 	const tool = TOOLS[b.id], cx = x + w / 2, cy = y + h - 25;
 	if (roomy) for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) if (tool(i, j)) p.set(cx + i, cy + j, gilt);
@@ -164,7 +165,7 @@ export const GIVERNY: Dialect = {
 	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark: true
 };
 /** Which colours the shelf is drawn in: the tansu's on a phone, the oak case's on a laptop. */
-export const shelfDialect = (cols: number): Dialect => (cols >= 76 ? LAMP : look()?.dialect ?? GIVERNY);
+export const shelfDialect = (cols: number): Dialect => look()?.dialect ?? (cols >= 76 ? LAMP : GIVERNY);
 
 /** Soft noise, the same each time for the same place: a few slow waves crossed. */
 const noise = (x: number, y: number, seed: number) =>
@@ -363,9 +364,64 @@ function tansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	else if (by + 1 < low.y + lower - 1) g.text(x0 + 2, by + 1, foot.note.slice(0, inner - 4), 4);
 }
 
+/** A laptop's tansu: the phone's cabinet laid on its side, one long bay with the painting behind the books and the
+ * lantern in its niche at the end, the crown and plate above, a band of drawers and the bonsai's cubby below. */
+function wideTansu(g: Grid, open: (id: string) => void, foot: Foot, moment: number) {
+	g.clear(s.ink, 0);
+	fittings();
+	const inner = Math.min(78, g.cols - 4), W = inner + 2, x0 = Math.floor((g.cols - W) / 2) + 1;
+	const crown = 4, band = g.rows >= 28 ? 4 : 3, bay = Math.min(19, g.rows - crown - band - 4);
+	const top = Math.max(0, Math.floor((g.rows - (crown + bay + band + 3)) / 2)), y1 = top + crown + 1, yBand = y1 + bay + 1, yFoot = yBand + band;
+	for (const x of [x0 - 1, x0 + inner]) post(g, { x, y: top, w: 1, h: yFoot + 1 - top });
+	// the crown, and the plate on it
+	rail(g, { x: x0 - 1, y: top, w: W, h: crown });
+	const c = new Plate(g, CW, CH, { x: x0, y: top, w: inner, h: crown });
+	const pw = 18 * CW, px = (x0 + Math.floor((inner - 18) / 2)) * CW, py = top * CH + 20;
+	for (let j = 0; j < 38; j++) for (let i = 0; i < pw; i++) { const edge = Math.min(i, j, pw - 1 - i, 37 - j); c.set(px + i, py + j, edge < 2 ? 0 : edge < 4 ? 5 : GILT); }
+	for (let i = (x0 - 1) * CW; i < (x0 - 1 + W) * CW; i++) { c.set(i, (top + crown) * CH - 4, LACQUER); c.set(i, (top + crown) * CH - 3, REVEAL); }
+	c.paint();
+	blackletter(g, { x: x0 + Math.floor((inner - 16) / 2), y: top + 1, w: 16 }, 'Library', 0);
+	// the bay: the painting behind the books, then the lantern's niche
+	const niche = 8, room = inner - niche - 1;
+	hollow(g, { x: x0, y: y1, w: room, h: bay }, true);
+	// the books at their own thickness, standing a little short of the bay, so the branch shows over and beside them
+	const widths = VOLUMES.map((b) => b.wide), tall = bay - (bay >= 16 ? 4 : 2);
+	let x = x0 + Math.max(1, Math.floor((room - widths.reduce((a, b) => a + b, 0)) / 3));
+	VOLUMES.forEach((b, n) => {
+		const fit = Math.ceil((Math.max(...b.lines.map((l) => l.length)) * CW + 72) / CH); // the title and the tool
+		const h = Math.min(tall, Math.max(fit, tall - b.short * 2));
+		const r = { x, y: y1 + bay - h, w: widths[n], h };
+		spine(g, r, b, true);
+		g.hit(r, () => open(b.id));
+		x += widths[n];
+	});
+	post(g, { x: x0 + room, y: y1, w: 1, h: bay });
+	const nr = { x: x0 + room + 1, y: y1, w: niche, h: bay };
+	hollow(g, nr);
+	andon(g, nr, moment, foot.light);
+	name(g, nr.x, nr.y, foot.act?.label ?? 'Log in');
+	g.hit(nr, foot.act?.tap ?? foot.tap);
+	rail(g, { x: x0 - 1, y: y1 - 1, w: W, h: 1 });
+	rail(g, { x: x0 - 1, y: y1 + bay, w: W, h: 1 });
+	// the band below: a drawer, the bonsai's cubby, a drawer carrying the keys
+	const cub = 14, side = Math.floor((inner - cub) / 2);
+	drawer(g, { x: x0, y: yBand, w: side, h: band }, 1, true);
+	hollow(g, { x: x0 + side, y: yBand, w: cub, h: band });
+	bonsai(g, { x: x0 + side, y: yBand, w: cub, h: band });
+	const dr = { x: x0 + side + cub, y: yBand, w: inner - side - cub, h: band };
+	drawer(g, dr, 0, true);
+	const right = dr.x + dr.w - 2 - (foot.label.length + 2), by = dr.y + Math.floor((band - 1) / 2);
+	button(g, s, right, by, foot.label);
+	g.hit({ x: right, y: by, w: foot.label.length + 2, h: 1 }, foot.tap);
+	if (foot.note && foot.note.length <= right - dr.x - 3) g.text(dr.x + 2, by, foot.note, 4, 0);
+	rail(g, { x: x0 - 1, y: yFoot, w: W, h: 1 });
+}
+
 export function shelf(g: Grid, open: (id: string) => void, foot: Foot, moment = 0) {
 	g.clear(s.ink, 0);
 	const wide = g.cols >= 76;
+	// a laptop gets the tansu laid long, in the painting's look; the oak case is left for when there is no look
+	if (wide && look()) return wideTansu(g, open, foot, moment);
 	// a phone gets the tansu, when the screen is tall enough for two bays of books
 	if (!wide && g.rows >= 34) return tansu(g, open, foot, moment);
 	const rows = wide ? [VOLUMES] : [VOLUMES.slice(0, 5), VOLUMES.slice(5)];
