@@ -208,6 +208,8 @@ export function dispatch(): Book {
 	/** the Tidy sheet: what the user chose for each row (else Rosemary's proposal), and which part is open */
 	let sheet: Record<string, string> = {};
 	let part: 'Tasks' | 'Waiting' | 'Finished' = 'Tasks';
+	/** the Tidy row opened to read in full */
+	let look = '';
 	let typing: { label: string; send: (text: string) => void } | null = null;
 
 	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
@@ -224,7 +226,7 @@ export function dispatch(): Book {
 	const pending = (h: Host) => { const done = h.store.get<Snapshot>('dispatch', 'now')?.handled ?? []; return Object.entries(h.store.all<Out>('dispatchout')).filter(([key, o]) => key.startsWith('r') && o.status === 'new' && !done.includes(key)).sort(([a], [b]) => a.localeCompare(b)).map(([, o]) => o); };
 	/** Away as the user last asked for it (still on its way), else as Rosemary reports it. */
 	const away = (h: Host, snap: Snapshot) => { const asked = pending(h).filter((o) => o.kind === 'away').pop(); return asked ? { on: asked.action === 'on', until: asked.until ?? '', asked: true } : { on: !!snap.away, until: '', asked: false }; };
-	const title = (snap: Snapshot, p: string) => snap.projects?.[p] ?? p;
+	const title = (snap: Snapshot, p: string) => snap.projects?.[p] ?? (p ? p[0].toUpperCase() + p.slice(1) : p);
 	const short = (snap: Snapshot, p: string) => (p ? title(snap, p) : 'Loose').split(/[ ,:(]/)[0];
 	const projectsOf = (snap: Snapshot) => Object.keys({ ...(snap.weights ?? {}), ...(snap.projects ?? {}) });
 	/** Sent and not yet taken up by Rosemary (the copy lists what the bridge has handed over). */
@@ -349,7 +351,7 @@ export function dispatch(): Book {
 	}
 
 	// ---- Tidy: everything old on one sheet, each with what to do with it, sent at once ------------------------
-	interface Line { id: string; kind: Choice['kind']; project: string; title: string; meta: string; opts: string[]; proposed: string }
+	interface Line { id: string; kind: Choice['kind']; project: string; title: string; meta: string; opts: string[]; proposed: string; more?: string[] }
 	const WORD: Record<string, string> = { keep: 'Keep', park: 'Park', drop: 'Drop', prioritise: 'Urgent', clear: 'Clear' };
 	const TONE: Record<string, number> = { keep: s.dim, park: 8, drop: s.accent, prioritise: s.accent, clear: 9 };
 	function lines(snap: Snapshot): Record<typeof part, Line[]> {
@@ -358,8 +360,9 @@ export function dispatch(): Book {
 		const pick = (id: string, opts: string[]) => { const c = clean.get(id); return c && opts.includes(c.proposed) ? c.proposed : 'keep'; };
 		const old = (id: string) => { const c = clean.get(id); return c?.age_days ? `${c.age_days}d . ` : ''; };
 		return {
-			Tasks: snap.tasks.filter((t) => t.status !== 'running').map((t) => ({ id: t.id, kind: 'task' as const, project: t.project, title: t.title, opts: ['keep', 'park', 'drop', 'prioritise'], proposed: pick(t.id, ['keep', 'park', 'drop']), meta: `${old(t.id)}${t.status}${t.priority ? ' . ' + t.priority : ''}${t.kind === 'you' ? ' . yours' : ''}${hint(t.id)}` })),
-			Waiting: snap.items.map((it) => ({ id: it.id, kind: 'question' as const, project: it.project || 'loose', title: it.text, opts: ['keep', 'clear'], proposed: pick(it.id, ['keep', 'clear']), meta: `${it.date} . ${it.type}${hint(it.id)}` })),
+			Tasks: snap.tasks.filter((t) => t.status !== 'running').map((t) => ({ id: t.id, kind: 'task' as const, project: t.project, title: t.title, opts: ['keep', 'park', 'drop', 'prioritise'], proposed: pick(t.id, ['keep', 'park', 'drop']), meta: `${t.id} . ${old(t.id)}${t.status}${t.priority ? ' . ' + t.priority : ''}${t.kind === 'you' ? ' . yours' : ''}${t.size ? ' . ' + t.size : ''}${t.model ? ' ' + t.model : ''}${t.note ? ' . ' + t.note : ''}${hint(t.id)}` })),
+			Waiting: snap.items.map((it) => ({ id: it.id, kind: 'question' as const, project: it.project || 'loose', title: it.text, opts: ['keep', 'clear'], proposed: pick(it.id, ['keep', 'clear']), meta: `${it.date} . ${it.type}${hint(it.id)}`,
+				more: [...(it.detail ? [it.detail] : []), ...(it.options?.length ? [`Options: ${it.options.join('; ')}`] : []), ...(it.default ? [`If left: ${it.default}`] : [])] })),
 			Finished: (snap.cleanup ?? []).filter((c) => c.id.startsWith('done-')).map((c) => ({ id: c.id, kind: 'tidy' as const, project: c.project || 'loose', title: c.title, opts: ['keep', 'clear'], proposed: c.proposed, meta: `${c.age_days}d . ${c.why}` }))
 		};
 	}
@@ -368,6 +371,20 @@ export function dispatch(): Book {
 		const sentIds = new Set(pending(h).filter((o) => o.kind === 'tidy').flatMap((o) => (o.choices ?? []).map((c) => c.id)));
 		const chosen = (l: Line) => sheet[l.id] ?? l.proposed;
 		const changes = (Object.values(all).flat()).filter((l) => !sentIds.has(l.id) && chosen(l) !== 'keep');
+		const open_ = Object.values(all).flat().find((l) => l.id === look);
+		if (open_) {
+			// one row read in full: its whole text, what Rosemary says of it, and its choices as buttons
+			const act = chosen(open_), gone = sentIds.has(open_.id);
+			const tall = 2 * Math.ceil(open_.opts.length / 4) + 1;
+			if (!gone) k.row(g, h, { x: r.x, y: r.y + r.h - tall, w: r.w, h: tall }, open_.opts.map((o) => ({ label: WORD[o], on: act === o, tap: () => { sheet[open_.id] = o; look = ''; } })));
+			k.flow(g, h, { ...r, h: r.h - tall - 1 }, 'look', [
+				{ text: `${title(snap, open_.project)}${gone ? ' . sent' : act !== 'keep' ? ' . ' + WORD[act] : ''}`, ink: s.accent },
+				{ text: open_.title, gap: true },
+				...(open_.more ?? []).map((m) => ({ text: m, ink: s.dim, gap: true })),
+				{ text: open_.meta, ink: s.dim, gap: true }
+			]);
+			return;
+		}
 		let y = r.y;
 		// the parts, each with how many it holds
 		let x = r.x;
@@ -399,15 +416,21 @@ export function dispatch(): Book {
 		else if (!changes.length) g.text(r.x, foot, sentIds.size ? `${sentIds.size} sent, for Rosemary's next look` : 'Tap a row to change what happens to it.', sentIds.size ? s.good : s.dim);
 		const list = { x: r.x, y, w: r.w, h: foot - y - 1 };
 		if (!shown.length) return void g.text(r.x, y, 'Nothing here.', s.dim);
-		const [from, to] = k.pager(g, h, list, 'tidy', shown.length, 2);
+		// each row: the whole title over up to three lines, then what it is and what is suggested; the choice at the
+		// right is tapped round its options, the text opens the row to read in full
+		const tall = 4, [from, to] = k.pager(g, h, list, 'tidy', shown.length, tall);
 		shown.slice(from, to).forEach((l, i) => {
-			const yy = list.y + i * 2, gone = sentIds.has(l.id), act = chosen(l), word = gone ? 'sent' : WORD[act];
-			const label = `${only ? '' : short(snap, l.project) + ': '}${l.title}`;
-			g.text(r.x, yy, (label.length > r.w - 9 ? label.slice(0, r.w - 10) + '~' : label), gone ? s.dim : s.ink);
+			const yy = list.y + i * tall, gone = sentIds.has(l.id), act = chosen(l), word = gone ? 'sent' : WORD[act];
+			const text = wrap(`${only ? '' : short(snap, l.project) + ': '}${l.title}`, r.w - 9);
+			if (text.length > 2) text[1] = text[1].slice(0, r.w - 11) + '~';
+			text.slice(0, 2).forEach((t, j) => g.text(r.x, yy + j, t, gone ? s.dim : s.ink));
 			if (act !== 'keep' && !gone) g.fill({ x: r.x + r.w - 8, y: yy, w: 8, h: 1 }, ' ', 5, TONE[act]);
+			else if (!gone) g.text(r.x + r.w - 8, yy, '[', s.rule), g.text(r.x + r.w - 1, yy, ']', s.rule);
 			g.text(r.x + r.w - 7, yy, word, act !== 'keep' && !gone ? 5 : s.dim, act !== 'keep' && !gone ? TONE[act] : undefined);
-			g.text(r.x + 1, yy + 1, `${sheet[l.id] === undefined && act !== 'keep' ? 'suggested . ' : ''}${l.meta}`.slice(0, r.w - 1), s.dim);
-			if (!gone) g.hit({ x: r.x, y: yy, w: r.w, h: 2 }, () => { sheet[l.id] = l.opts[(l.opts.indexOf(act) + 1) % l.opts.length]; h.redraw(); });
+			const meta = yy + Math.min(2, text.length);
+			g.text(r.x + 1, meta, `${sheet[l.id] === undefined && act !== 'keep' ? 'suggested . ' : ''}${l.meta}`.slice(0, r.w - 1), s.dim);
+			g.hit({ x: r.x, y: yy, w: r.w - 9, h: tall - 1 }, () => { look = l.id; k.turn('look'); h.redraw(); });
+			if (!gone) g.hit({ x: r.x + r.w - 9, y: yy, w: 9, h: 2 }, () => { sheet[l.id] = l.opts[(l.opts.indexOf(act) + 1) % l.opts.length]; h.redraw(); });
 		});
 	}
 
@@ -541,7 +564,7 @@ export function dispatch(): Book {
 		const snap = h.store.get<Snapshot>('dispatch', 'now');
 		const wide = g.cols >= 76;
 		const w = Math.min(wide ? 96 : 56, g.cols - 4), x = Math.floor((g.cols - w) / 2);
-		const inner = keyOpen ? () => { keyOpen = false; } : project && tab === 'Garden' ? () => { project = ''; task = ''; } : open ? () => { open = ''; } : task ? () => { task = ''; } : null;
+		const inner = keyOpen ? () => { keyOpen = false; } : look && tab === 'Tidy' ? () => { look = ''; } : project && tab === 'Garden' ? () => { project = ''; task = ''; } : open ? () => { open = ''; } : task ? () => { task = ''; } : null;
 		corner(g, s, x, 1, () => { project = open = task = ''; h.go('shelf'); }, inner ? { label: '< Back', tap: inner } : undefined);
 		const p = pic(g);
 		big(p, x * CW, 3 * CH, 'Dispatch', 2);
@@ -595,7 +618,7 @@ export function dispatch(): Book {
 		const bottom = g.rows - 3;
 		status(g, h, snap, x + w - 9, 3);
 		// mountains in ink wash under the title, where the page is tall enough
-		if (g.rows >= 34) y += band(g, h, 'mountains', mountains(), (x - 1) * CW, y, (w + 2) * CW, 3);
+		if (g.rows >= 34 && !(tab === 'Tidy' && !wide)) y += band(g, h, 'mountains', mountains(), (x - 1) * CW, y, (w + 2) * CW, 3);
 		if (wide) {
 			// the garden always open on the left; the scroll head and the tab on the right
 			const half = Math.floor((w - 4) / 2);
@@ -647,7 +670,7 @@ export function dispatch(): Book {
 				if (all) g.text(at + 4, y, t, t === 'Decide' ? s.accent : s.ink);
 			}
 			name(g, at + 1, y, t);
-			g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, () => { tab = t; project = open = task = ''; keyOpen = false; h.redraw(); });
+			g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, () => { tab = t; project = open = task = look = ''; keyOpen = false; h.redraw(); });
 		});
 	}
 
