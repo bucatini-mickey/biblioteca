@@ -59,7 +59,7 @@ export function banner(g: Grid, s: Dialect, id: string, x: number, y: number, w:
 	return y + rows;
 }
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 /** The colour an ink shows: the palette's, a darker step of one, or the picture cube's. */
 function inkRgb(i: number, palette: readonly string[]): number[] {
@@ -68,7 +68,7 @@ function inkRgb(i: number, palette: readonly string[]): number[] {
 	return rgb(CUBE[i - PICTURE]);
 }
 /** For a colour: the nearest ink, the ink on the far side of it, and how far along between them the colour lies. */
-function mixer(palette: readonly string[]) {
+export function mixer(palette: readonly string[]) {
 	const memo = new Map<string, [number, number, number]>();
 	return (hex: string): [number, number, number] => {
 		let m = memo.get(hex);

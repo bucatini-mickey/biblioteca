@@ -6,8 +6,8 @@
 import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
 import { STYLE } from '../books/style.ts';
-import { nearestInk, bannerPixels } from '../books/banner.ts';
-import { look, askedLook, lay, scene, inkFor, LOOKS, grain as woodgrain } from './looks.ts';
+import { nearestInk, bannerPixels, mixer } from '../books/banner.ts';
+import { look, askedLook, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
 import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
 const s = LAMP;
@@ -635,15 +635,17 @@ function stile(g: Grid, r: Rect, left: boolean) {
 }
 
 /** Worm's Head as an old print: sepia ink on cream, the sun touched in by hand in red, in a mat and a thin gilt
- * frame, hung on the back of the bay. Returns nothing; draws over what is there. */
-function print(g: Grid, r: Rect) {
+ * frame, hung on the back of the bay. Or (`colour`, for the tansu) the painting in its own greens and sea blue, in
+ * black lacquer with a gold lip on a washi mat. Draws over what is there. */
+function print(g: Grid, r: Rect, colour = false) {
 	const px = bannerPixels('reel');
 	if (!px.length) return;
 	const room = r.w * CW - 16, k = Math.max(1, Math.min(3, Math.floor(room / 96), Math.floor((r.h * CH - 16) / 24)));
 	const pw = 96 * k, ph = 24 * k, mat = Math.max(4, k * 3), fw = pw + mat * 2 + 4, fh = ph + mat * 2 + 4;
 	const fx = r.x * CW + Math.floor((r.w * CW - fw) / 2), fy = r.y * CH + Math.floor((r.h * CH - fh) / 2);
 	const p = new Plate(g, CW, CH, r);
-	const pal = STUDY.palette;
+	const pal = colour ? TANSU.palette : STUDY.palette, mix = mixer(pal);
+	const FRAME = colour ? [0, 6, 0, 4] : [7, 6, 7, 5];
 	const SEPIA = ['#1c120a', '#3a2616', '#5e4228', '#8a6a46', '#b49a74', '#d8c6a2', '#f3e8cf'].map((h) => nearestInk(h, pal));
 	const RED = nearestInk('#a33a28', pal), PINK = nearestInk('#d8a088', pal);
 	// the shadow it casts, the frame, the mat
@@ -651,7 +653,7 @@ function print(g: Grid, r: Rect) {
 		const x = fx + i, y = fy + j;
 		if (i >= fw || j >= fh) { if (i > 2 && j > 2) p.set(x, y, 0); continue; }
 		const e = Math.min(i, j, fw - 1 - i, fh - 1 - j);
-		p.set(x, y, e === 0 ? 7 : e === 1 ? 6 : e === 2 ? 7 : 5);
+		p.set(x, y, FRAME[Math.min(3, e)]);
 	}
 	const ix = fx + 2 + mat, iy = fy + 2 + mat;
 	for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
@@ -660,7 +662,10 @@ function print(g: Grid, r: Rect) {
 		const [cr, cg, cb] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 		const lum = (0.3 * cr + 0.59 * cg + 0.11 * cb) / 255, th = dither(x, y);
 		let ink: number;
-		if (cr - cb > 40) ink = lum > 0.5 ? PINK : RED;
+		if (colour) {
+			const [a, b, t] = mix(day(x / pw, y / ph, pw));
+			ink = t > th ? b : a;
+		} else if (cr - cb > 40) ink = lum > 0.5 ? PINK : RED;
 		else if (cr - cb > 14) ink = th < 0.5 ? PINK : SEPIA[5];
 		// an etching's blacks are never quite black: the tones lifted a little toward the paper
 		else { const v = Math.min(SEPIA.length - 1, Math.max(0, (0.15 + lum * 0.85) * (SEPIA.length - 1) + th - 0.5)); ink = SEPIA[Math.round(v)]; }
@@ -668,8 +673,47 @@ function print(g: Grid, r: Rect) {
 	}
 	// the nail it hangs from, and the cord up to it
 	const nx = fx + Math.floor(fw / 2), ny = fy - 6;
-	if (ny > r.y * CH) { for (let t = 0; t <= 6; t++) { p.set(nx - 12 + t * 2, ny + t, 7); p.set(nx + 12 - t * 2, ny + t, 7); } p.set(nx, ny - 1, 6); p.set(nx, ny, 8); }
+	if (ny > r.y * CH) { for (let t = 0; t <= 6; t++) { p.set(nx - 12 + t * 2, ny + t, colour ? 3 : 7); p.set(nx + 12 - t * 2, ny + t, colour ? 3 : 7); } p.set(nx, ny - 1, 6); p.set(nx, ny, 8); }
 	p.paint();
+}
+
+/** Worm's Head on a summer day, for the tansu's picture: blue sky and a cloud, the sea, the Head lying out on it
+ * green on top over grey rock (the inner head, the low causeway, Devil's Bridge, the outer head), and the down in
+ * the foreground with gorse and thrift in the grass. u and v run 0 to 1 across and down; `w` is the width in
+ * pixels, for flecks to be a pixel wide whatever the size. */
+function day(u: number, v: number, w: number): string {
+	const H = 0.5; // the horizon
+	const hash = (a: number, b: number) => ((((Math.round(a * w) * 73856093) ^ (Math.round(b * w) * 19349663)) >>> 0) % 1000) / 1000;
+	const mixc = (a: string, b: string, t: number) => toHex(hexRgb(a).map((x, i) => x + (hexRgb(b)[i] - x) * Math.max(0, Math.min(1, t))));
+	// the down in the foreground, falling from the left
+	const down = 0.72 + u * 0.5 + 0.03 * Math.sin(u * 19);
+	if (v > down) {
+		const k = hash(u, v);
+		if (k < 0.02) return '#e8c43a'; // gorse
+		if (k < 0.03) return '#e7a0b4'; // thrift
+		return mixc('#7aa64a', '#3f6a2e', (v - down) * 6 + (k < 0.3 ? 0.2 : 0));
+	}
+	// the Head: its ridge height along u, above the horizon
+	const hump = (c: number, r: number, h: number) => (Math.abs(u - c) < r ? h * Math.sqrt(1 - ((u - c) / r) ** 2) : 0);
+	const top = Math.max(hump(0.5, 0.15, 0.2), hump(0.66, 0.05, 0.05), hump(0.74, 0.05, 0.08), hump(0.85, 0.08, 0.14), u > 0.36 && u < 0.93 ? 0.025 : 0);
+	if (v <= H && v > H - top) {
+		const depth = (v - (H - top)) / Math.max(0.01, top);
+		if (depth < 0.55) return mixc('#9cc062', '#5f8a3e', depth * 1.8 + (hash(u, v) < 0.15 ? 0.3 : 0));
+		return mixc('#9a9488', '#5e584e', (depth - 0.55) * 2.2);
+	}
+	if (v > H) {
+		// the sea, deeper out, a fleck of light on it here and there, surf at the foot of the Head
+		const k = hash(u, v);
+		if (top > 0 && v - H < 0.025 && k < 0.5) return '#e8f2f4';
+		if (k < 0.012 && v - H > 0.03) return '#9fd0ea';
+		return mixc('#2c6aa6', '#3f8fc0', (v - H) * 3);
+	}
+	// the sky, a soft sun, a cloud
+	const sun = Math.hypot((u - 0.2) * 4, v - 0.14);
+	if (sun < 0.06) return '#fff6c8';
+	const cloud = Math.hypot((u - 0.72) * 3.2, (v - 0.18) * 2.4) < 0.18 || Math.hypot((u - 0.78) * 3.2, (v - 0.13) * 2.4) < 0.14;
+	if (cloud) return v > 0.2 ? '#dfe8ee' : '#ffffff';
+	return mixc('#4f8fd0', '#bfe0f4', v / H);
 }
 
 /** A card-catalogue drawer: walnut, a brass frame holding a card (a tap on the card does what it says), a cup pull. */
@@ -724,6 +768,7 @@ function lampNiche(g: Grid, r: Rect, foot: Foot, moment: number, dress: Dress) {
 	const reach = 70 + FLAME[moment % FLAMES][2] * 3;
 	const p = walnut(g, r, r.x + 17, true);
 	glow(p, r, (r.x + r.w / 2) * CW, (r.y + r.h) * CH - dress.flame, reach, foot.light ?? 'lit');
+	dress.panel?.(p, r, 2);
 	p.paint();
 	dress.lamp(g, r, moment, foot.light ?? 'lit');
 	name(g, r.x, r.y, foot.act?.label ?? 'Log in');
@@ -731,9 +776,10 @@ function lampNiche(g: Grid, r: Rect, foot: Foot, moment: number, dress: Dress) {
 }
 
 /** The back of a bay, the lamp's light reaching into it from the side it stands on (if it does). */
-function bayBack(g: Grid, r: Rect, seed: number, light?: { x: number; y: number; reach: number; how: 'out' | 'lit' | 'low' }) {
+function bayBack(g: Grid, r: Rect, seed: number, light?: { x: number; y: number; reach: number; how: 'out' | 'lit' | 'low' }, dress: Dress = dressed()) {
 	const p = walnut(g, r, seed, true);
 	if (light) glow(p, r, light.x, light.y, light.reach, light.how);
+	dress.panel?.(p, r, seed);
 	// the shadow the board above throws
 	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) for (let j = 0; j < 6; j++) if (j < 3 || dither(i, j) < 0.5) p.set(i, r.y * CH + j, 0);
 	p.paint();
@@ -750,12 +796,14 @@ interface Dress {
 	picture: (g: Grid, r: Rect) => void;
 	drawer: (g: Grid, r: Rect, card?: { text: string; tap?: () => void; ink?: number }) => void;
 	seal?: boolean;
+	/** what is painted on the back panels of the bays, under the books */
+	panel?: (p: Plate, r: Rect, seed: number) => void;
 }
 const WALNUT: Dress = { dialect: STUDY, flame: 62, lamp: (g, r, m, l) => lamp(g, r, m, l, false, [8, 6, 7]), picture: print, drawer: catalogue };
 
 /**
- * The tansu: the same plain case in dark keyaki, a paper lantern (andon) in the niche, Van Gogh's Almond Blossom
- * hung once between the shelves in a black lacquer frame, and tansu drawers with iron ring pulls and paper tags.
+ * The tansu: the same plain case in dark keyaki, a paper lantern (andon) in the niche, almond blossom painted on
+ * the panels, Worm's Head in colour in a black lacquer frame, and tansu drawers with iron ring pulls and paper tags.
  * The same slots as the walnut study, so everything drawn for one is drawn for the other.
  */
 export const TANSU: Dialect = {
@@ -765,30 +813,37 @@ export const TANSU: Dialect = {
 	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 6, wall: 0, dark: true
 };
 
-/** Almond Blossom, framed: the painting's sky in its short strokes, the branch across it, in black lacquer with a
- * gold lip, hung on a cord. */
-function blossom(g: Grid, r: Rect) {
-	const l = LOOKS.find((k) => k.name === 'blossom');
-	if (!l) return;
-	const pr = { x: r.x + 3, y: r.y + 1, w: r.w - 6, h: Math.max(2, r.h - 2) };
-	const q = lay(g, pr, l.back, 41, TANSU.palette);
-	scene(q, pr, l, TANSU.palette);
-	q.paint();
-	const p = new Plate(g, CW, CH, r);
-	const x0 = pr.x * CW, y0 = pr.y * CH, x1 = (pr.x + pr.w) * CW - 1, y1 = (pr.y + pr.h) * CH - 1;
-	for (let k = 1; k <= 5; k++) {
-		const ink = k === 1 ? 6 : k === 5 ? 0 : k === 2 ? 0 : 1;
-		for (let x = x0 - k; x <= x1 + k; x++) { p.set(x, y0 - k, ink); p.set(x, y1 + k, ink); }
-		for (let y = y0 - k; y <= y1 + k; y++) { p.set(x0 - k, y, ink); p.set(x1 + k, y, ink); }
-	}
-	// the shadow below and to the right
-	for (let x = x0 - 2; x <= x1 + 8; x++) for (let k = 6; k <= 8; k++) p.set(x, y1 + k, 0);
-	for (let y = y0 - 2; y <= y1 + 8; y++) for (let k = 6; k <= 8; k++) p.set(x1 + k, y, 0);
-	// the cord up to its nail
-	const nx = Math.round((x0 + x1) / 2), ny = r.y * CH + 3;
-	for (let t = 0; t <= y0 - 6 - ny; t++) { p.set(nx - Math.round((t * 14) / Math.max(1, y0 - 6 - ny)), ny + t, 7); p.set(nx + Math.round((t * 14) / Math.max(1, y0 - 6 - ny)), ny + t, 7); }
-	p.set(nx, ny - 1, 6); p.set(nx, ny, 8);
-	p.paint();
+/** Almond blossom painted on the panels, as on a lacquered screen: a branch reaching in from the top corner of each
+ * bay, twigs off it, the flowers pale and few. Low in tone on the dark keyaki, so it is there when looked for. */
+function blossomPanel(p: Plate, r: Rect, seed: number) {
+	const x0 = r.x * CW, y0 = r.y * CH, w = r.w * CW, h = r.h * CH;
+	let n = seed * 2654435761 >>> 0;
+	const rnd = () => ((n = (n * 1664525 + 1013904223) >>> 0) / 4294967296);
+	const flower = (fx: number, fy: number) => {
+		const k = rnd();
+		if (k > 0.8) { p.set(fx, fy, 9); p.set(fx, fy - 1, 9); p.set(fx + 1, fy - 1, 9); return; } // a bud, still red
+		// five petals round a gold eye, the upper ones catching the light
+		for (const [i, j] of [[0, -2], [-1, -2], [-2, 0], [-2, -1], [2, 0], [2, -1], [-1, 2], [-2, 1], [1, 2], [2, 1], [1, -2]]) p.set(fx + i, fy + j, j < 0 ? 4 : 3);
+		for (const [i, j] of [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) p.set(fx + i, fy + j, 3);
+		p.set(fx, fy, 6);
+	};
+	const branch = (x: number, y: number, a: number, len: number, thick: number, depth: number) => {
+		for (let t = 0; t < len; t++) {
+			a += (rnd() - 0.5) * 0.18;
+			x += Math.cos(a); y += Math.sin(a);
+			const bx = Math.round(x), by = Math.round(y);
+			if (bx < x0 || bx >= x0 + w || by < y0 || by >= y0 + h) return;
+			for (let k = 0; k < thick; k++) p.set(bx, by + k, 0);
+			if (depth > 0 && t > 10 && rnd() < 0.035) branch(x, y, a + (rnd() < 0.5 ? -0.9 : 0.7), len * 0.4, Math.max(1, thick - 1), depth - 1);
+			if (t > 8 && rnd() < (depth === 0 ? 0.09 : 0.025)) flower(bx + Math.round((rnd() - 0.5) * 8), by + Math.round((rnd() - 0.5) * 8));
+		}
+		flower(Math.round(x), Math.round(y));
+	};
+	// from the left top corner or the right, alternately, reaching across and a little down
+	const left = seed % 2 === 1;
+	branch(left ? x0 : x0 + w - 1, y0 + 8 + Math.floor(rnd() * 10), left ? 0.25 : Math.PI - 0.25, Math.min(w * 0.7, 200), 2, 2);
+	// a wide bay has room for a second, from the other side and lower
+	if (w > 360) branch(left ? x0 + w - 1 : x0, y0 + 20 + Math.floor(rnd() * 12), left ? Math.PI - 0.35 : 0.35, Math.min(w * 0.4, 180), 2, 2);
 }
 
 /** A tansu drawer: keyaki, iron corner plates, an iron ring pull (kan) on its plate; a paper tag tied above it
@@ -829,7 +884,7 @@ function tansuDrawer(g: Grid, r: Rect, card?: { text: string; tap?: () => void; 
 	q.paint();
 }
 
-const TANSU_DRESS: Dress = { dialect: TANSU, flame: 40, lamp: (g, r, m, l) => andon(g, r, m, l, false), picture: blossom, drawer: tansuDrawer, seal: true };
+const TANSU_DRESS: Dress = { dialect: TANSU, flame: 40, lamp: (g, r, m, l) => andon(g, r, m, l, false), picture: (g, r) => print(g, r, true), drawer: tansuDrawer, seal: true, panel: blossomPanel };
 /** How the study is dressed: the tansu when asked for (?look=tansu), else walnut. */
 const dressed = (): Dress => (askedLook() === 'tansu' ? TANSU_DRESS : WALNUT);
 
