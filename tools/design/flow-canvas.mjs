@@ -3,7 +3,7 @@ import { BOOKS } from './flow-books.mjs';
 import { H, frame, esc, ico } from './flow-kit.mjs';
 import { looks } from './flow-looks.mjs';
 import { looks2 } from './flow-looks2.mjs';
-import { looks3, looks4, looks5, CHOSEN } from './flow-looks3.mjs';
+import { looks3, looks4, looks5, CHOSEN, finalLooks, finalSpec, FINAL } from './flow-looks3.mjs';
 
 const OUT = new URL('../../out/flow-canvas/project/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -64,7 +64,7 @@ function widgets() {
 	const chk = (l, on) => `<div style="display: flex; gap: 8px; align-items: center; font-size: 14px; ${on ? 'color: #8a8274; text-decoration: line-through' : ''}"><span style="width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid #a8322a; background: ${on ? '#a8322a' : 'transparent'}; flex: none"></span>${l}</div>`;
 	return wrap('Android widgets', W, HH, 'family=Limelight', `<div style="width: 390px; height: 844px; box-sizing: border-box; background: linear-gradient(170deg, #2c4a44, #1b2a33 60%, #261c2a); padding: 46px 14px 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
 <div style="color: #f2efe6; font-family: 'Inter', sans-serif"><div style="font-size: 56px; font-weight: 300; line-height: 1">9:41</div><div style="font-size: 14px; opacity: .85">Tuesday 15 December</div></div>
-${box(head('Commonplace · Today', '#a8322a') + chk('Reply to the builder', 1) + chk('Draw the Sylva cover device', 0) + chk('Answer the Dispatch questions', 0) + chk('Plan tomorrow', 0) + `<div style="font-size: 12px; color: #6a6254">3 of 7 · tap to add</div>`)}
+${box(head('Taccuino · Today', '#a8322a') + chk('Reply to the builder', 1) + chk('Draw the Sylva cover device', 0) + chk('Answer the Dispatch questions', 0) + chk('Plan tomorrow', 0) + `<div style="font-size: 12px; color: #6a6254">3 of 7 · tap to add</div>`)}
 <div style="display: flex; gap: 12px">
 ${box(head('Dispatch', '#b8371f') + `<div style="font-family: 'Shippori Mincho', serif; font-size: 30px; line-height: 1">2</div><div style="font-size: 13px">wait on you</div><div style="font-size: 12px; color: #6a6254">Art tab: Atelier or art/?</div><div style="display: flex; gap: 4px"><span style="font-size: 12px; border: 1px solid #b8371f; color: #b8371f; border-radius: 999px; padding: 2px 8px">Atelier</span><span style="font-size: 12px; border: 1px solid #c9c0ae; border-radius: 999px; padding: 2px 8px">art/</span></div>`, 'flex: 1')}
 <div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
@@ -181,9 +181,19 @@ for (const L of R5.out) {
 	if (L.sid === 'Cover') notes[`${L.book.id}_r5_${L.li}`] = { x, y: L5Y + HH + 40, w: 2 * W + 40, page: L.book.id, fill: 'green', text: `${L.li + 1}. ${L.look.name}\n\n${L.look.note}` };
 }
 for (const id of Object.keys(R5.heads)) { const b = BOOKS.find((x) => x.id === id); notes[`${id}_r5Title`] = { x: 0, y: L5Y - 300, text: `${b.name}: round 5`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: id }; notes[`${id}_r5Head`] = { x: 0, y: L5Y - 200, w: 2 * W + 40, page: id, fill: 'blue', text: `After your notes\n\n${R5.heads[id]}` }; }
+// ---- the final page: each book's chosen cover over its key screen ----
+for (const L of finalLooks()) {
+	const x = L.li * (W + 80), y = L.sid === 'Cover' ? 0 : HH + 260;
+	put(L.file, L.html, { x, y, w: W, h: HH, title: `${L.look.rename || L.book.name} · final · ${L.sid === 'Cover' ? 'cover' : L.sid}`, page: 'final', is_interactive: true });
+	if (L.sid !== 'Cover') notes[`final_${L.book.id}`] = { x, y: y + HH + 40, w: W, page: 'final', fill: 'teal', text: `${L.look.rename || L.book.name}: ${L.look.name}\n\n${L.look.note}` };
+}
+notes.final_title = { x: 0, y: -300, text: 'The final looks', kind: 'title1', maxW: 7 * (W + 80), page: 'final' };
+notes.final_how = { x: 0, y: -200, w: 2 * W + 80, page: 'final', fill: 'blue', text: 'Chosen\n\nOne look per book: its cover above, its busiest page below. The colours, fonts and picture sizes are in tools/design/looks.json and LOOKS.md in the repo. Every banner here is a stand-in drawn in code; the drawing list says what to draw in the Atelier.' };
+writeFileSync(OUT + '../looks.json', JSON.stringify(finalSpec(), null, 1));
 for (const [id, text] of Object.entries(CHOSEN)) notes[`${id}_chosen`] = { x: 2 * W + 80, y: L2Y - 200, w: 2 * W + 40, page: id, fill: 'teal', text: `Chosen so far\n\n${text}` };
 for (const [f, html] of Object.entries(files)) writeFileSync(OUT + f, html);
-const idx = { ...live, launch: { view: 'canvas', page: 'library' }, boards, order, notes, noteOrder: Object.keys(notes) };
+const pages = (live.pages || []).filter((p) => p.id !== 'final').map((p) => p.id === 'commonplace' ? { ...p, name: 'Taccuino (the Commonplace)' } : p); pages.splice(1, 0, { id: 'final', name: 'Final looks' });
+const idx = { ...live, pages, launch: { view: 'canvas', page: 'final' }, boards, order, notes, noteOrder: Object.keys(notes) };
 writeFileSync(OUT + 'canvas.json', JSON.stringify(idx, null, 1));
 const gone = Object.keys(live.boards).filter((f) => !boards[f]);
 writeFileSync(OUT + '../gone.json', JSON.stringify(gone));

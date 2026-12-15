@@ -1,7 +1,8 @@
 // Round three: leather for the Breviary, names for the Commonplace, a Reel less Hollywood.
 import { BOOKS } from './flow-books.mjs';
-import { grid, rng, mk } from './flow-looks.mjs';
-import { ART2, makeLook, mix } from './flow-looks2.mjs';
+import { grid, rng, mk, LOOKS } from './flow-looks.mjs';
+const LOOKS_ = Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.looks[0]])), LOOKS_ALL = Object.fromEntries(Object.entries(LOOKS).map(([k, v]) => [k, v.looks]));
+import { ART2, makeLook, mix, R2 } from './flow-looks2.mjs';
 
 // leather: a grain from SVG noise, a soft light from the top left
 const grain = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 -.12"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`);
@@ -163,7 +164,7 @@ export function looks4() {
 
 export const CHOSEN = {
 	dispatch: 'Round 2: Sumi, new stones.', sylva: 'Round 2: Herbarium, new plate.', cellarium: 'Round 2, 1: Cellar + sage.', rosetta: 'Round 2, 3: Phrasebook.',
-	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Silence. Picture: Worm’s Head with reeds, round 5 below (Swansea Bay in round 4 as the fallback).',
+	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Round 5, 2: Silence, Worm’s Head with a red sun.',
 };
 
 export function looks3() {
@@ -173,4 +174,32 @@ export function looks3() {
 		spec.looks.forEach((L, li) => out.push(...makeLook(b0, L, li, `${b0.file}-R3-${li + 1}`, spec.page, spec.covers ? ['Cover'] : undefined)));
 	}
 	return { out, heads };
+}
+
+// ---- the final looks: one per book ----
+export const FINAL = [
+	['dispatch', R2.dispatch.looks[0], 'Task'],
+	['sylva', R2.sylva.looks[0], 'Species'],
+	['horarium', R3.horarium.looks[1], 'Work'],
+	['cellarium', R2.cellarium.looks[0], 'Recipe'],
+	['commonplace', R3.commonplace.looks[1], 'Today'],
+	['reel', R5.reel.looks[1], 'Home'],
+	['rosetta', R2.rosetta.looks[2], 'Study'],
+];
+export function finalLooks() {
+	const out = [];
+	FINAL.forEach(([id, L, page], i) => { const b0 = BOOKS.find((b) => b.id === id); out.push(...makeLook(b0, L, i, `Final-${b0.file}`, page)); });
+	return out;
+}
+// the spec a build reads: name, fonts, colour tokens, the pictures to draw
+export function finalSpec() {
+	return FINAL.map(([id, L, page]) => {
+		const b0 = BOOKS.find((b) => b.id === id);
+		const L1 = L.from === 'keep' ? LOOKS_[id] : L.from !== undefined ? LOOKS_ALL[id][L.from] : null;
+		const t = L.t || (L1 && L1.keep ? { ...b0.t } : L1.t);
+		const pick = ['bg', 'surface', 'ink', 'ink2', 'line', 'accent', 'onAccent', 'accent2', 'danger', 'cloth', 'clothInk', 'gilt', 'title', 'titleW', 'ui', 'bookTitle', 'bookBody', 'radius'];
+		const tokens = Object.fromEntries(pick.filter((k) => t[k] !== undefined).map((k) => [k, t[k]]));
+		if (t.clothCss) tokens.binding = 'leather';
+		return { id, file: b0.file, name: L.rename || b0.name, look: L.name, note: L.note, fonts: L.fonts || (L1 && L1.keep ? b0.fonts : L1?.fonts) || b0.fonts, coverLine: L.line, coverSub: L.sub, keyPage: page, banner: { art: L.art, size: '96x24' }, coverDevice: { from: 'banner', x: L.devX ?? 10, size: '24x24' }, tokens };
+	});
 }

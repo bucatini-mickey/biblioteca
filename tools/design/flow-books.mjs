@@ -102,7 +102,7 @@ export const horarium = {
 		{ id: 'Cover', kind: 'cover', body: (h, b) => cover(b, 'A book of hours: the day’s work and the evening’s practice', 'Liber horarum'), does: 'Cover.', taps: 'Open → Contents.' },
 		{ id: 'Contents', kind: 'contents', body: (h, b) => contents(b, [['The day’s work', 'chores by the hour', 'Work', 3], ['Sit', 'the practice', 'Sit', 4], ['In practice', 'hands-free', 'Running', 5]], 'Work by day, practice by night'), does: 'Contents.', taps: 'A chapter → its page.' },
 		{ id: 'Work', tabs: [['Today', 'Work'], ['Week', 'Work'], ['Sit', 'Sit']], tab: 'Today', kicker: 'Tuesday · Terce', h1: 'The hours', banner: 'Three windows filling with light · 8-bit, 72×24', bh: 80,
-			body: (h) => h.sec('Lauds', '2 of 3') + h.check('Water the plants', 1) + h.check('Empty the dishwasher', 1) + h.check('Stretch, 5 min', 0) + h.sec('Sext') + h.check('Walk', 0, '30 min') + h.sec('Vespers') + h.check('Tidy the desk', 0) + h.check('Plan tomorrow', 0, '→ Commonplace'),
+			body: (h) => h.sec('Lauds', '2 of 3') + h.check('Water the plants', 1) + h.check('Empty the dishwasher', 1) + h.check('Stretch, 5 min', 0) + h.sec('Sext') + h.check('Walk', 0, '30 min') + h.sec('Vespers') + h.check('Tidy the desk', 0) + h.check('Plan tomorrow', 0, '→ Taccuino'),
 			does: 'Chores by the hour they belong to.', taps: 'Tick → the window fills. Hold → move or skip.' },
 		{ id: 'Sit', tabs: [['Today', 'Work'], ['Week', 'Work'], ['Sit', 'Sit']], tab: 'Sit', kicker: 'By night', h1: 'Practice', sub: 'A body staying strong as it ages', banner: 'Incense in its bowl · 8-bit, 16×48 on a dark band', bh: 80,
 			body: (h) => h.card(`<div style="font-family: ${h.t.title}; font-style: italic; font-size: 19px; text-align: center">Not the wind, not the flag.</div><div style="font-family: ${h.t.ui}; font-size: 12px; text-align: center; color: ${h.t.ink2}">Mumonkan 29</div>`) + h.sec('Stage') + h.chips(['Gentle', 'Steady', 'Strong'], 1) + h.row('Wake up', '6 moves · 8 min', '', { chev: 1 }) + h.row('The core', 'curl-up, side plank, bird dog', '', { chev: 1 }) + h.row('Knees and balance', '7 moves', '', { chev: 1 }) + h.btn('Start', 'pri'),
@@ -152,7 +152,7 @@ const comT = base({
 });
 const comTabs = [['Today', 'Today'], ['ASAP', 'Asap'], ['Later', 'Later'], ['Notes', 'Chapter']];
 export const commonplace = {
-	id: 'commonplace', file: 'Commonplace', name: 'The Commonplace', fonts: 'family=IM+Fell+English:ital@0;1', t: comT, coverSize: 46,
+	id: 'commonplace', file: 'Commonplace', name: 'Taccuino', fonts: 'family=IM+Fell+English:ital@0;1', t: comT, coverSize: 46,
 	public: 'Private only.',
 	screens: [
 		{ id: 'Cover', kind: 'cover', body: (h, b) => cover(b, 'Lists, plans and notes, a chapter to each subject', 'A commonplace book'), does: 'Cover.', taps: 'Open → Contents.' },

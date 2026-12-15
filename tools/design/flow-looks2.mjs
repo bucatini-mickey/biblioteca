@@ -181,7 +181,7 @@ export const ART2 = {
 };
 
 const t0 = (id) => BOOKS.find((b) => b.id === id).t;
-const R2 = {
+export const R2 = {
 	dispatch: { head: 'Kept A (Sumi). The stones are redrawn: shaded, moss on the big one, the gravel raked in rings round each stone, and a seal stamp instead of the red ring.', page: 'Task', looks: [
 		{ name: 'Sumi, new stones', art: 'stones', from: 'keep', note: 'Same look as A. Shading, moss and raked rings in the banner; the cover device is the big stone.' },
 	] },
