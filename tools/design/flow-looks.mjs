@@ -3,9 +3,9 @@ import { BOOKS } from './flow-books.mjs';
 import { H, frame } from './flow-kit.mjs';
 
 // ---- pixel banners, 96×24, drawn from a few shapes in each look's colours ----
-function rng(seed) { let s = seed; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-function grid(w, h) { const g = Array.from({ length: h }, () => Array(w).fill(null)); g.set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h && c) g[y][x] = c; }; g.fill2 = (c) => { for (const r of g) r.fill(c); }; g.rect = (x, y, rw, rh, c) => { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) g.set(x + i, y + j, c); }; g.ell = (cx, cy, rx, ry, c, ring) => { for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) { const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2; if (ring ? d <= 1 && d > 0.62 : d <= 1) g.set(x, y, c); } }; return g; }
-function svg(g, w = 366) {
+export function rng(seed) { let s = seed; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+export function grid(w, h) { const g = Array.from({ length: h }, () => Array(w).fill(null)); g.set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < w && y < h && c) g[y][x] = c; }; g.fill2 = (c) => { for (const r of g) r.fill(c); }; g.rect = (x, y, rw, rh, c) => { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) g.set(x + i, y + j, c); }; g.ell = (cx, cy, rx, ry, c, ring) => { for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) { const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2; if (ring ? d <= 1 && d > 0.62 : d <= 1) g.set(x, y, c); } }; return g; }
+export function svg(g, w = 366) {
 	const W = g[0].length, Hh = g.length; let r = '';
 	g.forEach((row, y) => { let x = 0; while (x < W) { const c = row[x]; if (!c) { x++; continue; } let e = x; while (e < W && row[e] === c) e++; r += `<rect x="${x}" y="${y}" width="${e - x}" height="1" fill="${c}"></rect>`; x = e; } });
 	return `<svg aria-hidden="true" viewBox="0 0 ${W} ${Hh}" width="${w}" height="${Math.round(w * Hh / W)}" shape-rendering="crispEdges" style="display: block">${r}</svg>`;
@@ -21,8 +21,8 @@ const ART = {
 };
 
 // ---- the looks ----
-const mk = (o) => ({ radius: '10px', ui: "'Inter', system-ui, sans-serif", titleW: 400, surface2: o.line, tabOn: o.ink, tabOnInk: o.bg, foot: o.bg, footLine: o.line, footInk: o.ink2, footOn: o.accent, desk: o.line, paper: o.surface, paperInk: o.ink, paperInk2: o.ink2, paperLine: o.line, bookTitle: o.title, bookBody: o.title, accent2: o.accent, ...o });
-const LOOKS = {
+export const mk = (o) => ({ radius: '10px', ui: "'Inter', system-ui, sans-serif", titleW: 400, surface2: o.line, tabOn: o.ink, tabOnInk: o.bg, foot: o.bg, footLine: o.line, footInk: o.ink2, footOn: o.accent, desk: o.line, paper: o.surface, paperInk: o.ink, paperInk2: o.ink2, paperLine: o.line, bookTitle: o.title, bookBody: o.title, accent2: o.accent, ...o });
+export const LOOKS = {
 	dispatch: { page: 'Task', looks: [
 		{ name: 'Sumi', note: 'Washi, one black ink in four strengths and a vermilion seal. Calm, quiet, Japanese.', keep: true },
 		{ name: 'Signal', note: 'Swiss and plain: white, black, one red. Heavy grotesque titles, no ornament. The fastest to read.', fonts: 'family=Archivo:wght@500;800', t: mk({ bg: '#ffffff', surface: '#f5f5f5', ink: '#111111', ink2: '#555555', line: '#e1e1e1', accent: '#d40d12', onAccent: '#ffffff', title: "'Archivo', sans-serif", titleW: 800, radius: '4px', cloth: '#111111', clothInk: '#ffffff', gilt: '#ffffff', bookBody: "'Archivo', sans-serif" }) },

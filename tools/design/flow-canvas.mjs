@@ -2,6 +2,7 @@ import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { BOOKS } from './flow-books.mjs';
 import { H, frame, esc, ico } from './flow-kit.mjs';
 import { looks } from './flow-looks.mjs';
+import { looks2 } from './flow-looks2.mjs';
 
 const OUT = new URL('../../out/flow-canvas/project/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -148,6 +149,14 @@ for (const L of looks()) {
 	if (L.sid === 'Cover') notes[`${L.book.id}_look${L.li}`] = { x, y: LY + HH + 40, w: 2 * W + 40, page: L.book.id, fill: L.look.keep ? 'gray' : 'orange', text: `${String.fromCharCode(65 + L.li)}. ${L.look.name}${L.look.keep ? ' (as now)' : ''}\n\n${L.look.note}` };
 }
 for (const b of BOOKS) notes[`${b.id}_looksTitle`] = { x: 0, y: LY - 300, text: `${b.name}: three looks`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: b.id };
+// ---- round two, after the first notes: a third row ----
+const L2Y = 3500, R2 = looks2();
+for (const L of R2.out) {
+	const x = L.li * (2 * W + 40 + 160) + (L.sid === 'Cover' ? 0 : W + 40);
+	put(L.file, L.html, { x, y: L2Y, w: W, h: HH, title: `${L.book.name} · round 2 · ${L.look.name} · ${L.sid === 'Cover' ? 'cover' : L.sid}`, page: L.book.id, is_interactive: true });
+	if (L.sid === 'Cover') notes[`${L.book.id}_r2_${L.li}`] = { x, y: L2Y + HH + 40, w: 2 * W + 40, page: L.book.id, fill: 'green', text: `${L.li + 1}. ${L.look.name}\n\n${L.look.note}` };
+}
+for (const b of BOOKS) { notes[`${b.id}_r2Title`] = { x: 0, y: L2Y - 300, text: `${b.name}: round 2`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: b.id }; notes[`${b.id}_r2Head`] = { x: 0, y: L2Y - 200, w: 2 * W + 40, page: b.id, fill: 'blue', text: `After your notes\n\n${R2.heads[b.id]}` }; }
 for (const [f, html] of Object.entries(files)) writeFileSync(OUT + f, html);
 const idx = { ...live, launch: { view: 'canvas', page: 'library' }, boards, order, notes, noteOrder: Object.keys(notes) };
 writeFileSync(OUT + 'canvas.json', JSON.stringify(idx, null, 1));
