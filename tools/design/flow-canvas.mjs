@@ -3,6 +3,7 @@ import { BOOKS } from './flow-books.mjs';
 import { H, frame, esc, ico } from './flow-kit.mjs';
 import { looks } from './flow-looks.mjs';
 import { looks2 } from './flow-looks2.mjs';
+import { looks3, CHOSEN } from './flow-looks3.mjs';
 
 const OUT = new URL('../../out/flow-canvas/project/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -157,6 +158,16 @@ for (const L of R2.out) {
 	if (L.sid === 'Cover') notes[`${L.book.id}_r2_${L.li}`] = { x, y: L2Y + HH + 40, w: 2 * W + 40, page: L.book.id, fill: 'green', text: `${L.li + 1}. ${L.look.name}\n\n${L.look.note}` };
 }
 for (const b of BOOKS) { notes[`${b.id}_r2Title`] = { x: 0, y: L2Y - 300, text: `${b.name}: round 2`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: b.id }; notes[`${b.id}_r2Head`] = { x: 0, y: L2Y - 200, w: 2 * W + 40, page: b.id, fill: 'blue', text: `After your notes\n\n${R2.heads[b.id]}` }; }
+// ---- round three, and what is chosen so far ----
+const L3Y = 5000, R3 = looks3();
+for (const L of R3.out) {
+	const covers = !R3.out.some((o) => o.book.id === L.book.id && o.sid !== 'Cover');
+	const x = covers ? L.li * (W + 120) : L.li * (2 * W + 40 + 160) + (L.sid === 'Cover' ? 0 : W + 40);
+	put(L.file, L.html, { x, y: L3Y, w: W, h: HH, title: `${L.book.name} · round 3 · ${L.look.name} · ${L.sid === 'Cover' ? 'cover' : L.sid}`, page: L.book.id, is_interactive: true });
+	if (L.sid === 'Cover') notes[`${L.book.id}_r3_${L.li}`] = { x, y: L3Y + HH + 40, w: covers ? W : 2 * W + 40, page: L.book.id, fill: 'green', text: `${L.li + 1}. ${L.look.name}\n\n${L.look.note}` };
+}
+for (const id of Object.keys(R3.heads)) { const b = BOOKS.find((x) => x.id === id); notes[`${id}_r3Title`] = { x: 0, y: L3Y - 300, text: `${b.name}: round 3`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: id }; notes[`${id}_r3Head`] = { x: 0, y: L3Y - 200, w: 2 * W + 40, page: id, fill: 'blue', text: `After your notes\n\n${R3.heads[id]}` }; }
+for (const [id, text] of Object.entries(CHOSEN)) notes[`${id}_chosen`] = { x: 2 * W + 80, y: L2Y - 200, w: 2 * W + 40, page: id, fill: 'teal', text: `Chosen so far\n\n${text}` };
 for (const [f, html] of Object.entries(files)) writeFileSync(OUT + f, html);
 const idx = { ...live, launch: { view: 'canvas', page: 'library' }, boards, order, notes, noteOrder: Object.keys(notes) };
 writeFileSync(OUT + 'canvas.json', JSON.stringify(idx, null, 1));

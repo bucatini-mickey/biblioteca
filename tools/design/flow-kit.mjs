@@ -76,7 +76,7 @@ body{margin:0}
 a{color:${t.accent}}a:hover{color:${t.ink}}
 </style>
 </helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: ${s.kind === 'cover' ? t.cloth : s.kind === 'contents' ? t.desk : t.bg}; color: ${t.ink}; display: flex; flex-direction: column; overflow: hidden">
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: ${s.kind === 'cover' ? (t.clothCss || t.cloth) : s.kind === 'contents' ? t.desk : t.bg}; color: ${t.ink}; display: flex; flex-direction: column; overflow: hidden">
 ${main}
 ${foot}
 </div>

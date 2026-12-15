@@ -20,7 +20,7 @@ function blob(g, cx, cy, rx, ry, base, bg, r, opts = {}) {
 	return inside;
 }
 
-const ART2 = {
+export const ART2 = {
 	// raked gravel that rings each stone, stones with real shading and a little moss, a vermilion seal
 	stones(p) {
 		const g = grid(96, 24), r = rng(5);
@@ -211,31 +211,36 @@ const R2 = {
 	] },
 };
 
+// one look of one book: its cover and key screen as artboards
+export function makeLook(b0, L, li, tag, page, sids = ['Cover', page]) {
+	const out = [];
+	const L1 = L.from === undefined ? null : L.from === 'keep' ? LOOKS[b0.id].looks[0] : LOOKS[b0.id].looks[L.from];
+	const t = L.t || (L1.keep ? { ...b0.t, accent2: b0.t.accent2 || b0.t.accent } : L1.t);
+	const fonts = L.fonts || (L1.keep ? b0.fonts : L1.fonts);
+	const name = L.rename || b0.name;
+	const coverSize = L.coverSize || (L1?.keep && !L.rename ? b0.coverSize : Math.min(56, Math.round(560 / Math.max(...name.split(' ').map((w) => w.length)))));
+	const b = { ...b0, name, t, fonts, coverSize, coverLine: L.line, coverSub: L.sub };
+	const pal = { bg: t.bg, surface: t.surface, ink: t.ink, ink2: t.ink2, line: t.line, accent: t.accent, accent2: t.accent2 || t.accent };
+	const art = ART2[L.art](pal);
+	const banner = `<div style="margin: 10px 12px 0; border-radius: ${t.radius}; overflow: hidden; flex: none">${svg(art)}</div>`;
+	const dx = L.devX ?? 10; const dev = grid(24, 24); for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) dev[y][x] = art[y][x + dx];
+	const bc = { ...b, deviceHtml: `<div style="border: 1px solid ${t.gilt}; padding: 4px">${svg(dev, 120)}</div>` };
+	for (const sid of sids) {
+		const s0 = b0.screens.find((s) => s.id === sid);
+		const s = { ...s0, bannerHtml: banner, banner: sid === 'Cover' ? s0.banner : true, h1size: t.h1 || s0.h1size };
+		const one = sids.length === 1;
+		const html = frame(bc, s, { prev: `${tag}-Cover.dc.html`, next: `${tag}-${page}.dc.html`, n: sid === 'Cover' ? 1 : 2, of: one ? 1 : 2 }, s.body(H(t), bc))
+			.replace(/href="[A-Za-z]+-Contents\.dc\.html"/g, `href="${one ? `${tag}-Cover` : sid === 'Cover' ? `${tag}-${page}` : `${tag}-Cover`}.dc.html"`);
+		out.push({ file: `${tag}-${sid}.dc.html`, html, book: b0, look: L, li, sid });
+	}
+	return out;
+}
+
 export function looks2() {
 	const out = [], heads = {};
 	for (const b0 of BOOKS) {
 		const spec = R2[b0.id]; heads[b0.id] = spec.head;
-		spec.looks.forEach((L, li) => {
-			const L1 = L.from === undefined ? null : L.from === 'keep' ? LOOKS[b0.id].looks[0] : LOOKS[b0.id].looks[L.from];
-			const t = L.t || (L1.keep ? { ...b0.t, accent2: b0.t.accent2 || b0.t.accent } : L1.t);
-			const fonts = L.fonts || (L1.keep ? b0.fonts : L1.fonts);
-			const name = L.rename || b0.name;
-			const coverSize = L.coverSize || (L1?.keep && !L.rename ? b0.coverSize : Math.min(56, Math.round(560 / Math.max(...name.split(' ').map((w) => w.length)))));
-			const b = { ...b0, name, t, fonts, coverSize, coverLine: L.line, coverSub: L.sub };
-			const pal = { bg: t.bg, surface: t.surface, ink: t.ink, ink2: t.ink2, line: t.line, accent: t.accent, accent2: t.accent2 || t.accent };
-			const art = ART2[L.art](pal);
-			const banner = `<div style="margin: 10px 12px 0; border-radius: ${t.radius}; overflow: hidden; flex: none">${svg(art)}</div>`;
-			const dx = L.devX ?? 10; const dev = grid(24, 24); for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) dev[y][x] = art[y][x + dx];
-			const bc = { ...b, deviceHtml: `<div style="border: 1px solid ${t.gilt}; padding: 4px">${svg(dev, 120)}</div>` };
-			const tag = `${b0.file}-R2-${li + 1}`;
-			for (const sid of ['Cover', spec.page]) {
-				const s0 = b0.screens.find((s) => s.id === sid);
-				const s = { ...s0, bannerHtml: banner, banner: sid === 'Cover' ? s0.banner : true, h1size: t.h1 || s0.h1size };
-				const html = frame(bc, s, { prev: `${tag}-Cover.dc.html`, next: `${tag}-${spec.page}.dc.html`, n: sid === 'Cover' ? 1 : 2, of: 2 }, s.body(H(t), bc))
-					.replace(/href="[A-Za-z]+-Contents\.dc\.html"/g, `href="${sid === 'Cover' ? `${tag}-${spec.page}` : `${tag}-Cover`}.dc.html"`);
-				out.push({ file: `${tag}-${sid}.dc.html`, html, book: b0, look: L, li, sid });
-			}
-		});
+		spec.looks.forEach((L, li) => out.push(...makeLook(b0, L, li, `${b0.file}-R2-${li + 1}`, spec.page)));
 	}
 	return { out, heads };
 }
