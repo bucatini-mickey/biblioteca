@@ -2,19 +2,15 @@
 // Run tools/make-reel.mjs first. Writes, into the site's films/ folder:
 //   atlas.json        favourites, films, lists (shelved), film tags, challenges and events (from diary tags),
 //                     the diary and reviews: what Letterboxd already shows, less what data/public-atlas.json holds back
-//   banners/*.png     the four banners: Worm's Head, the reeds at night, Kuroneko's bamboo, Faust's theatre
+//   banners/wormshead.png   the banner: Worm's Head at sunset (the other scenes were retired on 15 Dec 2026)
 // The Ask tree reads films/picks-by-mood.json, which the atlas's tools/site.py writes (my 3.5★+ films and their feel).
 // Nothing from IMDb or MovieLens beyond what picks-by-mood.json already carries.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
-import { THEMES, Buf } from '../src/books/reel/themes.ts';
 import { grid, rng } from './design/flow-looks.mjs';
 import { mix } from './design/flow-looks2.mjs';
-import { reel as reelBook } from '../src/books/reel/page.ts';
-import { expand } from '../src/core/pterm.ts';
-import { PICTURE, CUBE } from '../src/core/tiles.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const site = process.env.SITE ?? join(root, '../Hobby-Portfolio/bucatini-mickey.github.io');
@@ -139,7 +135,7 @@ const counts = { films: val('films').length, year: new Set(val('diary').filter((
 const data = { built: new Date().toISOString().slice(0, 10), user: profile.user, joined: profile.joined, counts, fav, F, lists, shelves, events, diary };
 writeFileSync(join(out, 'atlas.json'), JSON.stringify(data));
 
-// ---------------------------------------------------------------- the four banners, as PNG
+// ---------------------------------------------------------------- the banner, as PNG
 function png(w, h, rgb) {
 	const raw = Buffer.alloc((w * 3 + 1) * h);
 	for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; rgb.copy(raw, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3); }
@@ -147,36 +143,17 @@ function png(w, h, rgb) {
 	const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
 	return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
-const pal = [...expand(reelBook().dialect().palette)];
-const hex = (i) => (i >= PICTURE ? CUBE[i - PICTURE] : pal[i]) ?? '#000000';
 const put = (buf, i, h) => { buf[i * 3] = parseInt(h.slice(1, 3), 16); buf[i * 3 + 1] = parseInt(h.slice(3, 5), 16); buf[i * 3 + 2] = parseInt(h.slice(5, 7), 16); };
 mkdirSync(join(out, 'banners'), { recursive: true });
-// All four on one grid, 288 squares across, so on a wide screen their squares come out the same size. The scenes are
-// printed flat: each square takes the nearest step of its colour, with no dither and no grain, so they read as plain
-// squares. At 96 rows the hand-drawn sprites (Kuroneko's cat, Faust's heads) land at a whole number of squares per
-// drawn pixel (the cat and the devils 1, Mephisto 2), so every drawn pixel stays a square and the faces keep their shape;
-// and they go in unshaded (Buf.plain), so no two of their drawn colours print as one.
-const W = 288, H = 96, SEED = 20261215;
-const banners = [];
-for (const [file, id] of [['reeds', 'onibaba-night'], ['kuroneko', 'kuroneko'], ['faust', 'faust']]) {
-	const t = THEMES.find((x) => x.id === id), b = new Buf(W, H), rgb = Buffer.alloc(W * H * 3);
-	b.plain = true;
-	t.scene(b, SEED);
-	for (let i = 0; i < W * H; i++) { const ramp = t.ramps[b.c[i]] ?? t.ramps[0], n = ramp.length - 1; put(rgb, i, hex(ramp[Math.max(0, Math.min(n, Math.round(b.v[i] * n)))])); }
-	writeFileSync(join(out, 'banners', file + '.png'), png(W, H, rgb));
-	banners.push({ id: file, n: t.name, after: t.after, w: W, h: H });
-}
 {
 	const px = wormsHead(3), w = px[0].length, h = px.length, rgb = Buffer.alloc(w * h * 3);
 	px.forEach((row, y) => row.forEach((c, x) => put(rgb, y * w + x, c ?? '#ecebe7')));
 	writeFileSync(join(out, 'banners', 'wormshead.png'), png(w, h, rgb));
-	banners.unshift({ id: 'wormshead', n: "Worm's Head", after: 'Rhossili, Gower', w, h });
 }
-writeFileSync(join(out, 'banners', 'banners.json'), JSON.stringify(banners));
 
 const kb = (f) => (readFileSync(join(out, f)).length / 1024).toFixed(0) + ' KB';
 console.log(`films/atlas.json (${kb('atlas.json')}): ${F.length} films (${counts.films} seen), ${lists.length} lists on ${shelves.length} shelves, ${events.length} challenges and events, ${diary.length} diary, ${F.filter((f) => f.rv).length} with reviews`);
-console.log(`films/banners: ${banners.map((b) => b.id).join(', ')}`);
+console.log('films/banners/wormshead.png');
 
 /** Worm's Head at sunset (the Film Atlas banner, tools/design/flow-looks3.mjs), drawn again with s squares to each of
  * the book's: the same scene, place for place, in the book's colours, with the sun, its path, the headland's line and

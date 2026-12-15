@@ -26,8 +26,6 @@ export class Buf {
 	w: number;
 	h: number;
 	ink = 0;
-	/** Drawn sprites go in as drawn: no shading or noise on them (for a flat print, where shading would merge their colours). */
-	plain = false;
 	constructor(w: number, h: number) { this.w = w; this.h = h; this.v = new Float32Array(w * h); this.c = new Uint8Array(w * h); this.g = new Float32Array(w * h).fill(1); }
 	at(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.v[(y | 0) * this.w + (x | 0)] : 0; }
 	put(x: number, y: number, v: number, a = 1) {
@@ -177,7 +175,7 @@ function stamp(b: Buf, name: string, x: number, y: number, k: number, o: Stamp =
 		if (ch === '.') return;
 		if (o.fade && hash(sx, sy, seed) > Math.min(1, (end + 1 - sy) / (o.fade + 1))) return;
 		const [ink, v0] = tone[parseInt(ch, 36)];
-		let v = b.plain ? v0 : v0 * (o.shade ? o.shade(sx, sy) : 1) + (o.flat ? 0 : (hash(sx, sy, seed + 1) - 0.5) * 0.09);
+		let v = v0 * (o.shade ? o.shade(sx, sy) : 1) + (o.flat ? 0 : (hash(sx, sy, seed + 1) - 0.5) * 0.09);
 		if (o.rim !== undefined && (clear(sx - 1, sy) || clear(sx + 1, sy) || clear(sx, sy - 1))) v = Math.max(v, o.rim);
 		v = Math.max(0, Math.min(1, v));
 		if (o.flat) v = Math.round(v * (o.flat - 1)) / (o.flat - 1);
