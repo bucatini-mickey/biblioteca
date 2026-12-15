@@ -9,6 +9,7 @@ import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
+import { tellHomeScreen } from './glance.ts';
 import { shelf, shelfDialect, studying, studyPage, ledger, caseDialect, FLAMES, VOLUMES } from './shelf.ts';
 import { chooseLook } from './looks.ts';
 import { corner } from './kit.ts';
@@ -292,8 +293,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	};
 	stir();
 
-	store.onChange = () => sync.touched();
-	sync.onState = () => { if (page === 'shelf' || page === 'keys') redraw(); };
+	store.onChange = () => { sync.touched(); tellHomeScreen(store); };
+	sync.onState = () => { if (page === 'shelf' || page === 'keys') redraw(); tellHomeScreen(store); };
+	tellHomeScreen(store);
 	addEventListener('hashchange', () => go(location.hash.slice(1)));
 	addEventListener('online', () => void sync.run(true));
 	document.addEventListener('visibilitychange', () => void sync.run(document.visibilityState === 'visible'));

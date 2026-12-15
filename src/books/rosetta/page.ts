@@ -117,7 +117,7 @@ function page(g: Grid, s: Dialect, most: number) {
 }
 
 /** How far on a course is: waiting today, met, of how many (null if its words are not on this device). */
-function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
+export function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
 	const today = dayOf(h.today());
 	if (c.id === 'morse') { const p = h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh; return { met: p.learned, total: M.ORDER.length }; }
 	const sets: [C.Word[], string][] = c.id === 'hangul' ? [[H.LETTERS, 'cards:ko-jamo'], [H.WORDS, 'cards:ko']] : [];
