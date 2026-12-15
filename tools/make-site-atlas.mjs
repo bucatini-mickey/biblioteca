@@ -9,8 +9,9 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
-import { THEMES, Buf, develop } from '../src/books/reel/themes.ts';
-import { bannerPixels } from '../src/books/banner.ts';
+import { THEMES, Buf } from '../src/books/reel/themes.ts';
+import { grid, rng } from './design/flow-looks.mjs';
+import { mix } from './design/flow-looks2.mjs';
 import { reel as reelBook } from '../src/books/reel/page.ts';
 import { expand } from '../src/core/pterm.ts';
 import { PICTURE, CUBE } from '../src/core/tiles.ts';
@@ -150,19 +151,23 @@ const pal = [...expand(reelBook().dialect().palette)];
 const hex = (i) => (i >= PICTURE ? CUBE[i - PICTURE] : pal[i]) ?? '#000000';
 const put = (buf, i, h) => { buf[i * 3] = parseInt(h.slice(1, 3), 16); buf[i * 3 + 1] = parseInt(h.slice(3, 5), 16); buf[i * 3 + 2] = parseInt(h.slice(5, 7), 16); };
 mkdirSync(join(out, 'banners'), { recursive: true });
-const W = 384, H = 128, SEED = 20261215;
+// All four on one grid, 288 squares across, so on a wide screen their squares come out the same size. The scenes are
+// printed flat: each square takes the nearest step of its colour, with no dither and no grain, so they read as plain
+// squares. At 96 rows the hand-drawn sprites (Kuroneko's cat, Faust's heads) land at a whole number of squares per
+// drawn pixel (the cat and the devils 1, Mephisto 2), so every drawn pixel stays a square and the faces keep their shape;
+// and they go in unshaded (Buf.plain), so no two of their drawn colours print as one.
+const W = 288, H = 96, SEED = 20261215;
 const banners = [];
 for (const [file, id] of [['reeds', 'onibaba-night'], ['kuroneko', 'kuroneko'], ['faust', 'faust']]) {
-	const t = THEMES.find((x) => x.id === id), b = new Buf(W, H), ink = new Uint16Array(W * H);
+	const t = THEMES.find((x) => x.id === id), b = new Buf(W, H), rgb = Buffer.alloc(W * H * 3);
+	b.plain = true;
 	t.scene(b, SEED);
-	develop({ set: (x, y, i) => { if (x >= 0 && y >= 0 && x < W && y < H) ink[y * W + x] = i; } }, b, 0, 0, t.ramps, SEED % 997);
-	const rgb = Buffer.alloc(W * H * 3);
-	for (let i = 0; i < W * H; i++) put(rgb, i, hex(ink[i]));
+	for (let i = 0; i < W * H; i++) { const ramp = t.ramps[b.c[i]] ?? t.ramps[0], n = ramp.length - 1; put(rgb, i, hex(ramp[Math.max(0, Math.min(n, Math.round(b.v[i] * n)))])); }
 	writeFileSync(join(out, 'banners', file + '.png'), png(W, H, rgb));
 	banners.push({ id: file, n: t.name, after: t.after, w: W, h: H });
 }
 {
-	const px = bannerPixels('reel'), w = px[0].length, h = px.length, rgb = Buffer.alloc(w * h * 3);
+	const px = wormsHead(3), w = px[0].length, h = px.length, rgb = Buffer.alloc(w * h * 3);
 	px.forEach((row, y) => row.forEach((c, x) => put(rgb, y * w + x, c ?? '#ecebe7')));
 	writeFileSync(join(out, 'banners', 'wormshead.png'), png(w, h, rgb));
 	banners.unshift({ id: 'wormshead', n: "Worm's Head", after: 'Rhossili, Gower', w, h });
@@ -172,3 +177,49 @@ writeFileSync(join(out, 'banners', 'banners.json'), JSON.stringify(banners));
 const kb = (f) => (readFileSync(join(out, f)).length / 1024).toFixed(0) + ' KB';
 console.log(`films/atlas.json (${kb('atlas.json')}): ${F.length} films (${counts.films} seen), ${lists.length} lists on ${shelves.length} shelves, ${events.length} challenges and events, ${diary.length} diary, ${F.filter((f) => f.rv).length} with reviews`);
 console.log(`films/banners: ${banners.map((b) => b.id).join(', ')}`);
+
+/** Worm's Head at sunset (the Film Atlas banner, tools/design/flow-looks3.mjs), drawn again with s squares to each of
+ * the book's: the same scene, place for place, in the book's colours, with the sun, its path, the headland's line and
+ * the reeds in finer squares. */
+function wormsHead(s) {
+	const p = { bg: '#ecebe7', ink: '#141414', ink2: '#5e5e5a', accent: '#3d4f5c', accent2: '#9a2a22' };
+	const W = 96 * s, H = 24 * s, g = grid(W, H), r = rng(53), hz = 14, sx = 61, sy = 10.2, HZ = hz * s;
+	const sun = mix(p.accent2, '#f2c9a0', 0.3), glow = mix(p.accent2, p.bg, 0.72);
+	// sky, paling to the glow around the sun, in bands a square deep (so it steps, as the small one does)
+	for (let y = 0; y < HZ; y++) for (let x = 0; x < W; x++) { const u = (x + 0.5) / s, v = (y + 0.5) / s, d = Math.hypot((u - sx) / 2.4, v - sy); const base = mix(p.bg, p.ink2, 0.3 - v / 60); g.set(x, y, d < 7 ? mix(glow, base, Math.round((d / 7) * 6) / 6) : base); }
+	// the sun, a round disc
+	const cx = (sx + 0.5) * s, cy = (Math.round(sy) + 0.5) * s, rad = 2.5 * s;
+	for (let y = Math.floor(cy - rad); y <= cy + rad; y++) for (let x = Math.floor(cx - rad); x <= cx + rad; x++) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad) g.set(x, y, sun);
+	// sea, darkening toward the viewer
+	for (let y = HZ; y < H; y++) for (let x = 0; x < W; x++) g.set(x, y, mix(mix(p.accent, p.ink, 0.25), p.ink, Math.round(((y / s - hz) / 14) * 10) / 10));
+	// the sun's path: broken glints every other row, narrow far off, wider near
+	for (let y = HZ + 1; y < H; y += 2) {
+		const t = y / s - hz, w = (t / 3 + r() * 0.5) * s, near = t > 4;
+		for (let x = Math.round(cx - w); x <= Math.round(cx + w); x++) if (!near || r() < 0.8) g.set(x, y, t < 4 || r() < 0.65 ? sun : glow);
+	}
+	// the head: causeway, flat inner head, the gap, the pointed outer head, its tail
+	const ridge = (x) => x < 20 ? 0 : x < 38 ? 1 : x < 44 ? 1 + (x - 38) * 0.75 : x < 55 ? 5.4 - (x - 44) * 0.04 : x < 59 ? 5 - (x - 55) * 1.1 : x < 63 ? 0.6 : x < 65 ? 0.6 + (x - 63) * 2.8 : x < 66 ? 6.4 : x < 68 ? 6.4 - (x - 66) * 2.4 : x < 74 ? 1.6 - (x - 68) * 0.16 : 0;
+	const land = mix(p.ink, p.ink2, 0.12);
+	for (let x = 0; x < W; x++) { const h = Math.round(ridge((x + 0.5) / s) * s); if (h) g.rect(x, HZ - h, 1, h, land); }
+	g.rect(20 * s, HZ, 54 * s, Math.ceil(s / 2), land);
+	// the near cliff tops, bottom left and right
+	for (let x = 0; x < 34 * s; x++) { const u = x / s, h = Math.round((5.5 - u * 0.14 + Math.sin(u / 3) * 0.5) * s); g.rect(x, H - h, 1, h, p.ink); }
+	for (let x = 80 * s; x < W; x++) { const h = Math.round((1 + (x / s - 80) * 0.2) * s); g.rect(x, H - h, 1, h, p.ink); }
+	// reeds: thin stems with feathery plumes, a few grey; more of them, finer
+	const reed = (x0, h, lean, c) => {
+		x0 *= s; h *= s; lean *= s;
+		for (let t = 0; t < h; t++) g.set(x0 + lean * (t / h) ** 2, H - 1 - t, c);
+		// the plume: a spine leaning on downwind, and fine strands off it, each combed downwind and drooping at its end
+		const tx = x0 + lean, ty = H - 1 - h, d = Math.sign(lean || 1), len = 4 * s;
+		for (let k = 0; k < len; k++) g.set(tx + k * 0.45 * d, ty - k, c);
+		for (let k = 1; k < len; k += 1 + Math.floor(r() * 2)) {
+			const n = 2 + Math.floor(r() * (k < len * 0.6 ? 4 : 2)), bx = tx + k * 0.45 * d, by = ty - k;
+			for (let j = 1; j <= n; j++) g.set(bx + j * d, by + Math.floor((j * j) / 3), c);
+		}
+	};
+	const grey = mix(p.ink2, p.bg, 0.35);
+	for (let i = 0; i < 26; i++) reed(1 + r() * 32, 7 + r() * 9, 1 + r() * 2.5, r() < 0.2 ? grey : p.ink);
+	for (let i = 0; i < 18; i++) reed(81 + r() * 14, 6 + r() * 10, 0.5 + r() * 2, r() < 0.25 ? grey : p.ink);
+	for (let i = 0; i < 10; i++) { const x0 = r() * 34 * s, ly = (18 + r() * 4) * s; for (let k = 0; k < 4 * s; k++) g.set(x0 + k, ly - k * 0.6, p.ink); }
+	return g;
+}
