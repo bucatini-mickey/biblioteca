@@ -1,6 +1,7 @@
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { BOOKS } from './flow-books.mjs';
 import { H, frame, esc, ico } from './flow-kit.mjs';
+import { looks } from './flow-looks.mjs';
 
 const OUT = new URL('../../out/flow-canvas/project/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
@@ -139,6 +140,14 @@ const changed = {
 };
 for (const [id, text] of Object.entries(changed)) notes[`${id}_changed`] = { x: BOOKS.find((b) => b.id === id).screens.length * (W + GAP), y: 300, w: 360, page: id, fill: 'teal', text: `What changed\n\n${text}` };
 
+// ---- three looks per book, in a second row under the flow ----
+const LY = 2000;
+for (const L of looks()) {
+	const x = L.li * (2 * W + 40 + 160) + (L.sid === 'Cover' ? 0 : W + 40);
+	put(L.file, L.html, { x, y: LY, w: W, h: HH, title: `${L.book.name} · ${L.look.name} · ${L.sid === 'Cover' ? 'cover' : L.sid}`, page: L.book.id, is_interactive: true });
+	if (L.sid === 'Cover') notes[`${L.book.id}_look${L.li}`] = { x, y: LY + HH + 40, w: 2 * W + 40, page: L.book.id, fill: L.look.keep ? 'gray' : 'orange', text: `${String.fromCharCode(65 + L.li)}. ${L.look.name}${L.look.keep ? ' (as now)' : ''}\n\n${L.look.note}` };
+}
+for (const b of BOOKS) notes[`${b.id}_looksTitle`] = { x: 0, y: LY - 300, text: `${b.name}: three looks`, kind: 'title1', maxW: 3 * (2 * W + 40) + 2 * 160, page: b.id };
 for (const [f, html] of Object.entries(files)) writeFileSync(OUT + f, html);
 const idx = { ...live, launch: { view: 'canvas', page: 'library' }, boards, order, notes, noteOrder: Object.keys(notes) };
 writeFileSync(OUT + 'canvas.json', JSON.stringify(idx, null, 1));

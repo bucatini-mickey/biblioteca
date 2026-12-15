@@ -102,7 +102,7 @@ export function cover(b, sub, line) {
 <div style="font-family: ${t.coverFont || t.title}; font-size: ${b.coverSize || 64}px; line-height: 1; color: ${t.gilt}">${esc(b.name)}</div>
 <div style="width: 64px; border-top: 1px solid ${t.gilt}"></div>
 <div style="font-family: ${t.bookBody}; font-style: italic; font-size: 19px; max-width: 16rem">${esc(sub)}</div>
-${H(t).plate('Cover device · 8-bit, 48×48', 120, `width: 140px; border-color: ${t.gilt}; color: ${t.gilt}; background: transparent`)}
+${b.deviceHtml || H(t).plate('Cover device · 8-bit, 48×48', 120, `width: 140px; border-color: ${t.gilt}; color: ${t.gilt}; background: transparent`)}
 <a href="${b.file}-Contents.dc.html" style="margin-top: 8px; min-height: 48px; display: inline-flex; align-items: center; padding: 0 26px; border: 1px solid ${t.gilt}; color: ${t.gilt}; text-decoration: none; font-family: ${t.ui}; font-size: 14px; letter-spacing: .14em; text-transform: uppercase">Open</a>
 </div>
 </div>`;
