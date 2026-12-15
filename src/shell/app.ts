@@ -9,7 +9,7 @@ import { Store, encode, decode } from '../store/store.ts';
 import { deviceLocal } from '../store/device.ts';
 import { github, Syncer } from '../store/sync.ts';
 import { byFinger, isLocked, lock, lockByFinger, unlock, unlockByFinger, SHORTEST } from '../store/lock.ts';
-import { shelf, shelfDialect, FLAMES, VOLUMES } from './shelf.ts';
+import { shelf, shelfDialect, studying, studyPage, LEDGER, STUDY, FLAMES, VOLUMES } from './shelf.ts';
 import { chooseLook } from './looks.ts';
 import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
@@ -174,8 +174,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	}
 
 	function keys(g: Grid) {
+		const s = studying() ? LEDGER : LAMP;
 		g.clear(s.ink, s.ground);
-		const box = leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows });
+		const box = studying() ? studyPage(g) : leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows });
 		const w = Math.min(34, box.w - 2), x = Math.floor((g.cols - w) / 2);
 		const tap = (bx: number, y: number, label: string, fn: () => void) => {
 			const end = button(g, s, bx, y, label);
@@ -247,8 +248,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	}
 
 	function unwritten(g: Grid, id: string) {
+		const s = studying() ? LEDGER : LAMP;
 		g.clear(s.ink, s.ground);
-		const box = leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows });
+		const box = studying() ? studyPage(g) : leaf(g, s, { x: 0, y: 0, w: g.cols, h: g.rows });
 		corner(g, s, box.x + 1, 1, () => go('shelf'));
 		const title = VOLUMES.find((v) => v.id === id)!.lines.join(' ');
 		g.text(Math.floor((g.cols - title.length) / 2), Math.floor(g.rows / 2) - 1, title, s.accent);
@@ -275,7 +277,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		// (the shelf keeps its larger size: it is a picture, drawn to fill the screen)
 		const [across, down] = !wide ? [36, 32] : page === 'shelf' ? [76, 23] : [100, 30];
 		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / (across * CW)), Math.floor((innerHeight * dpr) / (down * CH))));
-		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : s)).palette }, scale };
+		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : studying() ? STUDY : s)).palette }, scale };
 	}, draw);
 	term.draw();
 

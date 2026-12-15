@@ -83,8 +83,11 @@ export const LOOKS: Look[] = [
 let current: Look | undefined;
 /** The look in use, if any (otherwise the tansu keeps its watercolour). */
 export const look = () => current;
-/** The phone's tansu is in Almond Blossom unless another look is asked for (?look=giverny for the old watercolour). */
-export function chooseLook(name: string | null) { current = LOOKS.find((l) => l.name === (name ?? 'blossom')); }
+let asked: string | null = null;
+/** The case asked for with ?look=: a painting's name for the tansu, 'giverny' for the old watercolour tansu and
+ * oak case; nothing for the walnut study case, which is the Library's own. */
+export function chooseLook(name: string | null) { asked = name; current = name ? LOOKS.find((l) => l.name === name) : undefined; }
+export const askedLook = () => asked;
 
 // colour to ink: the nearest of the book's sixteen, their shades, and the picture cube
 const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

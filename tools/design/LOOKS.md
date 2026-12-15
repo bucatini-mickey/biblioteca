@@ -75,3 +75,15 @@ The books draw on a grid of pixel cells, so a look comes in as its colours and i
 - Kept as they were, because they show real data or are drawn in more detail than the banner: the Cellarium's pantry shelf, Sylva's forest floor and plates, the Horarium's windows. `dispatch/wash.ts` and `notes/marble.ts` are no longer drawn.
 - One style definition: `make-banners.mjs` also writes `src/books/style.ts` (page, ink, secondary ink, accent, cloth, gilt and binding for each book). The shelf binds each of these books in its cloth (gold gilt in the case's own gold, cream and silver as they are; the Horarium's morocco with a grain), and `tests/style.test.ts` fails if a book's palette drifts from it. To change a look: edit it in the canvas generator, run `make-banners.mjs`, then match the book's palette until the test passes.
 - Grimoire, Broadside and Torpor have no final look yet, so their spines still follow the tansu's painting.
+
+## The Library's case
+
+The shelf is now a walnut study case (`study()` in `src/shell/shelf.ts`, palette `STUDY`):
+
+- **Cornice:** the name gilt straight onto it between brass hairlines.
+- **Shelves:** dark grained panels behind the books, thin boards with a lit edge.
+- **Lamp:** the oil lamp in its niche, warming the wood round it. It is still the lock (out, lit, low).
+- **Print:** a framed sepia print of Worm's Head with the red sun touched in.
+- **Drawers:** card-catalogue drawers whose brass-framed cards are the buttons.
+
+Keys and data, and a book not yet written, are cream pages in the same case (`LEDGER`). Palette slots 10-12 carry the Sylva, Dispatch and Taccuino cloths from `style.ts`, so those spines bind true. The painted tansus stay available with `?look=blossom` (or kirifuri, springtime, cardplayers, rouen), and the old watercolour tansu and oak case with `?look=giverny`.

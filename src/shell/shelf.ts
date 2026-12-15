@@ -1,13 +1,13 @@
 /**
- * shelf.ts - the Library itself. On a laptop an oak bookcase with a moulded cornice, a brass name plate and an oil
- * lamp; on a phone a lacquered tansu filling the screen (drawers, a bonsai, a paper lantern in its niche, the lock
- * on the lowest drawer). Each spine carries its title and a small gilt tool from its subject; a tap takes the book down.
+ * shelf.ts - the Library itself: a walnut study case (the name gilt on the cornice, an oil lamp in its niche that is
+ * the lock, a framed print of Worm's Head, card-catalogue drawers at the foot). With ?look=<painting> the lacquered
+ * tansu in that painting's colours; with ?look=giverny the old watercolour tansu and oak case. Each spine carries its title and a small gilt tool from its subject; a tap takes the book down.
  */
 import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
 import { STYLE } from '../books/style.ts';
-import { nearestInk } from '../books/banner.ts';
-import { look, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
+import { nearestInk, bannerPixels } from '../books/banner.ts';
+import { look, askedLook, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
 import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
 const s = LAMP;
@@ -143,19 +143,19 @@ const FLAME = [[0, 0, 0], [1, -1, -2], [-1, 1, 1], [0, 2, 2]];
 export const FLAMES = FLAME.length;
 
 /** A brass oil lamp, lit, with the glow it throws on the back of the case. */
-function lamp(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit') {
+function lamp(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit', glow = true, metal: [number, number, number] = [5, 6, 15]) {
 	const [lean, rise, reach0] = FLAME[moment % FLAMES], reach = light === 'low' ? reach0 - 22 : reach0;
 	const p = new Plate(g, CW, CH, r);
 	const cx = (r.x + r.w / 2) * CW, foot = (r.y + r.h) * CH - 1;
 	const flameY = foot - 62;
 	for (let y = r.y * CH; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
 		const far = d(x - cx, (y - flameY) * 0.8) - reach;
-		if (light !== 'out' && ((far < 20 && (x + y) % 3 === 0) || (far < 34 && x % 4 === 0 && y % 4 === 0) || (far < 46 && x % 8 === 0 && y % 8 === 4))) p.set(x, y, 7);
+		if (glow && light !== 'out' && ((far < 20 && (x + y) % 3 === 0) || (far < 34 && x % 4 === 0 && y % 4 === 0) || (far < 46 && x % 8 === 0 && y % 8 === 4))) p.set(x, y, 7);
 	}
 	const turned = (from: number, to: number, half: (t: number) => number, ink: (x: number, w: number) => number) => {
 		for (let y = from; y <= to; y++) { const w = half((y - from) / Math.max(1, to - from)); for (let x = -w; x <= w; x++) p.set(cx + x, y, ink(x, w)); }
 	};
-	const brass = (x: number, w: number) => (x <= -w + 1 || x >= w - 1 ? 0 : x < -w / 3 ? 5 : x > w / 3 ? 15 : 6);
+	const brass = (x: number, w: number) => (x <= -w + 1 || x >= w - 1 ? 0 : x < -w / 3 ? metal[0] : x > w / 3 ? metal[2] : metal[1]);
 	turned(foot - 6, foot, (t) => 14 + 4 * t, brass);
 	turned(foot - 16, foot - 7, () => 4, brass);
 	turned(foot - 34, foot - 17, (t) => 5 + 14 * Math.sin(Math.PI * (0.12 + t * 0.82)), brass);
@@ -204,7 +204,7 @@ export const GIVERNY: Dialect = {
 	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark: true
 };
 /** Which colours the shelf is drawn in: the tansu's on a phone, the oak case's on a laptop. */
-export const shelfDialect = (cols: number): Dialect => look()?.dialect ?? (cols >= 76 ? LAMP : GIVERNY);
+export const shelfDialect = (cols: number): Dialect => look()?.dialect ?? (askedLook() === 'giverny' ? (cols >= 76 ? LAMP : GIVERNY) : STUDY);
 
 /** Soft noise, the same each time for the same place: a few slow waves crossed. */
 const noise = (x: number, y: number, seed: number) =>
@@ -459,6 +459,8 @@ function wideTansu(g: Grid, open: (id: string) => void, foot: Foot, moment: numb
 export function shelf(g: Grid, open: (id: string) => void, foot: Foot, moment = 0) {
 	g.clear(s.ink, 0);
 	const wide = g.cols >= 76;
+	// the Library's own case: walnut, brass and a lamp, unless a painting's tansu or the old cases are asked for
+	if (!look() && askedLook() !== 'giverny') return study(g, open, foot, moment);
 	// a laptop gets the tansu laid long, in the painting's look; the oak case is left for when there is no look
 	if (wide && look()) return wideTansu(g, open, foot, moment);
 	// a phone gets the tansu, when the screen is tall enough for two bays of books
@@ -539,4 +541,263 @@ export function shelf(g: Grid, open: (id: string) => void, foot: Foot, moment = 
 		if (foot.note.length <= right - left - 1) g.text(left, base.y, foot.note, 4);
 		else if (base.h > 1) g.text(x0 + 1, base.y + 1, foot.note, 4);
 	}
+}
+
+// ---- the study: the Library's own case
+
+/**
+ * A walnut bookcase in an old library, kept plain: dark panels behind the books, thin boards with a lit edge,
+ * brass in hairlines only, the name gilt straight onto the cornice. An oil lamp in its niche warms the wood
+ * round it; a framed print hangs between the shelves; card-catalogue drawers at the foot.
+ * The same slots as LAMP, so the spines keep their meaning (11 green, 13 blue, 9 red, 14 violet...).
+ */
+export const STUDY: Dialect = {
+	// 0 shadow, 1 deep walnut, 2 walnut, 3 parchment dim, 4 cream, 5 paper, 6 brass, 7 old brass, 8 lamplight,
+	// 9 oxblood, 10-12 the cloths no wood or brass stands in for (Sylva's, the Dispatch's, the Taccuino's, from the
+	// books' style), 13 blue, 14 plum, 15 lit walnut
+	palette: ['#120c08', '#21160e', '#3a2819', '#b9a682', '#efe3c8', '#fbf4e2', '#c8a052', '#8a6630', '#f0d08a', '#7c2a1e', STYLE.forrester.cloth, STYLE.dispatch.cloth, STYLE.notes.cloth, '#2f4562', '#5e3e60', '#5c3f27'],
+	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 6, wall: 0, dark: true
+};
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const dither = (x: number, y: number) => (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+
+/** Walnut: straight, close grain with a slow wave in it, no knots; `deep` for the shadowed back of a bay. */
+function walnut(g: Grid, r: Rect, seed: number, deep = false): Plate {
+	const [ground, line, sheen] = deep ? [1, 0, 2] : [2, 1, 15];
+	g.fill(r, ' ', 4, ground);
+	const p = new Plate(g, CW, CH, r);
+	const x0 = r.x * CW, y0 = r.y * CH, w = r.w * CW, h = r.h * CH;
+	for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+		// upright panels: the grain runs down; boards and rails: along
+		const along = deep ? x + 3 * Math.sin((y + seed * 31) / 41) + 1.2 * Math.sin((y + x) / 13) : y + 1.5 * Math.sin((x + seed * 37) / 47);
+		const v = ((Math.round(along) % 9) + 9) % 9, fleck = (((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791)) >>> 0) % 29;
+		if (v === 0 && fleck > 4) p.set(x, y, line);
+		else if (v === 4 && fleck === 0) p.set(x, y, sheen);
+	}
+	return p;
+}
+
+/** Lamplight on the wood: the warm side of the walnut, dithered in round the flame and fading. */
+function glow(p: Plate, r: Rect, cx: number, cy: number, reach: number, light: 'out' | 'lit' | 'low') {
+	if (light === 'out') return;
+	const R = light === 'low' ? reach * 0.55 : reach;
+	for (let y = r.y * CH; y < (r.y + r.h) * CH; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
+		const t = 1 - d(x - cx, (y - cy) * 1.25) / R;
+		if (t <= 0) continue;
+		const th = dither(x, y);
+		if (t * t > th + 0.35) p.set(x, y, 7);
+		else if (t > th) p.set(x, y, 15);
+	}
+}
+
+/** A shelf board: a lit front edge, the grain along it, a shadow thrown on the bay below. */
+function studyBoard(g: Grid, r: Rect, seed: number) {
+	const p = walnut(g, r, seed);
+	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) {
+		p.set(i, r.y * CH, 0); p.set(i, r.y * CH + 1, 15); p.set(i, r.y * CH + 2, 15);
+		p.set(i, (r.y + r.h) * CH - 2, 1); p.set(i, (r.y + r.h) * CH - 1, 0);
+	}
+	p.paint();
+}
+
+/** The cornice: a plain walnut frieze between brass hairlines, the name gilt on it. */
+function cornice(g: Grid, r: Rect) {
+	const p = walnut(g, r, 9);
+	const y0 = r.y * CH, y1 = (r.y + r.h) * CH;
+	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) {
+		for (const [j, ink] of [[0, 0], [1, 15], [2, 15], [3, 1], [6, 7], [7, 6], [8, 1]] as const) p.set(i, y0 + j, ink);
+		for (const [j, ink] of [[-9, 1], [-8, 6], [-7, 7], [-4, 15], [-3, 1], [-2, 0], [-1, 0]] as const) p.set(i, y1 + j, ink);
+	}
+	p.paint();
+	blackletter(g, { x: r.x + Math.floor((r.w - 16) / 2), y: r.y + Math.floor((r.h - 2) / 2), w: 16 }, 'Library', 6);
+}
+
+/** A side of the case: walnut standing, a lit inner edge. */
+function stile(g: Grid, r: Rect, left: boolean) {
+	const p = walnut(g, r, r.x + 3);
+	for (let j = r.y * CH; j < (r.y + r.h) * CH; j++) {
+		const inner = left ? (r.x + r.w) * CW - 1 : r.x * CW, outer = left ? r.x * CW : (r.x + r.w) * CW - 1, step = left ? -1 : 1;
+		p.set(inner, j, 0); p.set(inner + step, j, 15); p.set(outer, j, 0);
+	}
+	p.paint();
+}
+
+/** Worm's Head as an old print: sepia ink on cream, the sun touched in by hand in red, in a mat and a thin gilt
+ * frame, hung on the back of the bay. Returns nothing; draws over what is there. */
+function print(g: Grid, r: Rect) {
+	const px = bannerPixels('reel');
+	if (!px.length) return;
+	const room = r.w * CW - 16, k = Math.max(1, Math.min(3, Math.floor(room / 96), Math.floor((r.h * CH - 16) / 24)));
+	const pw = 96 * k, ph = 24 * k, mat = Math.max(4, k * 3), fw = pw + mat * 2 + 4, fh = ph + mat * 2 + 4;
+	const fx = r.x * CW + Math.floor((r.w * CW - fw) / 2), fy = r.y * CH + Math.floor((r.h * CH - fh) / 2);
+	const p = new Plate(g, CW, CH, r);
+	const pal = STUDY.palette;
+	const SEPIA = ['#1c120a', '#3a2616', '#5e4228', '#8a6a46', '#b49a74', '#d8c6a2', '#f3e8cf'].map((h) => nearestInk(h, pal));
+	const RED = nearestInk('#a33a28', pal), PINK = nearestInk('#d8a088', pal);
+	// the shadow it casts, the frame, the mat
+	for (let j = 0; j < fh + 3; j++) for (let i = 0; i < fw + 3; i++) {
+		const x = fx + i, y = fy + j;
+		if (i >= fw || j >= fh) { if (i > 2 && j > 2) p.set(x, y, 0); continue; }
+		const e = Math.min(i, j, fw - 1 - i, fh - 1 - j);
+		p.set(x, y, e === 0 ? 7 : e === 1 ? 6 : e === 2 ? 7 : 5);
+	}
+	const ix = fx + 2 + mat, iy = fy + 2 + mat;
+	for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) {
+		const c = px[Math.floor(y / k)][Math.floor(x / k)];
+		if (!c) continue;
+		const [cr, cg, cb] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+		const lum = (0.3 * cr + 0.59 * cg + 0.11 * cb) / 255, th = dither(x, y);
+		let ink: number;
+		if (cr - cb > 40) ink = lum > 0.5 ? PINK : RED;
+		else if (cr - cb > 14) ink = th < 0.5 ? PINK : SEPIA[5];
+		// an etching's blacks are never quite black: the tones lifted a little toward the paper
+		else { const v = Math.min(SEPIA.length - 1, Math.max(0, (0.15 + lum * 0.85) * (SEPIA.length - 1) + th - 0.5)); ink = SEPIA[Math.round(v)]; }
+		p.set(ix + x, iy + y, ink);
+	}
+	// the nail it hangs from, and the cord up to it
+	const nx = fx + Math.floor(fw / 2), ny = fy - 6;
+	if (ny > r.y * CH) { for (let t = 0; t <= 6; t++) { p.set(nx - 12 + t * 2, ny + t, 7); p.set(nx + 12 - t * 2, ny + t, 7); } p.set(nx, ny - 1, 6); p.set(nx, ny, 8); }
+	p.paint();
+}
+
+/** A card-catalogue drawer: walnut, a brass frame holding a card (a tap on the card does what it says), a cup pull. */
+function catalogue(g: Grid, r: Rect, card?: { text: string; tap?: () => void; ink?: number }) {
+	const p = walnut(g, r, r.x * 5 + r.y);
+	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
+	for (let i = 0; i < w; i++) { p.set(x + i, y, 0); p.set(x + i, y + 1, 15); p.set(x + i, y + h - 1, 0); p.set(x + i, y + h - 2, 1); }
+	for (let j = 0; j < h; j++) { p.set(x, y + j, 0); p.set(x + 1, y + j, 15); p.set(x + w - 1, y + j, 0); p.set(x + w - 2, y + j, 1); }
+	const cy = r.y + Math.max(0, Math.floor((r.h - 2) / 2));
+	let pullY = y + Math.floor(h / 2) - 3;
+	if (card) {
+		const n = Math.min(card.text.length + 2, r.w - 2), cx = r.x + Math.floor((r.w - n) / 2);
+		// the brass frame round the card, its two screws
+		const bx = cx * CW - 3, by = cy * CH - 3, bw = n * CW + 6, bh = CH + 6;
+		for (let i = 0; i < bw; i++) { p.set(bx + i, by, 7); p.set(bx + i, by + 1, 6); p.set(bx + i, by + bh - 1, 7); p.set(bx + i, by + bh - 2, 6); }
+		for (let j = 0; j < bh; j++) { p.set(bx, by + j, 7); p.set(bx + 1, by + j, 6); p.set(bx + bw - 1, by + j, 7); p.set(bx + bw - 2, by + j, 6); }
+		for (const sx of [bx - 3, bx + bw + 1]) { p.set(sx, by + bh / 2 - 1, 6); p.set(sx + 1, by + bh / 2 - 1, 8); p.set(sx, by + bh / 2, 7); p.set(sx + 1, by + bh / 2, 6); }
+		p.paint();
+		g.fill({ x: cx, y: cy, w: n, h: 1 }, ' ', card.ink ?? 0, 4);
+		g.text(cx + 1, cy, card.text.slice(0, n - 2), card.ink ?? 0, 4);
+		name(g, cx, cy, card.text);
+		if (card.tap) g.hit({ x: cx - 1, y: cy - 1, w: n + 2, h: 3 }, card.tap);
+		pullY = by + bh + 4;
+	} else p.paint();
+	// the cup pull, under the card
+	if (pullY + 5 < y + h - 2) {
+		const q = new Plate(g, CW, CH, r), mx = x + Math.floor(w / 2);
+		for (let i = -7; i <= 7; i++) for (let j = 0; j < 5; j++) {
+			const inside = d(i / 7, (j - 0) / 5) <= 1;
+			if (inside) q.set(mx + i, pullY + j, j === 0 ? 8 : Math.abs(i) > 5 || j === 4 ? 7 : j < 2 ? 6 : 0);
+		}
+		q.paint();
+	}
+}
+
+/** The books of one shelf standing in a bay, each its own height, the run centred. */
+function stand(g: Grid, open: (id: string) => void, list: Volume[], x: number, y: number, room: number, bay: number) {
+	const widths = thicknesses(list, room), tall = bay - (bay >= 16 ? 3 : 1);
+	let at = x + Math.floor((room - widths.reduce((a, b) => a + b, 0)) / 2);
+	list.forEach((b, n) => {
+		const fit = Math.ceil((Math.max(...b.lines.map((l) => l.length)) * CW + 42) / CH);
+		const h = Math.max(Math.min(tall, fit), tall - b.short * (bay > 14 ? 2 : 1));
+		const r = { x: at, y: y + bay - h, w: widths[n], h };
+		spine(g, r, b);
+		g.hit(r, () => open(b.id));
+		at += widths[n];
+	});
+}
+
+/** The niche the lamp stands in: its light on the back of the bay round it. The lamp is the lock (out, lit, low). */
+function lampNiche(g: Grid, r: Rect, foot: Foot, moment: number) {
+	const reach = 70 + FLAME[moment % FLAMES][2] * 3;
+	const p = walnut(g, r, r.x + 17, true);
+	glow(p, r, (r.x + r.w / 2) * CW, (r.y + r.h) * CH - 62, reach, foot.light ?? 'lit');
+	p.paint();
+	lamp(g, r, moment, foot.light, false, [8, 6, 7]);
+	name(g, r.x, r.y, foot.act?.label ?? 'Log in');
+	g.hit(r, foot.act?.tap ?? foot.tap);
+}
+
+/** The back of a bay, the lamp's light reaching into it from the side it stands on (if it does). */
+function bayBack(g: Grid, r: Rect, seed: number, light?: { x: number; y: number; reach: number; how: 'out' | 'lit' | 'low' }) {
+	const p = walnut(g, r, seed, true);
+	if (light) glow(p, r, light.x, light.y, light.reach, light.how);
+	// the shadow the board above throws
+	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) for (let j = 0; j < 6; j++) if (j < 3 || dither(i, j) < 0.5) p.set(i, r.y * CH + j, 0);
+	p.paint();
+}
+
+function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) {
+	g.clear(4, 0);
+	const wide = g.cols >= 76;
+	const W = wide ? Math.min(84, g.cols - 4) : g.cols, x0 = Math.floor((g.cols - W) / 2), inner = W - 2, xi = x0 + 1;
+	const crown = 4, band = wide ? (g.rows >= 30 ? 5 : 4) : g.rows >= 44 ? 6 : 5, plinth = wide ? 0 : g.rows >= 44 ? 6 : 4;
+	// below the crown: the bays, a board under each (and under the print between them on a phone), the foot, a plinth board
+	const bays = wide ? 1 : 2, boards = wide ? 1 : 3, rest = crown + band + plinth + boards + 1;
+	const bay = Math.min(wide ? 20 : 99, Math.floor((g.rows - rest) / bays));
+	const height = rest + bays * bay;
+	const top = Math.max(0, Math.floor((g.rows - height) / 2));
+	cornice(g, { x: x0, y: top, w: W, h: crown });
+	let y = top + crown;
+	const reach = 90 + FLAME[moment % FLAMES][2] * 3, how = foot.light ?? 'lit';
+	const niche = wide ? 9 : Math.max(6, Math.min(9, inner - 1 - VOLUMES.slice(5).reduce((a, b) => a + b.wide, 0)));
+	const shelves: Volume[][] = wide ? [VOLUMES] : [VOLUMES.slice(0, 5), VOLUMES.slice(5)];
+	const sides = (from: number, h: number) => { stile(g, { x: x0, y: from, w: 1, h }, true); stile(g, { x: x0 + W - 1, y: from, w: 1, h }, false); };
+	shelves.forEach((list, n) => {
+		const withLamp = n === shelves.length - 1, room = withLamp ? inner - niche - 1 : inner;
+		const lampAt = { x: (xi + room + 1 + niche / 2) * CW, y: (y + bay) * CH - 62, reach: reach * 1.6, how };
+		bayBack(g, { x: xi, y, w: room, h: bay }, 3 + n, withLamp ? lampAt : undefined);
+		stand(g, open, list, xi, y, room, bay);
+		if (withLamp) {
+			stile(g, { x: xi + room, y, w: 1, h: bay }, false);
+			lampNiche(g, { x: xi + room + 1, y, w: niche, h: bay }, foot, moment);
+		}
+		sides(y, bay);
+		y += bay;
+		studyBoard(g, { x: x0, y, w: W, h: 1 }, 11 + n);
+		y += 1;
+		if (n === 0 && !wide) {
+			// between the shelves, the print
+			bayBack(g, { x: xi, y, w: inner, h: band }, 7);
+			print(g, { x: xi, y, w: inner, h: band });
+			sides(y, band);
+			y += band;
+			studyBoard(g, { x: x0, y, w: W, h: 1 }, 13);
+			y += 1;
+		}
+	});
+	// the foot: card-catalogue drawers; on a laptop the print hangs between two of them
+	const fh = wide ? band : plinth, third = Math.floor(W / 3);
+	const sync = foot.act ? { text: foot.act.label, tap: foot.act.tap } : foot.note ? { text: foot.note, ink: 9 } : undefined;
+	if (wide) {
+		catalogue(g, { x: x0, y, w: third, h: fh }, sync);
+		bayBack(g, { x: x0 + third, y, w: W - third * 2, h: fh }, 5);
+		print(g, { x: x0 + third, y, w: W - third * 2, h: fh });
+		catalogue(g, { x: x0 + W - third, y, w: third, h: fh }, { text: foot.label, tap: foot.tap });
+	} else {
+		const half = Math.floor(W / 2);
+		catalogue(g, { x: x0, y, w: half, h: fh }, sync);
+		catalogue(g, { x: x0 + half, y, w: W - half, h: fh }, { text: foot.label, tap: foot.tap });
+	}
+	y += fh;
+	if (y < g.rows) studyBoard(g, { x: x0, y, w: W, h: 1 }, 17);
+}
+
+/** Whether the Library is in its own study case (no painting asked for, nor the old cases). */
+export const studying = () => !look() && askedLook() !== 'giverny';
+
+/** The Library's own pages (keys and data, a book not written yet): cream paper in the walnut case's colours. */
+export const LEDGER: Dialect = { palette: STUDY.palette, ground: 5, ink: 0, dim: 15, warn: 9, accent: 9, rule: 3, good: 10, wall: 2, dark: false };
+
+/** A page of the Library's own: walnut down each side, a brass hairline, cream paper between. Returns the paper. */
+export function studyPage(g: Grid): Rect {
+	const side = g.cols >= 76 ? Math.floor((g.cols - 64) / 2) : 2;
+	g.clear(LEDGER.ink, LEDGER.ground);
+	stile(g, { x: 0, y: 0, w: side, h: g.rows }, true);
+	stile(g, { x: g.cols - side, y: 0, w: side, h: g.rows }, false);
+	const p = new Plate(g, CW, CH);
+	for (let j = 0; j < g.rows * CH; j++) for (const x of [side * CW + 2, (g.cols - side) * CW - 3]) p.set(x, j, 6);
+	p.paint();
+	return { x: side, y: 0, w: g.cols - side * 2, h: g.rows };
 }
