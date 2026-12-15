@@ -12,7 +12,14 @@ Object.assign(ART2, {
 	shore2(p) {
 		const g = grid(96, 24), r = rng(43);
 		for (let y = 0; y < 12; y++) g.rect(0, y, 96, 1, mix(p.bg, p.ink2, 0.05 + y / 60));
-		for (let x = 58; x < 92; x++) { const h = Math.round(2.2 * Math.sin((x - 58) / 34 * Math.PI) + (x > 70 && x < 78 ? 1 : 0)); g.rect(x, 12 - h, 1, h, mix(p.accent, p.bg, 0.55)); }
+		// Mumbles, seen across Swansea Bay: the headland coming in from the right, low hills falling to the point, two islets, the lighthouse on the outer one, the pier
+		const far = mix(p.accent, p.bg, 0.5), near = mix(p.accent, p.bg, 0.38);
+		for (let x = 66; x < 96; x++) { const u = (x - 66) / 30; const h = Math.round(1.5 + u * 5.5 + Math.sin(u * 9) * 0.8); g.rect(x, 12 - h, 1, h, u > 0.55 ? near : far); }
+		for (let x = 68; x < 96; x += 3) g.set(x + (x % 2), 11, mix(p.bg, '#ffffff', 0.5));
+		g.rect(63, 10, 2, 2, far); g.rect(62, 11, 4, 1, far);
+		g.rect(57, 10, 4, 2, far); g.rect(58, 9, 2, 1, far);
+		g.rect(58, 6, 1, 3, '#fbfaf6'); g.set(58, 5, mix(p.ink, p.bg, 0.2)); g.set(59, 7, mix(p.bg, '#ffffff', 0.2));
+		g.rect(70, 12, 6, 1, mix(p.ink2, p.bg, 0.3)); g.set(76, 11, mix(p.ink2, p.bg, 0.3));
 		g.rect(0, 12, 96, 1, mix(p.bg, '#ffffff', 0.5));
 		for (let y = 13; y < 18; y++) for (let x = 0; x < 96; x++) g.set(x, y, r() < 0.06 ? mix(p.accent, '#ffffff', 0.35) : mix(p.accent, p.ink, (y - 13) * 0.04));
 		for (let x = 0; x < 96; x++) g.set(x, 18 + Math.round(Math.sin(x / 7) * 0.6), mix(p.bg, '#ffffff', 0.6));
@@ -97,7 +104,7 @@ export const R3 = {
 const SIL = { fonts: 'family=Instrument+Serif:ital@0;1', t: mk({ bg: '#ecebe7', surface: '#f7f6f3', ink: '#141414', ink2: '#5e5e5a', line: '#d9d8d2', accent: '#3d4f5c', onAccent: '#f7f6f3', title: "'Instrument Serif', serif", h1: 36, radius: '2px', cloth: '#1b1d1f', clothInk: '#ecebe7', gilt: '#ecebe7', accent2: '#9a2a22' }) };
 export const R4 = {
 	reel: { head: 'Silence, chosen. The rock is gone; two pictures to pick from, both drawn with more care (the level of the Ink and rain sun).', page: 'Home', looks: [
-		{ name: 'Silence, the shore', art: 'shore2', devX: 18, ...SIL, note: 'The shore without the rock: mist, a far island, one figure walking at the waterline, two gulls. Bergman.' },
+		{ name: 'Silence, Swansea Bay', art: 'shore2', devX: 48, ...SIL, note: 'The shore without the rock, looking across Swansea Bay to Mumbles: the headland, its two islets and the lighthouse on the horizon, one figure at the waterline, two gulls.' },
 		{ name: 'Silence, the plain', art: 'plain', devX: 36, ...SIL, note: 'A flat plain in the rain, a road of bare poplars to the horizon, one small figure on it. Tarr.' },
 	] },
 };
@@ -112,7 +119,7 @@ export function looks4() {
 
 export const CHOSEN = {
 	dispatch: 'Round 2: Sumi, new stones.', sylva: 'Round 2: Herbarium, new plate.', cellarium: 'Round 2, 1: Cellar + sage.', rosetta: 'Round 2, 3: Phrasebook.',
-	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Round 3, 3: Silence. Picture still to pick: round 4 below.',
+	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Round 4, 1: Silence, the shore at Swansea Bay with Mumbles on the horizon.',
 };
 
 export function looks3() {
