@@ -85,7 +85,7 @@ let current: Look | undefined;
 export const look = () => current;
 let asked: string | null = null;
 /** The case asked for with ?look=: a painting's name for the tansu, 'giverny' for the old watercolour tansu and
- * oak case; nothing for the walnut study case, which is the Library's own. */
+ * oak case, 'walnut' for the walnut study case; nothing for the tansu study case, which is the Library's own. */
 export function chooseLook(name: string | null) { asked = name; current = name ? LOOKS.find((l) => l.name === name) : undefined; }
 export const askedLook = () => asked;
 

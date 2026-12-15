@@ -78,12 +78,22 @@ The books draw on a grid of pixel cells, so a look comes in as its colours and i
 
 ## The Library's case
 
-The shelf is now a walnut study case (`study()` in `src/shell/shelf.ts`, palette `STUDY`):
+The shelf is a study case (`study()` in `src/shell/shelf.ts`), dressed one of two ways (`Dress`). Both use the same palette slots, so the spines and pages are drawn the same in either.
 
-- **Cornice:** the name gilt straight onto it between brass hairlines.
-- **Shelves:** dark grained panels behind the books, thin boards with a lit edge.
-- **Lamp:** the oil lamp in its niche, warming the wood round it. It is still the lock (out, lit, low).
-- **Print:** a framed sepia print of Worm's Head with the red sun touched in.
-- **Drawers:** card-catalogue drawers whose brass-framed cards are the buttons.
+**Tansu** (the default, palette `TANSU`): dark keyaki wood.
 
-Keys and data, and a book not yet written, are cream pages in the same case (`LEDGER`). Palette slots 10-12 carry the Sylva, Dispatch and Taccuino cloths from `style.ts`, so those spines bind true. The painted tansus stay available with `?look=blossom` (or kirifuri, springtime, cardplayers, rouen), and the old watercolour tansu and oak case with `?look=giverny`.
+- **Cornice:** the name in gold leaf, with a vermilion seal.
+- **Shelves:** the back panels painted as Van Gogh's Almond Blossom: blue-green strokes, a dark branch, white flowers and red buds, kept high so they show over the books.
+- **Lamp:** a paper lantern (andon) in its niche. It is still the lock (out, lit, low).
+- **Picture:** Worm's Head at sunset in colour, in black lacquer with a gold edge. It is the Reel banner's drawing, with a blue-to-gold sky, red sun, blue sea and green headland and cliff.
+- **Drawers:** tansu drawers with iron corner plates and ring pulls. Paper tags are the buttons.
+
+**Walnut** (`?look=walnut`, palette `STUDY`):
+
+- **Cornice:** the name gilt between brass hairlines.
+- **Shelves:** dark grained walnut.
+- **Lamp:** the oil lamp.
+- **Picture:** a sepia print of Worm's Head with the red sun.
+- **Drawers:** card-catalogue drawers with brass-framed cards.
+
+Keys and data, and a book not yet written, are cream pages in whichever case is in use (`ledger()`). Palette slots 10-12 carry the Sylva, Dispatch and Taccuino cloths from `style.ts`, so those spines bind true. The painted tansus stay available with `?look=blossom` (or kirifuri, springtime, cardplayers, rouen), and the old watercolour tansu and oak case with `?look=giverny`.
