@@ -8,6 +8,34 @@ const grain = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width=
 const leather = (c) => `radial-gradient(ellipse at 28% 18%, rgba(255,240,210,.16), transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(0,0,0,.38), transparent 60%), url('data:image/svg+xml,${grain}'), ${c}`;
 
 Object.assign(ART2, {
+	// the shore again, without the rock: mist, a far island, a figure walking at the waterline, two gulls
+	shore2(p) {
+		const g = grid(96, 24), r = rng(43);
+		for (let y = 0; y < 12; y++) g.rect(0, y, 96, 1, mix(p.bg, p.ink2, 0.05 + y / 60));
+		for (let x = 58; x < 92; x++) { const h = Math.round(2.2 * Math.sin((x - 58) / 34 * Math.PI) + (x > 70 && x < 78 ? 1 : 0)); g.rect(x, 12 - h, 1, h, mix(p.accent, p.bg, 0.55)); }
+		g.rect(0, 12, 96, 1, mix(p.bg, '#ffffff', 0.5));
+		for (let y = 13; y < 18; y++) for (let x = 0; x < 96; x++) g.set(x, y, r() < 0.06 ? mix(p.accent, '#ffffff', 0.35) : mix(p.accent, p.ink, (y - 13) * 0.04));
+		for (let x = 0; x < 96; x++) g.set(x, 18 + Math.round(Math.sin(x / 7) * 0.6), mix(p.bg, '#ffffff', 0.6));
+		for (let y = 19; y < 24; y++) g.rect(0, y, 96, 1, mix(p.ink2, p.bg, 0.6 - (y - 19) * 0.05));
+		const fx = 30; g.ell(fx, 11.6, 0.9, 1.1, p.ink); g.rect(fx - 1, 13, 3, 5, p.ink); g.rect(fx - 1, 18, 1, 2, p.ink); g.rect(fx + 1, 18, 1, 2, p.ink); g.set(fx + 2, 14, p.ink);
+		for (let y = 20; y < 24; y++) g.set(fx + (y - 20) * 0.3, y, mix(p.ink2, p.bg, 0.3));
+		[[46, 4], [52, 6]].forEach(([x, y]) => { g.set(x - 1, y, p.ink); g.set(x, y + 1, p.ink); g.set(x + 1, y, p.ink); });
+		return g;
+	},
+	// a flat plain under rain, a road of bare poplars running to the horizon, one figure on it
+	plain(p) {
+		const g = grid(96, 24), r = rng(47), hz = 13, vx = 48;
+		for (let y = 0; y < hz; y++) g.rect(0, y, 96, 1, mix(p.bg, p.ink2, 0.08 + y / 45));
+		for (let y = hz; y < 24; y++) g.rect(0, y, 96, 1, mix(p.ink2, p.ink, (y - hz) / 28));
+		for (let y = hz; y < 24; y++) { const half = 0.5 + (y - hz) * 1.3; g.rect(Math.round(vx - half), y, Math.round(half * 2), 1, mix(p.ink2, p.bg, 0.45)); }
+		for (let k = 0; k < 8; k++) {
+			const t = (k / 7) ** 1.6, y = hz + 1 + t * 10, h = 3 + t * 16, off = 3 + (y - hz) * 2.4;
+			for (const x of [vx - off, vx + off]) { const w = Math.max(1, Math.round(h * 0.16)); for (let j = 0; j < h; j++) { const ww = Math.max(1, Math.round(w * Math.sin((j + 1) / h * Math.PI) + 0.4)); g.rect(Math.round(x - ww / 2), Math.round(y - h + j), ww, 1, mix(p.ink, p.bg, 0.15 * (1 - t))); } }
+		}
+		g.rect(vx + 1, hz + 3, 1, 2, p.ink); g.set(vx + 1, hz + 2, p.ink);
+		for (let i = 0; i < 28; i++) { const x0 = r() * 96, y0 = r() * 12; g.set(x0, y0, mix(p.ink2, p.bg, 0.35)); g.set(x0 - 0.5, y0 + 1, mix(p.ink2, p.bg, 0.55)); }
+		return g;
+	},
 	// Czech cubist facets: crystal planes in gold shades
 	facets(p) {
 		const g = grid(96, 24); g.fill2(p.bg);
@@ -66,9 +94,25 @@ export const R3 = {
 	] },
 };
 
+const SIL = { fonts: 'family=Instrument+Serif:ital@0;1', t: mk({ bg: '#ecebe7', surface: '#f7f6f3', ink: '#141414', ink2: '#5e5e5a', line: '#d9d8d2', accent: '#3d4f5c', onAccent: '#f7f6f3', title: "'Instrument Serif', serif", h1: 36, radius: '2px', cloth: '#1b1d1f', clothInk: '#ecebe7', gilt: '#ecebe7', accent2: '#9a2a22' }) };
+export const R4 = {
+	reel: { head: 'Silence, chosen. The rock is gone; two pictures to pick from, both drawn with more care (the level of the Ink and rain sun).', page: 'Home', looks: [
+		{ name: 'Silence, the shore', art: 'shore2', devX: 18, ...SIL, note: 'The shore without the rock: mist, a far island, one figure walking at the waterline, two gulls. Bergman.' },
+		{ name: 'Silence, the plain', art: 'plain', devX: 36, ...SIL, note: 'A flat plain in the rain, a road of bare poplars to the horizon, one small figure on it. Tarr.' },
+	] },
+};
+export function looks4() {
+	const out = [], heads = {};
+	for (const [id, spec] of Object.entries(R4)) {
+		const b0 = BOOKS.find((b) => b.id === id); heads[id] = spec.head;
+		spec.looks.forEach((L, li) => out.push(...makeLook(b0, L, li, `${b0.file}-R4-${li + 1}`, spec.page)));
+	}
+	return { out, heads };
+}
+
 export const CHOSEN = {
 	dispatch: 'Round 2: Sumi, new stones.', sylva: 'Round 2: Herbarium, new plate.', cellarium: 'Round 2, 1: Cellar + sage.', rosetta: 'Round 2, 3: Phrasebook.',
-	horarium: 'Breviary (round 2, 1); binding still to pick, below.', commonplace: 'The open-book look (round 2, 1); name still to pick, below.', reel: 'Deco (round 1, B), to be made less Hollywood: round 3 below.',
+	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Round 3, 3: Silence. Picture still to pick: round 4 below.',
 };
 
 export function looks3() {
