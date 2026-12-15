@@ -12,13 +12,15 @@ import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 import { filmKey, theirFilms } from './theirs.ts';
+import { banner } from '../banner.ts';
 import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
 	// 11 deep green, 12 deep blue, 13 night, 14 plum, 15 brown
-	palette: ['#0d0c0b', '#23211e', '#7a7468', '#aca595', '#ece4cf', '#fffaf0', '#ff8000', '#00e054', '#40bcf4', '#c0392b', '#e0b84f', '#0e5a32', '#145a7a', '#141a26', '#5b3b6b', '#5d432c'],
-	ground: 0, ink: 4, dim: 2, warn: 6, accent: 10, rule: 3, good: 7, wall: 0, dark: true
+	// the final look (Silence): a pale grey card and black ink, one slate blue, red only for the sun
+	palette: ['#141414', '#2b2b29', '#5e5e5a', '#c4c3bc', '#ecebe7', '#f7f6f3', '#ff8000', '#00e054', '#40bcf4', '#9a2a22', '#e0b84f', '#0e5a32', '#3d4f5c', '#141a26', '#5b3b6b', '#5d432c'],
+	ground: 4, ink: 0, dim: 2, warn: 9, accent: 12, rule: 3, good: 11, wall: 4, dark: false
 };
 const s = INTERTITLE;
 
@@ -615,11 +617,12 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		const t = reelTheme();
 		if (!t) return 0;
 		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
-		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
+		if (t.banner) rows = banner(g, s, t.banner, Math.floor(x0 / CW), y, Math.floor(wpx / CW), 4) - y;
+		else if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
 		const plate = new Plate(g, CW, CH);
-		develop(plate, still.b, x0, y * CH, t.ramps, day);
+		if (!t.banner && still) develop(plate, still.b, x0, y * CH, t.ramps, day);
 		plate.paint();
-		for (const sp of still.spots) {
+		for (const sp of t.banner || !still ? [] : still.spots) {
 			const cell = { x: Math.floor((x0 + sp.x) / CW), y: y + Math.floor(sp.y / CH), w: Math.max(1, Math.ceil(sp.w / CW)), h: Math.max(1, Math.ceil(sp.h / CH)) };
 			name(g, cell.x, cell.y, sp.label);
 			g.hit(cell, () => {

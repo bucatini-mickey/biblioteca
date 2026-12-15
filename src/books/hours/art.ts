@@ -8,7 +8,8 @@ import { Plate } from '../../core/tiles.ts';
 import { texturaGlyph } from '../../core/textura.ts';
 import { pic, CW, CH, type Dialect } from '../../core/widgets.ts';
 
-const PALETTE = ['#f1e6cb', '#17100b', '#b59a6a', '#4a3a2a', '#3e6b34', '#fbf4e2', '#e0a82c', '#24488e', '#a3201a', '#14110f', '#ede6d4', '#a29b8d', '#ff7a30', '#3d3831', '#8d877b', '#7a5434'];
+// the final look (Breviary, oxblood morocco): whiter vellum, black text, red rubrics; the Sit leaf keeps its night
+const PALETTE = ['#fbf8f1', '#161412', '#cbbf9f', '#5a544c', '#3e6b34', '#fffdf6', '#e0a82c', '#24488e', '#b4261c', '#14110f', '#ede6d4', '#a29b8d', '#ff7a30', '#3d3831', '#8d877b', '#7a5434'];
 
 export const WEST: Dialect = { palette: PALETTE, ground: 0, ink: 1, dim: 3, warn: 8, accent: 8, rule: 2, good: 1, wall: 0, dark: false };
 export const EAST: Dialect = { palette: PALETTE, ground: 9, ink: 10, dim: 11, warn: 12, accent: 12, rule: 13, good: 10, wall: 9, dark: true };

@@ -1,5 +1,5 @@
 /**
- * The Commonplace: the notebook the queue's projects keep, after the commonplace books people kept for
+ * Taccuino (once the Commonplace): the notebook the queue's projects keep, after the commonplace books people kept for
  * centuries (a chapter to each subject, things copied in as they came). Laid paper, iron-gall ink, a red
  * margin ruled twice and faint blue lines under the writing.
  *
@@ -15,13 +15,14 @@ import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.t
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, kit } from '../../shell/kit.ts';
 import type { Snapshot } from '../dispatch/page.ts';
-import { band, frame } from '../scene.ts';
-import { marble } from './marble.ts';
+import { frame } from '../scene.ts';
+import { banner } from '../banner.ts';
 
 export const LAID: Dialect = {
 	// 0 iron-gall ink, 1 sepia, 2 faded ink, 3 pale rule, 4 laid paper, 5 fresh paper, 6 margin red, 7 old red,
 	// 8 blue rule, 9 green ink, 10 indigo, 11 ochre, 12 plum, 13 teal, 14 rust, 15 bark
-	palette: ['#231a12', '#4a3626', '#8a7558', '#cdbf9e', '#efe4c8', '#faf4e2', '#b23a2b', '#7a2418', '#a9b9cf', '#5f7a3c', '#2f4a73', '#c49a3a', '#6a3d5a', '#3f7a74', '#9a5a2a', '#5a4632'],
+	// the final look (Taccuino): cream pages, warm black, a red ribbon
+	palette: ['#2a2620', '#4a3626', '#5a5246', '#d6ccb4', '#f7f2e6', '#fffdf7', '#a8322a', '#7a2418', '#a9b9cf', '#5f7a3c', '#2f4a73', '#c49a3a', '#6a3d5a', '#3f7a74', '#9a5a2a', '#5a4632'],
 	ground: 4, ink: 0, dim: 2, warn: 7, accent: 6, rule: 3, good: 9, wall: 4, dark: false
 };
 const s = LAID;
@@ -191,13 +192,13 @@ export function notes(): Book {
 		const back = open ? () => { open = ''; } : chapter && !wide ? () => { chapter = ''; } : null;
 		corner(g, s, x, 1, () => { chapter = open = ''; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
 		const p = pic(g);
-		big(p, x * CW, 3 * CH, 'Commonplace', 2);
+		big(p, x * CW, 3 * CH, 'Taccuino', 2);
 		p.ink(s.ink);
-		name(g, x, 3, 'Commonplace');
+		name(g, x, 3, 'Taccuino');
 		frame(g, { x: x - 3, y: 0, w: w + 5, h: g.rows }, s.rule);
-		// the marbled endpaper across the head of the page, then the ribbon lying over it
-		const rows = g.rows >= 34 ? 3 : 2, top = 6 + band(g, h, 'marble', marble(7), (x - 2) * CW, 6, (w + 3) * CW, rows);
-		ornaments(g, x + 23, x + w - 2, wide ? g.rows - 3 : 6 + rows);
+		// the open agenda across the head of the page, then the ribbon lying over it
+		const top = banner(g, s, 'commonplace', x - 2, 6, w + 3, g.rows >= 44 ? 3 : 2) + 1;
+		ornaments(g, x + 18, x + w - 2, wide ? g.rows - 3 : 0);
 		const bottom = g.rows - 2;
 		if (typing) {
 			g.text(x, top, typing.label, s.accent);
@@ -227,5 +228,5 @@ export function notes(): Book {
 		}
 	}
 
-	return { id: 'notes', title: 'The Commonplace', dialect: () => s, draw };
+	return { id: 'notes', title: 'Taccuino', dialect: () => s, draw };
 }

@@ -64,3 +64,13 @@ To draw in the Atelier: a 96x24 banner (`bubbles` is the placeholder), with the 
 
 - The Commonplace is now **Taccuino** on screen. Files, ids and data keys stay `commonplace`.
 - Reel sample films lean European and Japanese: Sátántangó, Marketa Lazarová, Seven Samurai, Persona, Alice, Kuroneko, Valerie and Her Week of Wonders, Onibaba.
+
+## In the app
+
+The books draw on a grid of pixel cells, so a look comes in as its colours and its banner; the web fonts stay on the canvas (the app keeps its own lettering).
+
+- Each book's palette is retuned to its look: light pages everywhere now (Cellarium, Sylva, Reel and Rosetta were dark). The Horarium's Sit leaf keeps its night.
+- `node tools/design/make-banners.mjs` writes `src/books/banners.ts` from the final looks; `src/books/banner.ts` draws one at the largest whole size that fits, dithered between the two nearest inks.
+- Where the banner goes: Dispatch (in place of the ink-wash mountains), Taccuino (in place of the marbled endpaper), Reel (Worm's Head is the home's banner until the credit under it is tapped; then the old turn of film scenes), Rosetta (the speech bubbles in place of the stone on the hall).
+- Kept as they were, because they show real data or are drawn in more detail than the banner: the Cellarium's pantry shelf, Sylva's forest floor and plates, the Horarium's windows. `dispatch/wash.ts` and `notes/marble.ts` are no longer drawn.
+- The shelf's spines still follow the tansu's painting, not the looks' cloth colours.

@@ -44,7 +44,7 @@ export const VOLUMES: Volume[] = [
 	{ id: 'rosetta', lines: ['Rosetta'], leather: 2, label: 0, wide: 6, short: 0 },
 	{ id: 'hours', lines: ['Horarium'], leather: 9, label: 0, wide: 6, short: 1 },
 	{ id: 'dispatch', lines: ['The', 'Dispatch'], leather: 3, ink: 0, label: 4, wide: 6, short: 2 },
-	{ id: 'notes', lines: ['Commonplace'], leather: 9, label: 0, wide: 5, short: 1 },
+	{ id: 'notes', lines: ['Taccuino'], leather: 9, label: 0, wide: 5, short: 1 },
 	{ id: 'grimoire', lines: ['Grimoire'], leather: 14, label: 0, wide: 6, short: 0 },
 	{ id: 'broadside', lines: ['Broadside'], leather: 13, label: 9, wide: 5, short: 1 },
 	{ id: 'torpor', lines: ['Torpor'], leather: 0, label: 9, wide: 5, short: 2 }

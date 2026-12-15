@@ -18,7 +18,16 @@ import { fungus, leafStudy } from './forms.ts';
 import { treeForm, thumb, grove, WOODS } from './woods.ts';
 
 /* lamplight, with the inks a wood needs in the places this page does not use otherwise */
-export const FOREST: Dialect = { ...LAMP, palette: LAMP.palette.map((c, i) => (i === 12 ? '#b57c1c' : i === 13 ? '#6a9138' : i === 14 ? '#df3f22' : c)) };
+/**
+ * The final look (Herbarium): rag paper and iron-gall ink, an old botany book. The lamp's sixteen, with 0-5
+ * still running dark to light so the plates keep their shading, the page now on the light end.
+ */
+const PAPER = ['#2a241a', '#5d5443', '#8a7d62', '#cfc4a6', '#ece6d2', '#f4efdf'];
+export const FOREST: Dialect = {
+	...LAMP,
+	palette: LAMP.palette.map((c, i) => PAPER[i] ?? (i === 9 ? '#8e2a1c' : i === 11 ? '#3a4a2c' : i === 12 ? '#b57c1c' : i === 13 ? '#6a9138' : i === 14 ? '#df3f22' : i === 15 ? '#5b4a2a' : c)),
+	ground: 4, ink: 0, dim: 1, warn: 9, accent: 15, rule: 3, good: 11, wall: 4, dark: false
+};
 const s = FOREST;
 
 export interface Told { text: string; sources?: string[] }

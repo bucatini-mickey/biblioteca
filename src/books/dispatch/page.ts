@@ -21,14 +21,15 @@ import { big, mark, name, pic, wrap, CW, CH, type Dialect } from '../../core/wid
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, kit } from '../../shell/kit.ts';
 import { keep } from '../notes/page.ts';
-import { band, frame } from '../scene.ts';
-import { mountains } from './wash.ts';
+import { frame } from '../scene.ts';
+import { banner } from '../banner.ts';
 import { gauges } from '../../shell/kit.ts';
 
 export const SUMI: Dialect = {
-	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 grey washi (cooler than the Commonplace's cream), 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
+	// 0 sumi, 1 wash, 2 grey wash, 3 pale wash, 4 grey washi (cooler than the Taccuino's cream), 5 fresh paper, 6 vermilion, 7 old seal, 8 ochre,
 	// 9 moss, 10 indigo, 11 deep moss, 12 river, 13 night, 14 plum, 15 bark
-	palette: ['#14110e', '#3b362f', '#7d766b', '#b8b6ab', '#e3e1d8', '#f3f2ec', '#c53a22', '#8a2a19', '#c9953a', '#5d6e48', '#2f4866', '#34432a', '#6d8ea3', '#1c2634', '#6b3f55', '#5a4632'],
+	// the final look (Sumi, new stones): warm washi, one ink, a vermilion seal
+	palette: ['#1f1d1a', '#3b362f', '#5a554b', '#d4cfc2', '#f6f3ec', '#ffffff', '#b8371f', '#8a2a19', '#c9953a', '#5d6e48', '#2f4866', '#34432a', '#6d8ea3', '#1c2634', '#6b3f55', '#5a4632'],
 	ground: 4, ink: 0, dim: 2, warn: 7, accent: 6, rule: 3, good: 9, wall: 4, dark: false
 };
 const s = SUMI;
@@ -611,14 +612,14 @@ export function dispatch(): Book {
 			k.tap(g, h, end + 1, y, 'Cancel', () => h.finish(false));
 			return;
 		}
+		// the stones under the title, where the page is tall enough
+		if (g.rows >= 34 && !(tab === 'Tidy' && !wide) && !keyOpen) y = banner(g, s, 'dispatch', x - 1, y, w + 2, g.rows >= 44 ? 3 : 2) + 1;
 		if (!snap) {
 			for (const l of wrap('Nothing from Rosemary yet. The queue writes its state here once the copy is switched on.', w)) g.text(x, y++, l, s.dim);
 			return;
 		}
 		const bottom = g.rows - 3;
 		status(g, h, snap, x + w - 9, 3);
-		// mountains in ink wash under the title, where the page is tall enough
-		if (g.rows >= 34 && !(tab === 'Tidy' && !wide)) y += band(g, h, 'mountains', mountains(), (x - 1) * CW, y, (w + 2) * CW, 3);
 		if (wide) {
 			// the garden always open on the left; the scroll head and the tab on the right
 			const half = Math.floor((w - 4) / 2);

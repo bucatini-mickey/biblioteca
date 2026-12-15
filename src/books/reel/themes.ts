@@ -14,7 +14,7 @@ import { SPRITES, type Sprite } from './sprites.ts';
 
 export interface Spot { x: number; y: number; w: number; h: number; label: string; to: 'Diary' | 'Films' | 'Lists' | 'Pick' | 'Favourites' | 'Watchlist' }
 /** A film still kept as plain brightness (from the private data: never in this repo), w x h, each value 0..1. */
-export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[]; home?: boolean }
+export interface Theme { id: string; name: string; after: string; film?: string; ramps: number[][]; scene: (b: Buf, seed: number) => Spot[]; home?: boolean; /** drawn from a look's pixel banner instead of a scene */ banner?: string }
 
 /** A field of brightness, 0 black to 1 white, the size of the scene in screen pixels; each pixel also says which
  * of the theme's ramps (colours) it is in: whatever `ink` is when it is drawn; and how much film grain it takes (`g`,
@@ -481,11 +481,18 @@ function faust(b: Buf, seed: number): Spot[] {
 	];
 }
 
+// ---------------------------------------------------------------- Worm's Head
+
+/** Worm's Head at sunset, the Silence look's banner (made in tools/design): drawn as it is, pixel for pixel, with
+ * no grain, so the one colour it allows (the low red sun and its glint) stays clean. */
+const WORMS_HEAD: Theme = { id: 'wormshead', name: "Worm's Head", after: 'Rhossili, Gower', ramps: [], scene: () => [], home: true, banner: 'reel' };
+
 const ONIBABA = { name: 'Onibaba', after: 'Kaneto Shindō, 1964', film: 'Onibaba|1964', ramps: [GREYS] };
 /** The banners, in the order they come round, a day each. */
 // the home turns through the banners carrying the user's own drawings (the mask, the cat, the faces and hands);
 // the two drawn wholly in code are the pages' bands instead
 export const THEMES: Theme[] = [
+	WORMS_HEAD,
 	{ id: 'onibaba', ...ONIBABA, scene: onibaba, home: true },
 	{ id: 'kuroneko', name: 'Kuroneko', after: 'Kaneto Shindō, 1968', film: 'Kuroneko|1968', ramps: [GREYS], scene: kuroneko, home: true },
 	{ id: 'onibaba-moon', ...ONIBABA, scene: onibabaMoon, home: true },
@@ -511,7 +518,10 @@ export function reelTheme(): Theme | null {
 	} catch { /* no storage: the day's */ }
 	if (fixed === 'none') return (chosen = null);
 	const n = TURN.length;
-	chosen = THEMES.find((t) => t.id === fixed) ?? TURN[(((today() + turn) % n) + n) % n];
+	// the Silence look's own banner until the credit is tapped; then the turn, a banner a day
+	let turned = false;
+	try { turned = localStorage.getItem('reel-turn') !== null; } catch { /* not kept */ }
+	chosen = THEMES.find((t) => t.id === fixed) ?? (turned ? TURN[(((today() + turn) % n) + n) % n] : WORMS_HEAD);
 	return chosen;
 }
 /** The next banner along (tapping the credit under it): the turn moves on from here, and keeps turning daily. */
