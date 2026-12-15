@@ -7,7 +7,37 @@ import { ART2, makeLook, mix } from './flow-looks2.mjs';
 const grain = encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 -.12"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>`);
 const leather = (c) => `radial-gradient(ellipse at 28% 18%, rgba(255,240,210,.16), transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(0,0,0,.38), transparent 60%), url('data:image/svg+xml,${grain}'), ${c}`;
 
+function wormsHead(p, red) {
+	const g = grid(96, 24), r = rng(53), hz = 14, sx = 61, sy = 10.2;
+	const sun = red ? mix(p.accent2, '#f2c9a0', 0.3) : '#fbfaf6', glow = red ? mix(p.accent2, p.bg, 0.72) : mix(p.bg, '#ffffff', 0.35);
+	for (let y = 0; y < hz; y++) for (let x = 0; x < 96; x++) { const d = Math.hypot((x - sx) / 2.4, y - sy); const base = mix(p.bg, p.ink2, 0.3 - y / 60); g.set(x, y, d < 7 ? mix(glow, base, d / 7) : base); }
+	g.ell(sx, sy, 2.4, 2.4, sun);
+	// sea to the bottom, darkening toward the viewer
+	for (let y = hz; y < 24; y++) for (let x = 0; x < 96; x++) g.set(x, y, mix(mix(p.accent, p.ink, 0.25), p.ink, (y - hz) / 14));
+	// the sun's path: broken horizontal glints, narrow far off, wider near
+	for (let y = hz + 1; y < 24; y++) { if (y % 2 === 0 && y > hz + 2) continue; const w = Math.floor((y - hz) / 3) + (r() < 0.5 ? 1 : 0); g.rect(sx - w, y, 2 * w + 1, 1, y < hz + 4 ? sun : r() < 0.6 ? sun : glow); }
+	// the head: causeway, flat inner head, the gap, the pointed outer head, its tail
+	const ridge = (x) => x < 20 ? 0 : x < 38 ? 1 : x < 44 ? 1 + (x - 38) * 0.75 : x < 55 ? 5.4 - (x - 44) * 0.04 : x < 59 ? 5 - (x - 55) * 1.1 : x < 63 ? 0.6 : x < 65 ? 0.6 + (x - 63) * 2.8 : x < 66 ? 6.4 : x < 68 ? 6.4 - (x - 66) * 2.4 : x < 74 ? 1.6 - (x - 68) * 0.16 : 0;
+	const land = mix(p.ink, p.ink2, 0.12);
+	for (let x = 0; x < 96; x++) { const h = Math.round(ridge(x)); if (h) g.rect(x, hz - h, 1, h, land); }
+	g.rect(20, hz, 54, 1, land);
+	// the near cliff top bottom left, and reeds: thin black stems with feathery heads, a few grey ones
+	for (let x = 0; x < 34; x++) { const h = Math.round(5.5 - x * 0.14 + Math.sin(x / 3) * 0.5); g.rect(x, 24 - h, 1, h, p.ink); }
+	for (let x = 80; x < 96; x++) { const h = Math.round(1 + (x - 80) * 0.2); g.rect(x, 24 - h, 1, h, p.ink); }
+	const reed = (x0, h, lean, c) => {
+		for (let t = 0; t < h; t++) g.set(x0 + lean * (t / h) ** 2, 23 - t, c);
+		const tx = x0 + lean, ty = 23 - h; for (let k = 0; k < 4; k++) { g.set(tx + k * 0.5 * Math.sign(lean || 1), ty - k, c); if (k % 2) g.set(tx + k * 0.5 * Math.sign(lean || 1) + 1, ty - k, c); }
+	};
+	for (let i = 0; i < 15; i++) reed(1 + r() * 32, 7 + r() * 9, 1 + r() * 2.5, r() < 0.2 ? mix(p.ink2, p.bg, 0.35) : p.ink);
+	for (let i = 0; i < 12; i++) reed(81 + r() * 14, 6 + r() * 10, 0.5 + r() * 2, r() < 0.25 ? mix(p.ink2, p.bg, 0.35) : p.ink);
+	for (let i = 0; i < 6; i++) { const x0 = r() * 34, ly = 18 + r() * 4; for (let k = 0; k < 4; k++) g.set(x0 + k, ly - k * 0.6, p.ink); }
+	return g;
+}
+
 Object.assign(ART2, {
+	// Worm's Head at sunset from the cliffs: the causeway, the inner head, the sun in the gap, the outer head; reeds in front
+	worm(p) { return wormsHead(p, false); },
+	wormRed(p) { return wormsHead(p, true); },
 	// the shore again, without the rock: mist, a far island, a figure walking at the waterline, two gulls
 	shore2(p) {
 		const g = grid(96, 24), r = rng(43);
@@ -108,6 +138,20 @@ export const R4 = {
 		{ name: 'Silence, the plain', art: 'plain', devX: 36, ...SIL, note: 'A flat plain in the rain, a road of bare poplars to the horizon, one small figure on it. Tarr.' },
 	] },
 };
+export const R5 = {
+	reel: { head: 'Worm’s Head at sunset, seen from the Rhossili cliffs, with reeds in front. Drawn from the shape of the head, not traced from the photo: the causeway, the flat inner head, the sun in the gap, the pointed outer head.', page: 'Home', looks: [
+		{ name: 'Silence, Worm’s Head', art: 'worm', devX: 49, ...SIL, note: 'Black and white throughout: a white sun in the gap, its path on the water, black reeds with a few pale ones catching the light.' },
+		{ name: 'Silence, Worm’s Head, red sun', art: 'wormRed', devX: 49, ...SIL, note: 'The same, with the one colour Silence allows: a low red sun and its glow. Still black and white everywhere else.' },
+	] },
+};
+export function looks5() {
+	const out = [], heads = {};
+	for (const [id, spec] of Object.entries(R5)) {
+		const b0 = BOOKS.find((b) => b.id === id); heads[id] = spec.head;
+		spec.looks.forEach((L, li) => out.push(...makeLook(b0, L, li, `${b0.file}-R5-${li + 1}`, spec.page)));
+	}
+	return { out, heads };
+}
 export function looks4() {
 	const out = [], heads = {};
 	for (const [id, spec] of Object.entries(R4)) {
@@ -119,7 +163,7 @@ export function looks4() {
 
 export const CHOSEN = {
 	dispatch: 'Round 2: Sumi, new stones.', sylva: 'Round 2: Herbarium, new plate.', cellarium: 'Round 2, 1: Cellar + sage.', rosetta: 'Round 2, 3: Phrasebook.',
-	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Round 4, 1: Silence, the shore at Swansea Bay with Mumbles on the horizon.',
+	horarium: 'Round 3, 2: Breviary in oxblood morocco.', commonplace: 'Round 3, 2: the open-book look, renamed Taccuino.', reel: 'Silence. Picture: Worm’s Head with reeds, round 5 below (Swansea Bay in round 4 as the fallback).',
 };
 
 export function looks3() {
