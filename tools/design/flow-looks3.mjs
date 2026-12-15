@@ -12,7 +12,8 @@ function wormsHead(p, red) {
 	const g = grid(96, 24), r = rng(53), hz = 14, sx = 61, sy = 10.2;
 	const sun = red ? mix(p.accent2, '#f2c9a0', 0.3) : '#fbfaf6', glow = red ? mix(p.accent2, p.bg, 0.72) : mix(p.bg, '#ffffff', 0.35);
 	for (let y = 0; y < hz; y++) for (let x = 0; x < 96; x++) { const d = Math.hypot((x - sx) / 2.4, y - sy); const base = mix(p.bg, p.ink2, 0.3 - y / 60); g.set(x, y, d < 7 ? mix(glow, base, d / 7) : base); }
-	g.ell(sx, sy, 2.4, 2.4, sun);
+	// the sun as a drawn disc, five across, its corners cut, so it reads round (an ellipse this small leaves a nub on top)
+	['.###.', '#####', '#####', '#####', '.###.'].forEach((row, j) => [...row].forEach((c, i) => { if (c === '#') g.set(sx - 2 + i, Math.round(sy) - 2 + j, sun); }));
 	// sea to the bottom, darkening toward the viewer
 	for (let y = hz; y < 24; y++) for (let x = 0; x < 96; x++) g.set(x, y, mix(mix(p.accent, p.ink, 0.25), p.ink, (y - hz) / 14));
 	// the sun's path: broken horizontal glints, narrow far off, wider near

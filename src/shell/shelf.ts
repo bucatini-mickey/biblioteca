@@ -7,7 +7,7 @@ import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
 import { STYLE } from '../books/style.ts';
 import { nearestInk, bannerPixels } from '../books/banner.ts';
-import { look, askedLook, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
+import { look, askedLook, lay, scene, inkFor, LOOKS, grain as woodgrain } from './looks.ts';
 import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
 const s = LAMP;
@@ -204,7 +204,7 @@ export const GIVERNY: Dialect = {
 	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark: true
 };
 /** Which colours the shelf is drawn in: the tansu's on a phone, the oak case's on a laptop. */
-export const shelfDialect = (cols: number): Dialect => look()?.dialect ?? (askedLook() === 'giverny' ? (cols >= 76 ? LAMP : GIVERNY) : STUDY);
+export const shelfDialect = (cols: number): Dialect => look()?.dialect ?? (askedLook() === 'giverny' ? (cols >= 76 ? LAMP : GIVERNY) : askedLook() === 'tansu' ? TANSU : STUDY);
 
 /** Soft noise, the same each time for the same place: a few slow waves crossed. */
 const noise = (x: number, y: number, seed: number) =>
@@ -298,7 +298,7 @@ function rail(g: Grid, r: Rect) {
 }
 
 /** A paper lantern (andon) standing in its niche: a lattice of dark wood over lit paper, its glow on the walls. */
-function andon(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit') {
+function andon(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 'lit', glow = true) {
 	const lit = light !== 'out', low = light === 'low';
 	const [, rise, reach] = FLAME[moment % FLAMES];
 	const p = new Plate(g, CW, CH, r);
@@ -306,7 +306,7 @@ function andon(g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low' = 
 	const midY = (top + foot) / 2;
 	for (let y = r.y * CH + 5; y <= foot; y++) for (let x = r.x * CW; x < (r.x + r.w) * CW; x++) {
 		const far = d((x - cx) * 0.9, (y - midY) * 0.7) - bw / 2 - reach;
-		if (lit && ((far < 6 && (x + y) % 2 === 0) || (!low && far < 16 && (x + y) % 3 === 0) || (!low && far < 28 && x % 4 === 0 && y % 4 === 0))) p.set(x, y, far < 6 ? 8 : far < 16 ? 7 : 6);
+		if (glow && lit && ((far < 6 && (x + y) % 2 === 0) || (!low && far < 16 && (x + y) % 3 === 0) || (!low && far < 28 && x % 4 === 0 && y % 4 === 0))) p.set(x, y, far < 6 ? 8 : far < 16 ? 7 : 6);
 	}
 	const left = Math.round(cx - bw / 2);
 	for (let y = top; y <= foot - 6; y++) for (let i = 0; i < bw; i++) {
@@ -602,7 +602,7 @@ function studyBoard(g: Grid, r: Rect, seed: number) {
 }
 
 /** The cornice: a plain walnut frieze between brass hairlines, the name gilt on it. */
-function cornice(g: Grid, r: Rect) {
+function cornice(g: Grid, r: Rect, seal = false) {
 	const p = walnut(g, r, 9);
 	const y0 = r.y * CH, y1 = (r.y + r.h) * CH;
 	for (let i = r.x * CW; i < (r.x + r.w) * CW; i++) {
@@ -611,6 +611,17 @@ function cornice(g: Grid, r: Rect) {
 	}
 	p.paint();
 	blackletter(g, { x: r.x + Math.floor((r.w - 16) / 2), y: r.y + Math.floor((r.h - 2) / 2), w: 16 }, 'Library', 6);
+	if (seal) {
+		// a vermilion seal pressed after the name, its square border and a mark cut in it left white
+		const q = new Plate(g, CW, CH, r), sx = (r.x + Math.floor((r.w - 16) / 2) + 16) * CW + 2, sy = (r.y + Math.floor((r.h - 2) / 2)) * CH + 10;
+		const MARK = ['..........', '.########.', '.#......#.', '.#.####.#.', '.#......#.', '.#.####.#.', '.#......#.', '.#.####.#.', '.#......#.', '.########.', '..........'];
+		for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) {
+			const edge = i === 0 || j === 0 || i === 13 || j === 13, m = MARK[j - 2]?.[i - 2] === '#';
+			if ((((i * 7 + j * 13) * 2654435761) >>> 0) % 17 === 0) continue; // where the paste did not take
+			q.set(sx + i, sy + j, edge || !m ? 9 : 5);
+		}
+		q.paint();
+	}
 }
 
 /** A side of the case: walnut standing, a lit inner edge. */
@@ -709,12 +720,12 @@ function stand(g: Grid, open: (id: string) => void, list: Volume[], x: number, y
 }
 
 /** The niche the lamp stands in: its light on the back of the bay round it. The lamp is the lock (out, lit, low). */
-function lampNiche(g: Grid, r: Rect, foot: Foot, moment: number) {
+function lampNiche(g: Grid, r: Rect, foot: Foot, moment: number, dress: Dress) {
 	const reach = 70 + FLAME[moment % FLAMES][2] * 3;
 	const p = walnut(g, r, r.x + 17, true);
-	glow(p, r, (r.x + r.w / 2) * CW, (r.y + r.h) * CH - 62, reach, foot.light ?? 'lit');
+	glow(p, r, (r.x + r.w / 2) * CW, (r.y + r.h) * CH - dress.flame, reach, foot.light ?? 'lit');
 	p.paint();
-	lamp(g, r, moment, foot.light, false, [8, 6, 7]);
+	dress.lamp(g, r, moment, foot.light ?? 'lit');
 	name(g, r.x, r.y, foot.act?.label ?? 'Log in');
 	g.hit(r, foot.act?.tap ?? foot.tap);
 }
@@ -728,7 +739,101 @@ function bayBack(g: Grid, r: Rect, seed: number, light?: { x: number; y: number;
 	p.paint();
 }
 
-function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) {
+/**
+ * What the study case is dressed in: its colours, its lamp (and how high its flame stands, for the glow), the
+ * picture hung between the shelves, the drawers at the foot, and whether a seal is pressed by the name.
+ */
+interface Dress {
+	dialect: Dialect;
+	flame: number;
+	lamp: (g: Grid, r: Rect, moment: number, light: 'out' | 'lit' | 'low') => void;
+	picture: (g: Grid, r: Rect) => void;
+	drawer: (g: Grid, r: Rect, card?: { text: string; tap?: () => void; ink?: number }) => void;
+	seal?: boolean;
+}
+const WALNUT: Dress = { dialect: STUDY, flame: 62, lamp: (g, r, m, l) => lamp(g, r, m, l, false, [8, 6, 7]), picture: print, drawer: catalogue };
+
+/**
+ * The tansu: the same plain case in dark keyaki, a paper lantern (andon) in the niche, Van Gogh's Almond Blossom
+ * hung once between the shelves in a black lacquer frame, and tansu drawers with iron ring pulls and paper tags.
+ * The same slots as the walnut study, so everything drawn for one is drawn for the other.
+ */
+export const TANSU: Dialect = {
+	// 0 sumi, 1 deep keyaki, 2 keyaki, 3 dim, 4 washi, 5 paper, 6 gold leaf, 7 old iron, 8 lamplight, 9 vermilion,
+	// 10-12 the cloths (as the study), 13 deep teal, 14 plum, 15 lit keyaki
+	palette: ['#0e0a08', '#1e1511', '#33241a', '#b5a88c', '#efe6d0', '#fbf6ea', '#c9a24e', '#5a4a3a', '#f6d79a', '#b8402c', STYLE.forrester.cloth, STYLE.dispatch.cloth, STYLE.notes.cloth, '#2f5d6e', '#5e3e60', '#5a3e2a'],
+	ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 6, wall: 0, dark: true
+};
+
+/** Almond Blossom, framed: the painting's sky in its short strokes, the branch across it, in black lacquer with a
+ * gold lip, hung on a cord. */
+function blossom(g: Grid, r: Rect) {
+	const l = LOOKS.find((k) => k.name === 'blossom');
+	if (!l) return;
+	const pr = { x: r.x + 3, y: r.y + 1, w: r.w - 6, h: Math.max(2, r.h - 2) };
+	const q = lay(g, pr, l.back, 41, TANSU.palette);
+	scene(q, pr, l, TANSU.palette);
+	q.paint();
+	const p = new Plate(g, CW, CH, r);
+	const x0 = pr.x * CW, y0 = pr.y * CH, x1 = (pr.x + pr.w) * CW - 1, y1 = (pr.y + pr.h) * CH - 1;
+	for (let k = 1; k <= 5; k++) {
+		const ink = k === 1 ? 6 : k === 5 ? 0 : k === 2 ? 0 : 1;
+		for (let x = x0 - k; x <= x1 + k; x++) { p.set(x, y0 - k, ink); p.set(x, y1 + k, ink); }
+		for (let y = y0 - k; y <= y1 + k; y++) { p.set(x0 - k, y, ink); p.set(x1 + k, y, ink); }
+	}
+	// the shadow below and to the right
+	for (let x = x0 - 2; x <= x1 + 8; x++) for (let k = 6; k <= 8; k++) p.set(x, y1 + k, 0);
+	for (let y = y0 - 2; y <= y1 + 8; y++) for (let k = 6; k <= 8; k++) p.set(x1 + k, y, 0);
+	// the cord up to its nail
+	const nx = Math.round((x0 + x1) / 2), ny = r.y * CH + 3;
+	for (let t = 0; t <= y0 - 6 - ny; t++) { p.set(nx - Math.round((t * 14) / Math.max(1, y0 - 6 - ny)), ny + t, 7); p.set(nx + Math.round((t * 14) / Math.max(1, y0 - 6 - ny)), ny + t, 7); }
+	p.set(nx, ny - 1, 6); p.set(nx, ny, 8);
+	p.paint();
+}
+
+/** A tansu drawer: keyaki, iron corner plates, an iron ring pull (kan) on its plate; a paper tag tied above it
+ * when there is something to say (a tap on the tag does it). */
+function tansuDrawer(g: Grid, r: Rect, card?: { text: string; tap?: () => void; ink?: number }) {
+	const p = walnut(g, r, r.x * 5 + r.y + 3);
+	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
+	for (let i = 0; i < w; i++) { p.set(x + i, y, 0); p.set(x + i, y + 1, 15); p.set(x + i, y + h - 1, 0); p.set(x + i, y + h - 2, 1); }
+	for (let j = 0; j < h; j++) { p.set(x, y + j, 0); p.set(x + 1, y + j, 15); p.set(x + w - 1, y + j, 0); p.set(x + w - 2, y + j, 1); }
+	// iron corner plates, cut on the diagonal, a rivet in each
+	for (const [cx, cy, sx, sy] of [[x + 2, y + 2, 1, 1], [x + w - 3, y + 2, -1, 1], [x + 2, y + h - 3, 1, -1], [x + w - 3, y + h - 3, -1, -1]]) {
+		for (let j = 0; j < 8; j++) for (let i = 0; i < 8 - j; i++) p.set(cx + i * sx, cy + j * sy, i + j === 7 ? 0 : 7);
+		p.set(cx + 2 * sx, cy + 2 * sy, 3);
+	}
+	const mx = x + Math.floor(w / 2);
+	let ky = y + Math.floor(h / 2) - 4;
+	if (card) {
+		const n = Math.min(card.text.length + 2, r.w - 4), cx = r.x + Math.floor((r.w - n) / 2), cy = r.y + Math.max(0, Math.floor((r.h - 3) / 2));
+		p.paint();
+		// the tag: washi, its corners clipped, on a string through a hole at its left
+		g.fill({ x: cx, y: cy, w: n, h: 1 }, ' ', card.ink ?? 0, 4);
+		const t = new Plate(g, CW, CH, r);
+		for (const [i, j] of [[0, 0], [0, CH - 1], [n * CW - 1, 0], [n * CW - 1, CH - 1]]) t.set(cx * CW + i, cy * CH + j, 2);
+		for (let j = 0; j < 3; j++) t.set(cx * CW + 3, cy * CH + 7 + j, 2);
+		for (let k = 0; k < 10; k++) t.set(cx * CW - k, cy * CH + 8 - Math.round(k / 3), 4);
+		t.paint();
+		g.text(cx + 1, cy, card.text.slice(0, n - 2), card.ink ?? 0, 4);
+		name(g, cx, cy, card.text);
+		if (card.tap) g.hit({ x: cx - 1, y: cy - 1, w: n + 2, h: 3 }, card.tap);
+		ky = (cy + 1) * CH + 4;
+	}
+	const q = card ? new Plate(g, CW, CH, r) : p;
+	if (ky + 12 < y + h - 3) {
+		// the ring pull: a small iron plate, a ring hanging from it
+		for (let j = -2; j <= 2; j++) for (let i = -5; i <= 5; i++) q.set(mx + i, ky + j, Math.abs(i) === 5 || Math.abs(j) === 2 ? 0 : 7);
+		for (let t = 0; t <= 20; t++) { const a = Math.PI * (t / 20); q.set(mx + Math.round(Math.cos(a) * 7), ky + 3 + Math.round(Math.sin(a) * 7), 7); q.set(mx + Math.round(Math.cos(a) * 6), ky + 3 + Math.round(Math.sin(a) * 6), 0); }
+	}
+	q.paint();
+}
+
+const TANSU_DRESS: Dress = { dialect: TANSU, flame: 40, lamp: (g, r, m, l) => andon(g, r, m, l, false), picture: blossom, drawer: tansuDrawer, seal: true };
+/** How the study is dressed: the tansu when asked for (?look=tansu), else walnut. */
+const dressed = (): Dress => (askedLook() === 'tansu' ? TANSU_DRESS : WALNUT);
+
+function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number, dress: Dress = dressed()) {
 	g.clear(4, 0);
 	const wide = g.cols >= 76;
 	const W = wide ? Math.min(84, g.cols - 4) : g.cols, x0 = Math.floor((g.cols - W) / 2), inner = W - 2, xi = x0 + 1;
@@ -738,7 +843,7 @@ function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	const bay = Math.min(wide ? 20 : 99, Math.floor((g.rows - rest) / bays));
 	const height = rest + bays * bay;
 	const top = Math.max(0, Math.floor((g.rows - height) / 2));
-	cornice(g, { x: x0, y: top, w: W, h: crown });
+	cornice(g, { x: x0, y: top, w: W, h: crown }, dress.seal);
 	let y = top + crown;
 	const reach = 90 + FLAME[moment % FLAMES][2] * 3, how = foot.light ?? 'lit';
 	const niche = wide ? 9 : Math.max(6, Math.min(9, inner - 1 - VOLUMES.slice(5).reduce((a, b) => a + b.wide, 0)));
@@ -746,12 +851,12 @@ function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	const sides = (from: number, h: number) => { stile(g, { x: x0, y: from, w: 1, h }, true); stile(g, { x: x0 + W - 1, y: from, w: 1, h }, false); };
 	shelves.forEach((list, n) => {
 		const withLamp = n === shelves.length - 1, room = withLamp ? inner - niche - 1 : inner;
-		const lampAt = { x: (xi + room + 1 + niche / 2) * CW, y: (y + bay) * CH - 62, reach: reach * 1.6, how };
+		const lampAt = { x: (xi + room + 1 + niche / 2) * CW, y: (y + bay) * CH - dress.flame, reach: reach * 1.6, how };
 		bayBack(g, { x: xi, y, w: room, h: bay }, 3 + n, withLamp ? lampAt : undefined);
 		stand(g, open, list, xi, y, room, bay);
 		if (withLamp) {
 			stile(g, { x: xi + room, y, w: 1, h: bay }, false);
-			lampNiche(g, { x: xi + room + 1, y, w: niche, h: bay }, foot, moment);
+			lampNiche(g, { x: xi + room + 1, y, w: niche, h: bay }, foot, moment, dress);
 		}
 		sides(y, bay);
 		y += bay;
@@ -760,7 +865,7 @@ function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 		if (n === 0 && !wide) {
 			// between the shelves, the print
 			bayBack(g, { x: xi, y, w: inner, h: band }, 7);
-			print(g, { x: xi, y, w: inner, h: band });
+			dress.picture(g, { x: xi, y, w: inner, h: band });
 			sides(y, band);
 			y += band;
 			studyBoard(g, { x: x0, y, w: W, h: 1 }, 13);
@@ -771,14 +876,14 @@ function study(g: Grid, open: (id: string) => void, foot: Foot, moment: number) 
 	const fh = wide ? band : plinth, third = Math.floor(W / 3);
 	const sync = foot.act ? { text: foot.act.label, tap: foot.act.tap } : foot.note ? { text: foot.note, ink: 9 } : undefined;
 	if (wide) {
-		catalogue(g, { x: x0, y, w: third, h: fh }, sync);
+		dress.drawer(g, { x: x0, y, w: third, h: fh }, sync);
 		bayBack(g, { x: x0 + third, y, w: W - third * 2, h: fh }, 5);
-		print(g, { x: x0 + third, y, w: W - third * 2, h: fh });
-		catalogue(g, { x: x0 + W - third, y, w: third, h: fh }, { text: foot.label, tap: foot.tap });
+		dress.picture(g, { x: x0 + third, y, w: W - third * 2, h: fh });
+		dress.drawer(g, { x: x0 + W - third, y, w: third, h: fh }, { text: foot.label, tap: foot.tap });
 	} else {
 		const half = Math.floor(W / 2);
-		catalogue(g, { x: x0, y, w: half, h: fh }, sync);
-		catalogue(g, { x: x0 + half, y, w: W - half, h: fh }, { text: foot.label, tap: foot.tap });
+		dress.drawer(g, { x: x0, y, w: half, h: fh }, sync);
+		dress.drawer(g, { x: x0 + half, y, w: W - half, h: fh }, { text: foot.label, tap: foot.tap });
 	}
 	y += fh;
 	if (y < g.rows) studyBoard(g, { x: x0, y, w: W, h: 1 }, 17);
