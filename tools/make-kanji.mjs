@@ -12,7 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const hangul = process.argv.includes('--hangul');
 const pos = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const font = pos[0] ?? (hangul ? 'Malgun Gothic' : 'MS Gothic'), px = Number(pos[1] ?? 16), cut = Number(pos[2] ?? (hangul ? 140 : 110));
-const CHARS = process.env.CHARS ?? (hangul ? (await import('../src/books/rosetta/hangul.ts')).GLYPHS : '待済止走押決記週時列重庭新次答確今休進制備');
+const CHARS = process.env.CHARS ?? (hangul ? (await import('../src/books/rosetta/hangul.ts')).GLYPHS : '待済止走押決記週時列重庭新次答確今休進制備掃速');
 const chrome = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'kanji-'))}`, '--no-first-run', 'about:blank']);
 const endpoint = await new Promise((done) => { let t = ''; proc.stderr.on('data', (d) => { t += d; const m = /ws:\/\/([^/\s]+)\//.exec(t); if (m) done(m[1]); }); });

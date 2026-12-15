@@ -3,7 +3,7 @@
  * one leaf; on a wide screen two, the second showing what the first points at.
  */
 import { Grid, shade, type Rect } from '../../core/pterm.ts';
-import { blackletter, grain, heading, name, rule, wrap, LAMP } from '../../core/widgets.ts';
+import { blackletter, grain, heading, name, rule, wrap, type Dialect } from '../../core/widgets.ts';
 import { has } from '../../core/face.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
@@ -30,7 +30,15 @@ const TABS: Tab[] = ['Pantry', 'Cook', 'Shop', 'Recipes'];
 const CUISINE: Record<string, string> = { japan: 'Japanese', americas: 'Latin Am.', italy: 'Italian', other: 'Elsewhere', staples: 'Staples', india: 'Indian', china: 'Chinese', korea: 'Korean', thai: 'Thai', france: 'French', spain: 'Spanish', greece: 'Greek', levant: 'Levant', ethiopia: 'Ethiopian', vietnam: 'Vietnamese', mexico: 'Mexican' };
 const kitchens = (all: { ch?: string }[]): [string, string][] => [...new Set(all.map((r) => r.ch ?? 'other'))]
 	.sort((a, b) => (CUISINE[a] ? 0 : 1) - (CUISINE[b] ? 0 : 1) || a.localeCompare(b)).map((id) => [CUISINE[id] ?? id[0].toUpperCase() + id.slice(1), id]);
-const s = LAMP;
+/**
+ * The final look (Cellar + sage): warm paper and brown ink, sage for what can be done, copper for what is
+ * short. The lamp's sixteen, lightened: 0-5 still run dark to light, so the pantry's shelf keeps its shading.
+ */
+export const CELLAR: Dialect = {
+	palette: ['#2b2118', '#5f5040', '#8a7658', '#dccdb0', '#f3ead8', '#faf5ea', '#c98a3a', '#b5653a', '#d0634a', '#a4532a', '#5e8a6c', '#3d6b4f', '#6f8fb0', '#2f4560', '#6b4a6e', '#7a4a2a'],
+	ground: 5, ink: 0, dim: 1, warn: 9, accent: 11, rule: 3, good: 10, wall: 5, dark: false
+};
+const s = CELLAR;
 
 export function larder(): Book {
 	let tab: Tab = 'Pantry';

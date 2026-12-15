@@ -45,7 +45,7 @@ export const LOOKS: Look[] = [
 		name: 'blossom', wood: ['#5a3d28', '#4a3020', '#6e4c32', '#2e1e12'], after: 'Van Gogh, Almond Blossom, 1890',
 		dialect: dialect(['#13262b', '#1e4249', '#3f7377', '#cfe0d6', '#f6f3e8', '#ffffff', '#e9c24c', '#c9773e', '#e3a49a', '#a8443a', '#b8d98e', '#5c7f4c', '#8fd0cc', '#2b4f7e', '#8a6aa8', '#6b4a30']),
 		// ochre, sage, Prussian blue, almond-blossom pink and madder: the painting's own colours, not two teals against its sky
-		spines: { larder: { leather: 7, label: 0 }, forrester: { leather: 11, label: 4 }, reel: { leather: 13, label: 0 }, rosetta: { leather: 8, label: 0 }, hours: { leather: 9, label: 0 } },
+		spines: { larder: { leather: 7, label: 0 }, forrester: { leather: 11, label: 4 }, reel: { leather: 13, label: 0 }, rosetta: { leather: 1, label: 9 }, hours: { leather: 9, label: 0 } },
 		front: { kind: 'strokes', inks: ['#2d6f7a', '#286470', '#357c85', '#4a9497', '#62aaa8'], angle: 'flow', len: 10, gap: 4, width: 2 },
 		back: { kind: 'strokes', inks: ['#5aa6a8', '#4f9c9f', '#6fb6b4', '#8fcac4', '#b4dfd6'], angle: 'flow', len: 10, gap: 4, width: 2 },
 		frame: ['#2a2218', '#5a4630'], gilt: ['#f0d27a', '#b48a3a'], scene: 'blossom'
@@ -83,8 +83,11 @@ export const LOOKS: Look[] = [
 let current: Look | undefined;
 /** The look in use, if any (otherwise the tansu keeps its watercolour). */
 export const look = () => current;
-/** The phone's tansu is in Almond Blossom unless another look is asked for (?look=giverny for the old watercolour). */
-export function chooseLook(name: string | null) { current = LOOKS.find((l) => l.name === (name ?? 'blossom')); }
+let asked: string | null = null;
+/** The case asked for with ?look=: a painting's name for the tansu, 'giverny' for the old watercolour tansu and
+ * oak case, 'walnut' for the walnut study case; nothing for the tansu study case, which is the Library's own. */
+export function chooseLook(name: string | null) { asked = name; current = name ? LOOKS.find((l) => l.name === name) : undefined; }
+export const askedLook = () => asked;
 
 // colour to ink: the nearest of the book's sixteen, their shades, and the picture cube
 const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

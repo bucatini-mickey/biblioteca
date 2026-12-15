@@ -1,8 +1,8 @@
 /**
  * The Horarium (the Book of Hours): chores and daily practice as one book with two leaves. Work is a western scribe's leaf
  * (black ink and red rubric on vellum, the day told by its hours, three windows that fill as each hour's
- * work is done); Sit is an eastern one by night (a koan, incense that burns down as the practice is done,
- * and a quiet timer, with no chime). On a wide screen they lie side by side; on a phone a tab turns between.
+ * work is done); Sit is an eastern one by night (a koan, incense that burns down as the practice is done, and
+ * the practice itself: each move drawn, timed, a small bell between moves and a gong at the end of a part). On a wide screen they lie side by side; on a phone a tab turns between.
  */
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
@@ -10,7 +10,9 @@ import { pic, blackletter, name, wrap, CW, CH } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit, type Block } from '../../shell/kit.ts';
 import type { Appt } from './ics.ts';
-import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, RAVEN } from './art.ts';
+import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, moveSheet, RAVEN } from './art.ts';
+import { DRAWINGS, secondsAt } from './regimen.ts';
+import { strike, wake } from './gong.ts';
 import * as M from './model.ts';
 import { band, frame } from '../scene.ts';
 import { daySky, nightHills } from './sky.ts';
@@ -38,14 +40,41 @@ export function hours(): Book {
 	let adding: number | null = null;
 	let section = '';
 	let safety = false;
-	let timer: { id: string; ends: number } | null = null;
+	/** The move in view, and the running clock: a few seconds to get ready, then the move; its bell is already
+	 * set on the audio clock. When a move ends the next begins by itself; the last ends the part with the gong. */
+	let at = 0;
+	let timer: { i: number; begins: number; ends: number; off: () => void } | null = null;
+	let rung = '';
+	const halt = () => { timer?.off(); timer = null; };
+
+	function begin(h: Host, i: number, lead: number) {
+		const part = M.routine().sections.find((p) => p.id === section)!, move = part.exercises[i], stage = M.stage(h.store);
+		const secs = secondsAt(move.id, move.seconds, stage), last = i === part.exercises.length - 1, sitting = move.id === 'meditate';
+		wake();
+		const offs = [strike(lead, sitting ? 'gong' : 'tap'), strike(lead + secs, last || sitting ? 'gong' : 'bell')];
+		const now = Date.now();
+		timer = { i, begins: now + lead * 1000, ends: now + (lead + secs) * 1000, off: () => offs.forEach((f) => f()) };
+		rung = '';
+		tick(h);
+	}
 
 	function tick(h: Host) {
+		const breath = timer && M.routine().sections.find((p) => p.id === section)?.exercises[timer.i]?.id === 'breath';
 		setTimeout(() => {
 			if (!timer) return;
+			if (Date.now() >= timer.ends) {
+				const part = M.routine().sections.find((p) => p.id === section);
+				const i = timer.i;
+				timer = null;
+				if (part && i + 1 < part.exercises.length) { at = i + 1; begin(h, at, 5); }
+				else if (part) {
+					const today = M.dayOf(h.today());
+					if (!M.sat(h.store, today).includes(part.id)) M.toggleSat(h.store, today, part.id);
+					rung = part.id;
+				}
+			} else tick(h);
 			h.redraw();
-			if (Date.now() < timer.ends) tick(h);
-		}, 1000);
+		}, breath ? 200 : 1000);
 	}
 
 	function add(h: Host, hour: number) {
@@ -163,41 +192,66 @@ export function hours(): Book {
 
 	function practice(g: Grid, h: Host, r: Rect) {
 		const s = EAST, { x, w } = r;
-		const routine = M.routine(h.store)!;
+		const routine = M.routine();
 		const part = routine.sections.find((p) => p.id === section)!;
-		const stage = M.stage(h.store);
+		const stage = M.stage(h.store), n = part.exercises.length;
+		at = Math.max(0, Math.min(at, n - 1));
+		const move = part.exercises[at];
 		let y = r.y;
-		g.text(x, y++, part.name, s.accent);
-		y = east.row(g, h, { x, y: y + 1, w, h: 2 }, Object.keys(routine.stages).map((k) => ({ label: k, on: k === stage, tap: () => M.setStage(h.store, k) })));
+		g.text(x, y, part.name, s.accent);
+		const count = `${at + 1} of ${n}`;
+		g.text(x + w - count.length, y++, count, s.dim);
+		y = east.row(g, h, { x, y: y + 1, w, h: 2 }, Object.keys(routine.stages).map((k) => ({ label: k, on: k === stage, tap: () => { halt(); M.setStage(h.store, k); } })));
 		g.text(x, y++, (routine.stages[stage] ?? '').slice(0, w), s.dim);
 		y++;
-		const body = { x, y, w, h: r.y + r.h - y - 3 };
-		const [from, to] = east.pager(g, h, body, 'moves', part.exercises.length, Math.max(8, Math.min(12, body.h)));
-		const move = part.exercises[from];
-		if (!move) return;
-		void to;
-		let at = body.y;
-		for (const l of wrap(move.name, w)) g.text(x, at++, l, s.ink);
-		g.text(x, at++, move.dose?.[stage] ?? `${move.seconds} seconds`, s.accent);
-		const running = timer?.id === move.id ? Math.max(0, Math.ceil((timer.ends - Date.now()) / 1000)) : null;
-		at++;
-		const end = east.tap(g, h, x, at, running === null ? 'Start' : 'Stop', () => {
-			if (running !== null) timer = null;
-			else { timer = { id: move.id, ends: Date.now() + move.seconds * 1000 }; tick(h); }
-		}, running === null);
-		const clock = running ?? move.seconds;
-		g.text(end + 1, at, running === 0 ? 'time' : `${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, '0')}`, running === null ? s.dim : s.accent);
-		at += 2;
+		for (const l of wrap(move.name, w)) g.text(x, y++, l, s.ink);
+		g.text(x, y++, (move.dose?.[stage] ?? `${move.seconds} seconds`).slice(0, w), s.accent);
+		// the drawing, or for the breath a circle that swells for four and ebbs for six
+		const room = r.y + r.h - y - 4;
+		const rows = Math.max(4, Math.min(12, Math.floor(room * 0.5)));
+		const running = timer?.i === at ? timer : null, now = Date.now();
+		if (move.id === 'breath' && running && now >= running.begins) {
+			const t = ((now - running.begins) / 1000) % 10, inward = t < 4, f = inward ? t / 4 : 1 - (t - 4) / 6;
+			const p = pic(g), cx = (x + w / 2) * CW, cy = (y + rows / 2) * CH, R = (rows * CH) / 2 - 2, rr = R * (0.3 + 0.7 * (0.5 - 0.5 * Math.cos(Math.PI * f)));
+			for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j); if (d <= rr || Math.abs(d - R) < 0.8) p.dot(cx + i, cy + j); }
+			p.ink(s.ink);
+			const word = inward ? 'in' : 'out';
+			g.text(x + Math.floor((w - word.length) / 2), y + rows, word, s.accent);
+		} else {
+			const d = DRAWINGS[move.id] ?? DRAWINGS[move.id === 'breath' || move.id === 'meditate' ? 'sit' : ''];
+			if (d) moveSheet(g, x, y, w, rows, d, { near: s.ink, far: s.dim, floor: s.rule, prop: s.dim });
+		}
+		y += rows + 1;
+		// the clock: a few seconds to get ready, then the move counting down, and a bar filling under it
+		const secs = secondsAt(move.id, move.seconds, stage);
+		const ready = running && now < running.begins ? Math.ceil((running.begins - now) / 1000) : 0;
+		const left = running ? Math.max(0, Math.ceil((running.ends - Math.max(now, running.begins)) / 1000)) : secs;
+		const end = east.tap(g, h, x, y, running ? 'Stop' : rung === part.id && at === n - 1 ? 'Again' : 'Start', () => {
+			if (running) halt(); else { halt(); begin(h, at, 3); }
+		}, !running);
+		g.text(end + 1, y, ready ? `ready ${ready}` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, running ? s.accent : s.dim);
+		const bx = end + 8, bw = x + w - bx;
+		if (bw > 4) {
+			const bar = pic(g), share = running && !ready ? 1 - left / secs : 0;
+			for (let i = 0; i < bw * CW; i++) { const on = i < share * bw * CW; for (let j = on ? 6 : 7; j <= (on ? 9 : 8); j++) bar.dot(bx * CW + i, y * CH + j); }
+			bar.ink(running ? s.accent : s.rule);
+		}
+		y += 2;
+		if (rung === part.id && !running) g.text(x, y++, 'Part done. The gong.', s.accent);
 		const lines = move.cues.flatMap((c) => wrap(c, w));
-		lines.slice(0, Math.max(0, body.y + body.h - at - 2)).forEach((l) => g.text(x, at++, l, s.ink));
+		lines.slice(0, Math.max(0, r.y + r.h - y - 2)).forEach((l) => g.text(x, y++, l, s.ink));
+		// along the foot: back and on through the moves, and the part's mark
+		const foot = r.y + r.h - 1;
+		if (at > 0) east.tap(g, h, x, foot, ' < ', () => { halt(); at--; });
+		if (at < n - 1) east.tap(g, h, x + 5, foot, ' > ', () => { halt(); at++; });
 		const today = M.dayOf(h.today());
-		const done = M.sat(h.store, today).includes(part.id);
-		east.tap(g, h, x, r.y + r.h - 1, done ? 'Part done' : 'Mark part done', () => M.toggleSat(h.store, today, part.id), done);
+		const done = M.sat(h.store, today).includes(part.id), label = done ? 'Part done' : 'Mark part done';
+		east.tap(g, h, x + w - label.length - 2, foot, label, () => M.toggleSat(h.store, today, part.id), done);
 	}
 
 	function before(g: Grid, h: Host, r: Rect) {
 		const s = EAST;
-		const routine = M.routine(h.store)!;
+		const routine = M.routine();
 		const blocks: Block[] = [{ text: 'Before you start', ink: s.accent }];
 		for (const [title, list] of Object.entries(routine.safety)) {
 			blocks.push({ text: title.replace(/_/g, ' '), ink: s.accent, gap: true });
@@ -208,8 +262,8 @@ export function hours(): Book {
 
 	function sit(g: Grid, h: Host, r: Rect) {
 		const s = EAST, { x, w } = r;
-		if (section && M.routine(h.store)) return practice(g, h, r);
-		if (safety && M.routine(h.store)) return before(g, h, r);
+		if (section) return practice(g, h, r);
+		if (safety) return before(g, h, r);
 		let y = r.y;
 		if (r.h >= 30) y += band(g, h, `night-${Math.round(moonDays(h.today()))}`, nightHills(h.today()), (x - 1) * CW, y, (w + 2) * CW, 5);
 		const today = M.dayOf(h.today());
@@ -236,7 +290,7 @@ export function hours(): Book {
 			g.text(x + w - 4, sy, `${step.min} m`, s.dim);
 			g.hit({ x: x + 11, y: sy, w: 3, h: 2 }, () => { M.toggleSat(h.store, today, step.id); h.redraw(); });
 			g.hit({ x: x + 14, y: sy, w: w - 14, h: 2 }, () => {
-				if (routine) { section = step.id; east.turn('moves'); } else M.toggleSat(h.store, today, step.id);
+				section = step.id; at = 0; rung = '';
 				h.redraw();
 			});
 			sy += 2;
@@ -326,8 +380,8 @@ export function hours(): Book {
 		// one step back at a time, from whatever the page in view has open
 		const inWork = (wide || leaf === 'work') && picked;
 		const inSit = (wide || leaf === 'sit') && (section || safety);
-		const back = inWork ? { label: '< Back', tap: () => { picked = ''; } } : inSit ? { label: '< Back', tap: () => { section = ''; safety = false; timer = null; } } : undefined;
-		corner(g, s, x, 1, () => { picked = section = ''; safety = false; timer = null; h.go('shelf'); }, back);
+		const back = inWork ? { label: '< Back', tap: () => { picked = ''; } } : inSit ? { label: '< Back', tap: () => { section = ''; safety = false; halt(); } } : undefined;
+		corner(g, s, x, 1, () => { picked = section = ''; safety = false; halt(); h.go('shelf'); }, back);
 		blackletter(g, { x, y: 2, w }, 'Horarium', s.accent);
 		if (wide) return;
 		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));

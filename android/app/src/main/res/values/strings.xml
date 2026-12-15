@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_library">Every book: what waits, what is next, what is due</string>
+    <string name="w_dispatch">The Dispatch: what waits on you</string>
+    <string name="w_hours">Horarium: what is next</string>
+    <string name="w_rosetta">Rosetta: cards due</string>
+    <string name="w_larder">Cellarium: use soon</string>
+    <string name="w_reel">Film Atlas: tonight</string>
+</resources>

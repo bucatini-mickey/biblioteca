@@ -3,12 +3,14 @@
  * face, the back button top left, the same buttons and taps. What a book changes is its dialect: colours,
  * frame, heading and motif, each motif taken from something real in its subject.
  */
+import { say as speak, voiceNote, type Lang } from './speak.ts';
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Pic } from '../../core/tiles.ts';
 import { pic, big, CW, CH, type Dialect } from '../../core/widgets.ts';
 import { rune } from './runes.ts';
 import { band, frame } from '../scene.ts';
-import { ROSETTA, relief } from './stone.ts';
+import { relief } from './stone.ts';
+import { banner } from '../banner.ts';
 import { wrap, name as label, mark, marks as glyphs } from '../../core/widgets.ts';
 import * as H from './hangul.ts';
 import type { Book, Host } from '../../shell/book.ts';
@@ -21,17 +23,24 @@ export type Open = (page: string) => void;
 const noise = (a: number, b: number) => ((Math.imul(a * 374761393 + b * 668265263 + 1013, 1274126177) >>> 0) % 1000) / 1000;
 const seeded = (seed: number) => { let n = 0; return () => noise(seed, ++n); };
 
-const dialect = (palette: string[], dark = true): Dialect => ({ palette, ground: 0, ink: 4, dim: 3, warn: 8, accent: 6, rule: 2, good: 10, wall: 0, dark });
 
 // ---- runestone: Rosetta, the language book ----------------------------------------------------------------
 
-export const STONE = dialect(['#26282b', '#17181a', '#585b60', '#bdb8ab', '#eee9db', '#fffaf0', '#e8694f', '#a83a28', '#ff9478', '#8c2c1e', '#8cc878', '#2e6038', '#6a9ed8', '#243874', '#a064be', '#3a3d41']);
+/**
+ * The final look (Phrasebook): white pages, warm black, a red cloth and a yellow for the speech bubbles. The
+ * granite greys (0-3 and 15) stay, for the stone the course pages are carved in.
+ */
+export const STONE: Dialect = {
+	palette: ['#26282b', '#1e1b18', '#5e5750', '#c9c1b4', '#efe6d6', '#fbf7f0', '#e8694f', '#b8322a', '#f2c14e', '#8c2c1e', '#4f8f4a', '#2e6038', '#3f6fb0', '#243874', '#8a4fa8', '#3a3d41'],
+	ground: 5, ink: 1, dim: 2, warn: 9, accent: 7, rule: 3, good: 11, wall: 5, dark: false
+};
 
-function granite(g: Grid) {
-	g.clear(4, 0);
+/** The page: white paper with a few flecks in it. */
+function paper(g: Grid) {
+	g.clear(STONE.ink, STONE.ground);
 	const p = pic(g);
-	for (let y = 0; y < g.rows * CH; y += 2) for (let x = 0; x < g.cols * CW; x += 2) if (noise(x, y) > 0.955) p.rect(x, y, 2, 2);
-	p.ink(15);
+	for (let y = 0; y < g.rows * CH; y += 2) for (let x = 0; x < g.cols * CW; x += 2) if (noise(x, y) > 0.975) p.rect(x, y, 1, 1);
+	p.ink(4);
 }
 
 // each course's own band: a square 32 x 32, drawn from something of that tongue
@@ -91,7 +100,7 @@ export interface Course { id: string; name: string; word: string; means: string;
 export const COURSES: Course[] = [
 	{ id: 'cymraeg', name: 'Cymraeg', word: 'Bore da', means: 'good morning', motif: plait, ink: 10, from: 'two-strand plait' },
 	{ id: 'espanol', name: 'Español', word: 'Hola', means: 'hello', motif: azulejo, ink: 12, from: 'glazed tile' },
-	{ id: 'latina', name: 'Lingua Latina', word: 'Salve', means: 'hello', motif: arch, ink: 3, from: 'arch of wedge stones' },
+	{ id: 'latina', name: 'Lingua Latina', word: 'Salve', means: 'hello', motif: arch, ink: 2, from: 'arch of wedge stones' },
 	{ id: 'esperanto', name: 'Esperanto', word: 'Saluton', means: 'hello', motif: star, ink: 10, from: 'the green star' },
 	{ id: 'nihongo', name: 'Japanese', word: 'Ohayou', means: 'good morning', motif: waves, ink: 12, from: 'blue sea waves' },
 	{ id: 'nahuatl', name: 'Nahuatlahtolli', word: 'Niltze', means: 'hello', motif: fret, ink: 6, from: 'stepped fret' },
@@ -102,13 +111,13 @@ export const COURSES: Course[] = [
 /** The page a screen is written on: the whole phone, or a column in the middle of a wide screen; framed. */
 function page(g: Grid, s: Dialect, most: number) {
 	const pw = Math.min(g.cols, most), left = Math.floor((g.cols - pw) / 2);
-	granite(g);
+	paper(g);
 	frame(g, { x: left, y: 0, w: pw, h: g.rows }, s.rule);
 	return { x: left + 2, w: pw - 4 };
 }
 
 /** How far on a course is: waiting today, met, of how many (null if its words are not on this device). */
-function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
+export function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
 	const today = dayOf(h.today());
 	if (c.id === 'morse') { const p = h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh; return { met: p.learned, total: M.ORDER.length }; }
 	const sets: [C.Word[], string][] = c.id === 'hangul' ? [[H.LETTERS, 'cards:ko-jamo'], [H.WORDS, 'cards:ko']] : [];
@@ -144,7 +153,8 @@ export function rosetta(g: Grid, h: Host, s: Dialect, open: Open) {
 	if (rows < 4 && step > 3) { step = 3; rows = g.rows - 9 - per * step - 1; }
 	const need = per * step;
 	rows = Math.min(9, rows);
-	const y0 = rows >= 2 ? 7 + band(g, h, 'stone', ROSETTA, (x - 1) * CW, 7, (w + 2) * CW, rows) : 7;
+	// the phrasebook's speech bubbles, in several scripts, where the stone stood
+	const y0 = rows >= 3 ? banner(g, s, 'rosetta', x - 1, 7, w + 2, Math.max(1, Math.min(3, Math.floor((rows * CH) / 24)))) + 1 : 7;
 	const cw = Math.floor((w - (across - 1) * 4) / across);
 	COURSES.forEach((c, n) => {
 		const cx = x + (n % across) * (cw + 4), y = y0 + Math.floor(n / across) * step;
@@ -165,7 +175,7 @@ export function rosetta(g: Grid, h: Host, s: Dialect, open: Open) {
 		}
 		g.hit({ x: cx, y, w: cw, h: 3 }, () => open(c.id));
 	});
-	const foot = 'One decree, cut in three scripts, 196 BC.';
+	const foot = 'A page to each tongue. Say it aloud.';
 	if (y0 + need <= g.rows - 2) g.text(Math.floor((g.cols - foot.length) / 2), g.rows - 2, foot.slice(0, w), s.dim);
 }
 
@@ -225,6 +235,8 @@ export function course(g: Grid, h: Host, s: Dialect, c: Course, open: Open) {
 }
 
 const LANG_OF: Record<string, string> = { cymraeg: 'cy', espanol: 'es', latina: 'la', esperanto: 'eo', nihongo: 'ja', nahuatl: 'nah' };
+/** A Hear button: says the word in the course's voice; returns where it ends. */
+const hear_ = (k: ReturnType<typeof kit>, g: Grid, h: Host, x: number, y: number, lang: Lang, text: string) => k.tap(g, h, x, y, 'Hear', () => speak(lang, text));
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The book: the hall of courses, a stone for each. */
@@ -280,13 +292,18 @@ export function rosettaBook(): Book {
 			glyphs(g, x + Math.floor((w - n * 2 * k2) / 2), y + Math.max(1, Math.floor((7 - k2 * 2) / 2)) + (k2 === 3 ? 0 : 1), card.t, s.ink, k2);
 			if (hshown) g.text(x + Math.floor((w - Math.min(w - 4, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).length)) / 2), y + 7, (hroom === 'Words' ? `${card.n}: ${card.en}` : card.en).slice(0, w - 4), s.accent);
 			y += 10;
-			if (!hshown) { k.tap(g, h, x, y, 'Show', () => { hshown = true; }, true); return; }
+			if (!hshown) {
+				const end = k.tap(g, h, x, y, 'Show', () => { hshown = true; }, true);
+				hear_(k, g, h, end + 1, y, 'ko', card.t);
+				g.text(x, y + 2, voiceNote('ko').slice(0, w), s.dim);
+				return;
+			}
 			if (hroom === 'Letters') for (const l of wrap(card.n ?? '', w).slice(0, 3)) g.text(x, y++, l, s.dim);
 			else [...card.t].slice(0, 5).forEach((b) => { y++; parts(x, y, b); });
 			y++;
 			const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, card.id, knew, today)); hshown = false; };
 			const end = k.tap(g, h, x, Math.min(y + 1, bottom - 2), 'Knew it', say(true), true);
-			k.tap(g, h, end + 1, Math.min(y + 1, bottom - 2), 'Again', say(false));
+			hear_(k, g, h, k.tap(g, h, end + 1, Math.min(y + 1, bottom - 2), 'Again', say(false)) + 1, Math.min(y + 1, bottom - 2), 'ko', card.t);
 			return;
 		}
 		if (hroom === 'Blocks') {
@@ -351,15 +368,18 @@ export function rosettaBook(): Book {
 			return;
 		}
 		y = card(g, s, x, y, w, word.t, shown ? word.en : undefined, Math.max(7, Math.min(13, Math.floor((bottom - y) * 0.45))));
+		const voice = lang as Lang;
 		if (!shown) {
-			k.tap(g, h, x, y, 'Show', () => { shown = true; }, true);
-			metToday(g, s, x, y + 3, w, bottom - 1, data.words, deck, today);
+			const end = k.tap(g, h, x, y, 'Show', () => { shown = true; }, true);
+			hear_(k, g, h, end + 1, y, voice, word.t);
+			g.text(x, y + 2, voiceNote(voice).slice(0, w), s.dim);
+			metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 			return;
 		}
 		for (const l of wrap(word.n ?? '', w).slice(0, 4)) g.text(x, y++, l, s.dim);
 		const say = (knew: boolean) => () => { h.store.put('rosetta', key, C.answer(deck, word.id, knew, today)); shown = false; };
 		const end = k.tap(g, h, x, y + 1, 'Knew it', say(true), true);
-		k.tap(g, h, end + 1, y + 1, 'Again', say(false));
+		hear_(k, g, h, k.tap(g, h, end + 1, y + 1, 'Again', say(false)) + 1, y + 1, voice, word.t);
 		metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 	}
 

@@ -1,5 +1,5 @@
 /**
- * Reel Ledger: the user's Letterboxd, kept as a silent film's intertitle cards. Black card, cream letters,
+ * Film Atlas: the user's Letterboxd, kept as a silent film's intertitle cards. Black card, cream letters,
  * an Art Deco frame, gold stars, and Letterboxd's three dots as the only other colour. The profile, the
  * diary, the films, the lists and the watchlist come from the newest export; Pick for me draws on the film
  * atlas built on Rosemary (unseen films ranked for each mood).
@@ -12,13 +12,15 @@ import { Plate, PICTURE } from '../../core/tiles.ts';
 import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, gauges, kit } from '../../shell/kit.ts';
 import { filmKey, theirFilms } from './theirs.ts';
+import { banner } from '../banner.ts';
 import { BANDS, Buf, develop, nextTheme, reelTheme, type Band, type Spot } from './themes.ts';
 
 export const INTERTITLE: Dialect = {
 	// 0 card black, 1 smoke, 2 dim, 3 silver, 4 cream, 5 white, 6 orange, 7 green, 8 blue, 9 red, 10 gold,
 	// 11 deep green, 12 deep blue, 13 night, 14 plum, 15 brown
-	palette: ['#0d0c0b', '#23211e', '#7a7468', '#aca595', '#ece4cf', '#fffaf0', '#ff8000', '#00e054', '#40bcf4', '#c0392b', '#e0b84f', '#0e5a32', '#145a7a', '#141a26', '#5b3b6b', '#5d432c'],
-	ground: 0, ink: 4, dim: 2, warn: 6, accent: 10, rule: 3, good: 7, wall: 0, dark: true
+	// the final look (Silence): a pale grey card and black ink, one slate blue, red only for the sun
+	palette: ['#141414', '#2b2b29', '#5e5e5a', '#c4c3bc', '#ecebe7', '#f7f6f3', '#ff8000', '#00e054', '#40bcf4', '#9a2a22', '#e0b84f', '#0e5a32', '#3d4f5c', '#141a26', '#5b3b6b', '#5d432c'],
+	ground: 4, ink: 0, dim: 2, warn: 9, accent: 12, rule: 3, good: 11, wall: 4, dark: false
 };
 const s = INTERTITLE;
 
@@ -193,35 +195,16 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		return Math.ceil(tall / CH);
 	}
 
-	/** Backdrops as a strip of film: one frame, sprocket holes above and below, a different film each day; a tap
-	 * winds on to the next. The theme's own film comes first, then the favourites, then the rest. */
-	let wound = 0;
-	function strip(g: Grid, h: Host, r: Rect, y: number, maxRows: number, posters: Record<string, Poster>) {
-		const keys = Object.keys(posters).filter((k) => k.startsWith('banner:')).sort();
-		if (!keys.length || maxRows < 5) return 0;
-		const day = Math.floor(h.today().getTime() / 864e5);
-		const at = keys[(day + wound) % keys.length], a = posters[at];
-		const frameRows = maxRows - 2;
-		let tw = Math.min(a.w * (a.s ?? 1), r.w * CW - 8), th = Math.round((a.h * tw) / a.w);
-		if (th > frameRows * CH) { th = frameRows * CH; tw = Math.round((a.w * th) / a.h); }
-		const x0 = r.x * CW + Math.floor((r.w * CW - tw) / 2), y0 = (y + 1) * CH;
+	/** A list's banner: the backdrop of the first of its films Rosemary has one for, cut to the band's height. */
+	function backdrop(g: Grid, a: Poster, x0: number, y: number, wpx: number, rows: number) {
+		const th = rows * CH, sh = Math.min(a.h, Math.round((a.w * th) / wpx)), oy = Math.floor((a.h - sh) / 3);
 		const plate = new Plate(g, CW, CH);
-		// the film base, black, a little wider than the frame, with its two rows of holes
-		const bx = x0 - 4, bw = tw + 8, top = y0 - 12, bot = y0 + th + 12;
-		for (let j = top; j < bot; j++) for (let i = bx; i < bx + bw; i++) plate.set(i, j, 1);
-		for (let i = bx + 4; i + 6 < bx + bw; i += 14) for (const hy of [top + 3, y0 + th + 4]) for (let j = 0; j < 5; j++) for (let q = 0; q < 6; q++) plate.set(i + q, hy + j, j === 0 || q === 0 ? 2 : 3);
-		for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) plate.set(x0 + i, y0 + j, inkAt(a, Math.floor((i * a.w) / tw), Math.floor((j * a.h) / th)));
+		for (let j = 0; j < th; j++) for (let i = 0; i < wpx; i++) plate.set(x0 + i, y * CH + j, inkAt(a, Math.min(a.w - 1, Math.floor((i * a.w) / wpx)), oy + Math.min(sh - 1, Math.floor((j * sh) / th))));
 		plate.paint();
-		const rows = Math.ceil((bot - y * CH) / CH);
-		const [title, year] = at.slice(7).split('|'), cap = `${title}, ${year}`;
-		g.text(r.x + r.w - Math.min(cap.length, r.w), y + rows, cap.slice(0, r.w), s.dim);
-		if (keys.length > 1) g.text(r.x, y + rows, `${keys.indexOf(at) + 1}/${keys.length}`, s.dim);
-		name(g, r.x, y, `${cap}: wind on`);
-		g.hit({ x: r.x, y, w: r.w, h: rows }, () => { wound++; });
 		return rows + 1;
 	}
 
-	function profile(g: Grid, h: Host, r: Rect, withStrip = true) {
+	function profile(g: Grid, h: Host, r: Rect) {
 		const p = get<{ joined: string; user: string; favourites: Film[] }>(h, 'profile');
 		const films = get<Film[]>(h, 'films') ?? [];
 		let y = r.y;
@@ -229,9 +212,6 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		g.text(r.x, y++, `${p.user.toLowerCase()}, since ${MONTHS[Number(p.joined.slice(5, 7)) - 1]} ${p.joined.slice(0, 4)}`, s.dim);
 		y++;
 		y += shelfIndex(g, h, r, y);
-		// the film strip (on a wide screen it goes under the still, beside)
-		const room = r.y + r.h - y;
-		if (withStrip && room >= 11) y += strip(g, h, r, y, Math.min(12, room >= 22 ? room - 11 : room - 5), posterSet(h));
 		// the ratings, if there is room for them and a few recent films under; else the recent films alone
 		if (y + 11 <= r.y + r.h) y = ratings(g, r, y, films);
 		lately(g, h, r, y);
@@ -637,11 +617,12 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		const t = reelTheme();
 		if (!t) return 0;
 		const day = Math.floor(h.today().getTime() / 864e5), key = `${t.id}:${wpx}:${rows}:${day}`;
-		if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
+		if (t.banner) rows = banner(g, s, t.banner, Math.floor(x0 / CW), y, Math.floor(wpx / CW), 4) - y;
+		else if (still?.key !== key) { const b = new Buf(wpx, rows * CH); still = { key, b, spots: t.scene(b, day * 7919 + 17) }; }
 		const plate = new Plate(g, CW, CH);
-		develop(plate, still.b, x0, y * CH, t.ramps, day);
+		if (!t.banner && still) develop(plate, still.b, x0, y * CH, t.ramps, day);
 		plate.paint();
-		for (const sp of still.spots) {
+		for (const sp of t.banner || !still ? [] : still.spots) {
 			const cell = { x: Math.floor((x0 + sp.x) / CW), y: y + Math.floor(sp.y / CH), w: Math.max(1, Math.ceil(sp.w / CW)), h: Math.max(1, Math.ceil(sp.h / CH)) };
 			name(g, cell.x, cell.y, sp.label);
 			g.hit(cell, () => {
@@ -661,7 +642,7 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 
 	/** A thin strip of a scene over a page (see BANDS), made once a day for its width; returns the rows used. */
 	const bands = new Map<string, Buf>();
-	const BAND: Record<Tab, Band | null> = { Home: null, Diary: 'bamboo', Films: 'reeds', Lists: 'curtain', Pick: 'pit' };
+	const BAND: Record<Tab, Band | null> = { Home: null, Diary: 'night', Films: 'wind', Lists: 'curtain', Pick: 'reeds' };
 	function band(g: Grid, h: Host, kind: Band, x0: number, y: number, wpx: number, rows: number) {
 		const day = Math.floor(h.today().getTime() / 864e5), key = `${kind}:${wpx}:${rows}:${day}`;
 		let b = bands.get(key);
@@ -673,18 +654,19 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 	}
 	/** A page under its band. */
 	function paged(g: Grid, h: Host, t: Tab, r: Rect, fn: (g: Grid, h: Host, r: Rect) => void) {
-		const kind = BAND[t], rows = r.h >= 24 ? 3 : 2;
+		const kind = BAND[t], rows = r.h >= 30 ? 4 : r.h >= 24 ? 3 : 2;
 		if (!kind || r.h < 14) return fn(g, h, r);
-		const used = band(g, h, kind, r.x * CW - 8, r.y, r.w * CW + 16, rows);
+		// an open list carries its own banner, a backdrop from one of its films
+		const open = t === 'Lists' && list ? (get<List[]>(h, 'lists') ?? []).find((l) => l.id === list) : undefined, posters = open ? posterSet(h) : {};
+		const art = open?.films.map((f) => posters[`banner:${f.t}|${f.y}`]).find(Boolean);
+		const used = art ? backdrop(g, art, r.x * CW - 8, r.y, r.w * CW + 16, rows + 2) : band(g, h, kind, r.x * CW - 8, r.y, r.w * CW + 16, rows);
 		fn(g, h, { ...r, y: r.y + used, h: r.h - used });
 	}
 
-	/** A wide screen's home, beside the profile: the theme's still (no taller than half its width: the scenes are
-	 * wide shots), then the film strip in what room is left. */
+	/** A wide screen's home, beside the profile: the theme's still, no taller than half its width (the scenes are
+	 * wide shots). */
 	function stage(g: Grid, h: Host, r: Rect) {
-		const rows = Math.max(6, Math.min(r.h - 2, Math.round((r.w * CW * 0.5) / CH)));
-		const y = r.y + hero(g, h, r.x * CW, r.y, r.w * CW, rows) + 1, room = r.y + r.h - y;
-		if (room >= 7) strip(g, h, r, y, Math.min(12, room - 1), posterSet(h));
+		hero(g, h, r.x * CW, r.y, r.w * CW, Math.max(6, Math.min(r.h - 2, Math.round((r.w * CW * 0.5) / CH))));
 	}
 
 	function draw(g: Grid, h: Host) {
@@ -700,9 +682,9 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		const p = pic(g);
 		// the title and Letterboxd's dots after it on the one line, so the banner can come up under them
 		const tx = x + Math.floor((w - 27) / 2);
-		big(p, tx * CW, 3 * CH, 'Reel Ledger', 2);
+		big(p, tx * CW, 3 * CH, 'Film Atlas', 2);
 		p.ink(s.ink);
-		name(g, x, 3, 'Reel Ledger');
+		name(g, x, 3, 'Film Atlas');
 		dots(g, tx + 23, 3.5);
 		let y = 6;
 		// the theme's still, on the home (and always beside the pages on a wide screen)
@@ -727,7 +709,7 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		// Lists in the middle: it is the ledger's main way round
 		const tabs: Tab[] = ['Home', 'Diary', 'Lists', 'Films', 'Pick'];
 		if (wide) {
-			profile(g, h, { x, y, w, h: g.rows - y - 2 }, tab !== 'Home');
+			profile(g, h, { x, y, w, h: g.rows - y - 2 });
 			const right = { x: Math.floor(g.cols / 2), y: 0, w: pw, h: g.rows };
 			frame(g, right);
 			const show = tab;
@@ -739,5 +721,5 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; making = null; } })));
 	}
 
-	return { id: 'reel', title: 'Reel Ledger', dialect: () => s, draw };
+	return { id: 'reel', title: 'Film Atlas', dialect: () => s, draw };
 }

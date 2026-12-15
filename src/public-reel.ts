@@ -1,5 +1,5 @@
 /**
- * The public Reel Ledger: the film ledger on its own, for anyone to look through, its content baked in by
+ * The public Film Atlas: the film ledger on its own, for anyone to look through, its content baked in by
  * tools/make-public-reel.mjs (never in git). Nothing here reads a key or syncs; a visitor's own moods and their
  * Letterboxd export stay on their device.
  */
