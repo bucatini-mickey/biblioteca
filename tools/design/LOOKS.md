@@ -11,7 +11,7 @@ Book-like styling is only for the cover and contents; inside pages use `bg`, `su
 | Horarium | Breviary, oxblood morocco (leather) | 'EB Garamond' | `#5a1a1a` / `#e2bf6e` | `#b4261c` |
 | Cellarium | Cellar + sage | 'Fraunces' + 'Inter' | `#6b3a1f` / `#e9c99a` | `#3d6b4f` + `#a4532a` |
 | Taccuino | Taccuino | 'IM Fell English' + 'Inter' | `#3b3a5a` / `#e9dcc0` | `#a8322a` |
-| Reel Ledger | Silence, Worm’s Head, red sun | 'Instrument Serif' + 'Inter' | `#1b1d1f` / `#ecebe7` | `#3d4f5c` + `#9a2a22` |
+| Film Atlas | Silence, Worm’s Head, red sun | 'Instrument Serif' + 'Inter' | `#1b1d1f` / `#ecebe7` | `#3d4f5c` + `#9a2a22` |
 | Rosetta | Phrasebook | 'Source Serif 4' + 'Inter' | `#b8322a` / `#fff7e8` | `#b8322a` + `#f2c14e` |
 
 ## Notes per book
@@ -48,7 +48,7 @@ Cover: *A pocket notebook*, Lists, plans and notes, a page to each.
 
 To draw in the Atelier: a 96x24 banner (`agenda` is the placeholder), with the 24x24 cover device cut from x=6. Open agenda with ribbon; small icons for each list type.
 
-### Reel Ledger
+### Film Atlas
 
 The same, with the one colour Silence allows: a low red sun and its glow. Still black and white everywhere else.
 

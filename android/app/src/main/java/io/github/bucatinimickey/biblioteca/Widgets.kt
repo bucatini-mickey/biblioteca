@@ -72,7 +72,7 @@ class DispatchWidget : BookWidget("dispatch", "Dispatch")
 class HoursWidget : BookWidget("hours", "Horarium")
 class RosettaWidget : BookWidget("rosetta", "Rosetta")
 class LarderWidget : BookWidget("larder", "Cellarium")
-class ReelWidget : BookWidget("reel", "Reel Ledger")
+class ReelWidget : BookWidget("reel", "Film Atlas")
 
 /** Every book on one widget, a row each; a tap on a row opens that book. */
 class LibraryWidget : AppWidgetProvider() {

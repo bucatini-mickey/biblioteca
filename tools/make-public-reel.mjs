@@ -1,4 +1,4 @@
-// node tools/make-public-reel.mjs   Rosemary only: the public Reel Ledger, one page with its content inside, into
+// node tools/make-public-reel.mjs   Rosemary only: the public Film Atlas, one page with its content inside, into
 // dist/reel-public/index.html (never in git). Run tools/make-reel.mjs first. What goes in: the profile, films, diary,
 // reviews, watchlist and lists from data/reel-import.json, less what data/public-reel.json holds back
 // ({ "hideLists": [list ids], "hideTags": [tags whose lists stay private], "noReviews": true }); no posters (the
@@ -46,7 +46,7 @@ const js = built.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const dir = join(root, 'dist/reel-public');
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, 'index.html'), `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reel Ledger</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Film Atlas</title></head>
 <body style="margin:0;background:#0d0c0b"><script>${js}</script></body></html>
 `);
 const n = Object.values(recs).reduce((a, l) => a + l.length, 0);

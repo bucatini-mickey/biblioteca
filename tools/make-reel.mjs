@@ -1,4 +1,4 @@
-// node tools/make-reel.mjs [export folder]   Rosemary only: the Reel Ledger's content, from the newest Letterboxd export
+// node tools/make-reel.mjs [export folder]   Rosemary only: the Film Atlas's content, from the newest Letterboxd export
 // and the film atlas, into data/reel-import.json (never in git). Reads only.
 //   profile, diary, ratings, reviews, watchlist, lists  from the export's CSV files
 //   picks for each mood: unseen films the atlas ranks highest for it (Letterboxd/atlas/export/atlas.json)

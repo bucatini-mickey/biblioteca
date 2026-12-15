@@ -1,5 +1,5 @@
 /**
- * scene.ts - what the books share with the Reel Ledger's look: the hairline frame with a small square on each
+ * scene.ts - what the books share with the Film Atlas's look: the hairline frame with a small square on each
  * corner, and a thin pixel scene across the top of a page, painted into a field of brightness (`Buf`, from the
  * Reel's themes) and printed with its ordered dither and a little grain (`develop`). Each book paints its own
  * scenes from its subject; this only frames them, colours them and keeps them for the day.
@@ -34,7 +34,7 @@ export function smooth(x: number, y: number, s: number) {
 /** Several octaves of smooth noise, 0..1. */
 export const fbm = (x: number, y: number, s: number, n = 4) => { let v = 0, a = 0.5, k = 1, t = 0; for (let i = 0; i < n; i++) { v += smooth(x * k, y * k, s + i) * a; t += a; a /= 2; k *= 2; } return v / t; };
 
-/** One hairline round a page, a small square set on each corner (as the Reel Ledger's intertitles). */
+/** One hairline round a page, a small square set on each corner (as the Film Atlas's intertitles). */
 export function frame(g: Grid, r: Rect, ink: number) {
 	const p = pic(g);
 	const x0 = r.x * CW + 3, y0 = r.y * CH + 3, x1 = (r.x + r.w) * CW - 4, y1 = (r.y + r.h) * CH - 4;

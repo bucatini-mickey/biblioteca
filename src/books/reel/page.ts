@@ -1,5 +1,5 @@
 /**
- * Reel Ledger: the user's Letterboxd, kept as a silent film's intertitle cards. Black card, cream letters,
+ * Film Atlas: the user's Letterboxd, kept as a silent film's intertitle cards. Black card, cream letters,
  * an Art Deco frame, gold stars, and Letterboxd's three dots as the only other colour. The profile, the
  * diary, the films, the lists and the watchlist come from the newest export; Pick for me draws on the film
  * atlas built on Rosemary (unseen films ranked for each mood).
@@ -682,9 +682,9 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		const p = pic(g);
 		// the title and Letterboxd's dots after it on the one line, so the banner can come up under them
 		const tx = x + Math.floor((w - 27) / 2);
-		big(p, tx * CW, 3 * CH, 'Reel Ledger', 2);
+		big(p, tx * CW, 3 * CH, 'Film Atlas', 2);
 		p.ink(s.ink);
-		name(g, x, 3, 'Reel Ledger');
+		name(g, x, 3, 'Film Atlas');
 		dots(g, tx + 23, 3.5);
 		let y = 6;
 		// the theme's still, on the home (and always beside the pages on a wide screen)
@@ -721,5 +721,5 @@ export function reel(opts: { visitor?: boolean } = {}): Book {
 		dock(g, s, x, w, g.rows - 1, tabs.map((t) => ({ label: t, on: t === tab, lead: t === 'Lists', tap: () => { tab = t; list = mood = ''; path = []; drawn = null; making = null; } })));
 	}
 
-	return { id: 'reel', title: 'Reel Ledger', dialect: () => s, draw };
+	return { id: 'reel', title: 'Film Atlas', dialect: () => s, draw };
 }

@@ -1,5 +1,5 @@
 /**
- * Reel Ledger themes: a scene across the top of the home, drawn pixel by pixel with film grain, after films the
+ * Film Atlas themes: a scene across the top of the home, drawn pixel by pixel with film grain, after films the
  * user loves. Each scene has places to tap that lead into the ledger. No motion: the grain is fixed per day,
  * like a still from a print.
  *   onibaba   the reed sea at dusk, the hannya mask in its wild hair, the pit (Shindō, 1964); black and white

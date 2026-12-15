@@ -69,12 +69,12 @@ function larder(store: Store, now: Date): Glance {
 	return { id: 'larder', title: 'Cellarium', n: String(soonOnes.length), label: 'use soon', line: `${ready} to cook now · ${buy} to buy`, list: soonOnes.slice(0, 3).map(([, it]) => it.name), hot: soonOnes.length > 0 };
 }
 
-/** The Reel Ledger: one film from the watchlist for tonight, the same all day. */
+/** The Film Atlas: one film from the watchlist for tonight, the same all day. */
 function reel(store: Store, now: Date): Glance | null {
 	const list = store.get<{ t: string; y?: number }[]>('reel', 'watchlist') ?? [];
 	if (!list.length) return null;
 	const f = list[Math.floor(now.getTime() / 864e5) % list.length];
-	return { id: 'reel', title: 'Reel Ledger', n: String(list.length), label: 'to watch', line: `Tonight: ${f.t}${f.y ? ` (${f.y})` : ''}` };
+	return { id: 'reel', title: 'Film Atlas', n: String(list.length), label: 'to watch', line: `Tonight: ${f.t}${f.y ? ` (${f.y})` : ''}` };
 }
 
 export function glances(store: Store, now = new Date()): Glances {

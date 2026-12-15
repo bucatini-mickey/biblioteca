@@ -38,7 +38,7 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_larder" />
         </receiver>
-        <receiver android:name=".ReelWidget" android:exported="false" android:label="Reel Ledger: tonight">
+        <receiver android:name=".ReelWidget" android:exported="false" android:label="Film Atlas: tonight">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_reel" />
         </receiver>

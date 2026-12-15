@@ -175,7 +175,7 @@ export const commonplace = {
 	],
 };
 
-// ----------------------------------------------------------------------------- Reel Ledger
+// ----------------------------------------------------------------------------- Film Atlas
 const reelT = base({
 	bg: '#0f0e0d', surface: '#1a1917', surface2: '#2a2824', ink: '#f1e8d2', ink2: '#b9ae95', line: '#2f2c27', accent: '#d4a94a', onAccent: '#121110', tabOn: '#f1e8d2', tabOnInk: '#121110', radius: '8px',
 	title: "'Limelight', serif", foot: '#0f0e0d', footLine: '#2f2c27', footInk: '#b9ae95', footOn: '#d4a94a',
@@ -185,7 +185,7 @@ const FILMS = [['Sátántangó', 1994, '#3a3c38', 'Hungary'], ['Marketa Lazarov�
 const poster = (h, [n, y, c], w, hh, big) => `<div style="width: ${w}px; flex: none; display: flex; flex-direction: column; gap: 4px"><div style="height: ${hh}px; border-radius: 6px; background: linear-gradient(160deg, ${c}, #0b0a09); border: 1px solid ${h.t.line}; display: flex; align-items: flex-end; padding: 8px; box-sizing: border-box; font-family: ${h.t.title}; font-size: ${big ? 22 : 13}px; line-height: 1.05; color: #f3ece0">${esc(n)}</div>${big ? '' : `<span style="font-family: ${h.t.ui}; font-size: 11px; color: ${h.t.ink2}">${y} · <span style="color: ${h.t.accent}">★★★★★</span></span>`}</div>`;
 const reelTabs = [['Home', 'Home'], ['Browse', 'Browse'], ['Pick', 'Pick'], ['Diary', 'Diary']];
 export const reel = {
-	id: 'reel', file: 'Reel', name: 'Reel Ledger', fonts: 'family=Limelight&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500', t: reelT, coverSize: 54,
+	id: 'reel', file: 'Reel', name: 'Film Atlas', fonts: 'family=Limelight&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500', t: reelT, coverSize: 54,
 	public: 'Public: Home (favourites), Browse, the public picker. Private: Diary, your Pick, reviews you hold back.',
 	screens: [
 		{ id: 'Cover', kind: 'cover', body: (h, b) => cover(b, 'Films kept, rated and remembered', 'An intertitle card'), does: 'Cover: the intertitle card.', taps: 'Open → Contents.' },
