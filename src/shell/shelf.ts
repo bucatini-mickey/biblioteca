@@ -5,6 +5,8 @@
  */
 import { Grid, shade, type Rect } from '../core/pterm.ts';
 import { Plate } from '../core/tiles.ts';
+import { STYLE } from '../books/style.ts';
+import { nearestInk } from '../books/banner.ts';
 import { look, lay, scene, inkFor, grain as woodgrain } from './looks.ts';
 import { pic, blackletter, button, grain, name, sideways, CW, CH, LAMP, type Dialect } from '../core/widgets.ts';
 
@@ -50,22 +52,60 @@ export const VOLUMES: Volume[] = [
 	{ id: 'torpor', lines: ['Torpor'], leather: 0, label: 9, wide: 5, short: 2 }
 ];
 
-function spine(g: Grid, r: Rect, book: Volume, painted = false) {
+/** The inks a spine is bound in. */
+interface Binding { leather: number; dark: number; deep: number; low: number; catch: number; gilt: number; label: number; letters: number; under: number | null; grain: number | null }
+
+const hexRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (c: number[]) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+/** A colour darkened to `k` of itself, or lightened toward white by `-k`. */
+const tone = (hex: string, k: number) => toHex(hexRgb(hex).map((v) => (k >= 0 ? v * k : v + (255 - v) * -k)));
+
+/**
+ * A book with a final look (src/books/style.ts) is bound in its look's cloth and gilt, whatever the case it
+ * stands in: the label a darker panel of the cloth, ruled and lettered in the gilt. Leather takes a grain.
+ * The rest keep the colours the tansu's painting gives them.
+ */
+function binding(book: Volume, palette: readonly string[], painted: boolean): Binding & { lines: string[]; id: string } {
+	const st = STYLE[book.id];
+	if (st) {
+		const ink = (hex: string) => nearestInk(hex, palette);
+		// gold tooling is laid in the case's own gold leaf (a pale gold falls between the inks a painting gives);
+		// cream and silver gilt keep their own colour
+		const [cr, cg, cb] = hexRgb(st.gilt), gold = Math.max(cr, cg, cb) - Math.min(cr, cg, cb) > 60;
+		const gilt = gold ? 6 : ink(st.gilt); // 6: the gold every case's spines are tooled in
+		return {
+			id: book.id, lines: book.lines,
+			leather: ink(st.cloth), dark: 0, deep: ink(tone(st.cloth, 0.4)), low: ink(tone(st.cloth, 0.58)), catch: ink(tone(st.cloth, -0.25)),
+			gilt, label: ink(tone(st.cloth, 0.72)), letters: gilt, under: ink(tone(st.cloth, 0.3)),
+			grain: st.binding === 'leather' ? ink(tone(st.cloth, 0.78)) : null
+		};
+	}
 	const b = painted ? { ...book, ...look()?.spines?.[book.id] } : book; // the tansu's look recolours its spines; the oak case keeps its own
 	const dark = b.ink === 0, gilt = dark ? 0 : 6;
-	g.fill(r, ' ', b.ink ?? 4, b.leather);
+	const letters = b.label === 4 ? 0 : b.label === 0 ? (dark ? 4 : 6) : 4;
+	return {
+		id: b.id, lines: b.lines,
+		leather: b.leather, dark: 0, deep: shade(b.leather, 1), low: shade(b.leather, 2), catch: b.leather === 0 ? 1 : dark ? 4 : shade(4, 1),
+		gilt, label: b.label, letters, under: b.label !== 0 && letters !== 0 ? shade(b.label, 0) : null, grain: null
+	};
+}
+
+function spine(g: Grid, r: Rect, book: Volume, painted = false) {
+	const b = binding(book, shelfDialect(g.cols).palette, painted), gilt = b.gilt;
+	g.fill(r, ' ', b.letters, b.leather);
 	const x = r.x * CW, y = r.y * CH, w = r.w * CW, h = r.h * CH;
 	const p = new Plate(g, CW, CH, r);
+	// morocco: the grain of the goatskin, a few darker pricks across the leather
+	if (b.grain !== null) for (let j = 0; j < h; j++) for (let i = 3; i < w - 3; i++) if ((((i * 73 + j * 151 + (i * j) % 7) * 2654435761) >>> 0) % 100 < 9) p.set(x + i, y + j, b.grain);
 	// a rounded back: shadow down one side, a catch of light down the other
 	for (let j = 0; j < h; j++) {
-		p.set(x, y + j, 0); p.set(x + 1, y + j, 0);
-		p.set(x + w - 1, y + j, 0); p.set(x + w - 2, y + j, shade(b.leather, 1));
-		p.set(x + 2, y + j, shade(b.leather, 2));
-		if (j % 7 > 1) p.set(x + 5, y + j, b.leather === 0 ? 1 : dark ? 4 : shade(4, 1));
+		p.set(x, y + j, b.dark); p.set(x + 1, y + j, b.dark);
+		p.set(x + w - 1, y + j, b.dark); p.set(x + w - 2, y + j, b.deep);
+		p.set(x + 2, y + j, b.low);
+		if (j % 7 > 1) p.set(x + 5, y + j, b.catch);
 	}
 	// raised bands over the sewing cords
-	for (const at of [5, 12, h - 42, h - 9]) for (let i = 2; i < w - 2; i++) { p.set(x + i, y + at - 1, 0); p.set(x + i, y + at, gilt); p.set(x + i, y + at + 1, gilt); p.set(x + i, y + at + 2, shade(b.leather, 1)); }
-	// the title label, ruled in gold
+	for (const at of [5, 12, h - 42, h - 9]) for (let i = 2; i < w - 2; i++) { p.set(x + i, y + at - 1, b.dark); p.set(x + i, y + at, gilt); p.set(x + i, y + at + 1, gilt); p.set(x + i, y + at + 2, b.deep); }
 	// the label: room for a fleuron at each end, if the spine is long enough to keep its tool as well
 	const words = Math.max(...b.lines.map((l) => l.length)) * CW, dressed = h - 58 >= words + 24, long = words + (dressed ? 24 : 10);
 	const roomy = h - 58 >= long; // room for the label and the tool below it
@@ -77,14 +117,13 @@ function spine(g: Grid, r: Rect, book: Volume, painted = false) {
 	const tool = TOOLS[b.id], cx = x + w / 2, cy = y + h - 25;
 	if (roomy) for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) if (tool(i, j)) p.set(cx + i, cy + j, gilt);
 	p.paint();
-	// the title tooled into the label: gold on a black label, else pale, each letter with a dark edge under it
+	// the title tooled into the label, each letter with a dark edge under it
 	const lw = 15, from = x + Math.floor((w - b.lines.length * lw) / 2);
 	const at = (l: string) => top + Math.floor((long - l.length * CW) / 2);
-	const ink = b.label === 4 ? 0 : b.label === 0 ? (dark ? 4 : 6) : 4;
-	if (b.label !== 0 && ink !== 0) { const sh = pic(g); b.lines.forEach((l, n) => sideways(sh, from + n * lw + 1, at(l) + 1, l)); sh.ink(shade(b.label, 0)); }
+	if (b.under !== null) { const sh = pic(g); b.lines.forEach((l, n) => sideways(sh, from + n * lw + 1, at(l) + 1, l)); sh.ink(b.under); }
 	const letters = pic(g);
 	b.lines.forEach((l, n) => sideways(letters, from + n * lw, at(l), l));
-	letters.ink(ink);
+	letters.ink(b.letters);
 	name(g, r.x, r.y, b.lines.join(' '));
 }
 

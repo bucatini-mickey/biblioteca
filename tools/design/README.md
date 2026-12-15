@@ -6,5 +6,5 @@
 - `flow-looks2.mjs`: round two of the looks after the first notes (a third row on each page): better banners for the kept looks, new directions for Horarium and Rosetta, A+B mixes for Cellarium, and two new names for the Commonplace.
 - `flow-looks3.mjs`: round three (a fourth row): leather bindings for the Horarium Breviary, cover names for the Commonplace, a less-Hollywood Reel; and the "Chosen so far" note on every book page.
   Rounds four and five (Mumbles shore, Worm's Head with the red sun) are in the same file, as are `FINAL`, `finalLooks()` (the **Final looks** page, now the canvas launch page) and `finalSpec()`, which writes `looks.json`.
-- `make-banners.mjs`: writes `src/books/banners.ts`, the final looks' banners for the app.
+- `make-banners.mjs`: writes `src/books/banners.ts` (the final looks' banners) and `src/books/style.ts` (each book's style, which the books and the shelf follow; `tests/style.test.ts` checks it).
 - `LOOKS.md` + `looks.json`: the chosen look for each book (fonts, colour tokens, cover lines, what to draw in the Atelier). The Commonplace is shown as **Taccuino**.

@@ -1,4 +1,5 @@
-// node tools/design/make-banners.mjs   writes src/books/banners.ts: each book's final-look banner (96 x 24 pixels)
+// node tools/design/make-banners.mjs   writes src/books/style.ts (each book's look: page, ink, accent, cloth,
+// gilt, binding; the one definition the books and the shelf follow) and src/books/banners.ts: each book's final-look banner (96 x 24 pixels)
 // as a small palette and two letters per pixel ('..' is clear). Redraw them in the Atelier and replace these later.
 import { writeFileSync } from 'node:fs';
 import { FINAL, finalSpec } from './flow-looks3.mjs';
@@ -18,3 +19,16 @@ FINAL.forEach(([id, L], i) => {
 });
 writeFileSync(new URL('../../src/books/banners.ts', import.meta.url), out + '};\n');
 console.log('wrote src/books/banners.ts');
+
+// the app's ids for the canvas's books
+const APP = { dispatch: 'dispatch', sylva: 'forrester', horarium: 'hours', cellarium: 'larder', commonplace: 'notes', reel: 'reel', rosetta: 'rosetta' };
+let st = '// Made by tools/design/make-banners.mjs from the final looks (tools/design/looks.json); do not edit by hand.\n' +
+	'/** A book\'s look: its page, ink and accent (the book\'s dialect must use these), and its binding for the shelf. */\n' +
+	'export interface Style { name: string; look: string; bg: string; ink: string; dim: string; accent: string; cloth: string; clothInk: string; gilt: string; binding: \'cloth\' | \'leather\' }\n\n' +
+	'export const STYLE: Record<string, Style> = {\n';
+for (const b of spec) {
+	const t = b.tokens;
+	st += `\t${APP[b.id]}: { name: ${JSON.stringify(b.name)}, look: ${JSON.stringify(b.look)}, bg: '${t.bg}', ink: '${t.ink}', dim: '${t.ink2}', accent: '${t.accent}', cloth: '${t.cloth}', clothInk: '${t.clothInk}', gilt: '${t.gilt}', binding: '${t.binding ?? 'cloth'}' },\n`;
+}
+writeFileSync(new URL('../../src/books/style.ts', import.meta.url), st + '};\n');
+console.log('wrote src/books/style.ts');

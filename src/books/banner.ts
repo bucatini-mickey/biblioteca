@@ -82,3 +82,16 @@ function mixer(palette: readonly string[]) {
 		return m;
 	};
 }
+
+/** The ink nearest a colour by eye (the "redmean" distance, which keeps a brown brown where a plain weighting of
+ * brightness turns it plum): for flat colour, such as a spine's cloth, where there is no dither to make up the rest. */
+export function nearestInk(hex: string, palette: readonly string[]): number {
+	const want = rgb(hex);
+	let best = 0, far = Infinity;
+	for (let i = 0; i < PICTURE + CUBE.length; i++) {
+		const c = inkRgb(i, palette), rm = (c[0] + want[0]) / 2;
+		const e = (2 + rm / 256) * (c[0] - want[0]) ** 2 + 4 * (c[1] - want[1]) ** 2 + (2 + (255 - rm) / 256) * (c[2] - want[2]) ** 2;
+		if (e < far) { far = e; best = i; }
+	}
+	return best;
+}
