@@ -5,10 +5,11 @@
 //   banners/wormshead.png   the banner: Worm's Head at sunset (the other scenes were retired on 15 Dec 2026)
 // The Ask tree reads films/picks-by-mood.json, which the atlas's tools/site.py writes (my 3.5★+ films and their feel).
 // Nothing from IMDb or MovieLens beyond what picks-by-mood.json already carries.
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
+import { spawnSync } from 'node:child_process';
 import { grid, rng } from './design/flow-looks.mjs';
 import { mix } from './design/flow-looks2.mjs';
 
@@ -149,11 +150,61 @@ mkdirSync(join(out, 'banners'), { recursive: true });
 	const px = wormsHead(3), w = px[0].length, h = px.length, rgb = Buffer.alloc(w * h * 3);
 	px.forEach((row, y) => row.forEach((c, x) => put(rgb, y * w + x, c ?? '#ecebe7')));
 	writeFileSync(join(out, 'banners', 'wormshead.png'), png(w, h, rgb));
+	// and painted: the one the site shows. As PNG it is ~480 KB, so it goes out as WebP (~70 KB) through ffmpeg
+	const p = paint(px, '#ecebe7'), tmp = join(out, 'banners', 'wormshead-paint.png');
+	writeFileSync(tmp, png(p.w, p.h, p.rgb));
+	const ff = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', tmp, '-c:v', 'libwebp', '-quality', '88', '-compression_level', '6', join(out, 'banners', 'wormshead-paint.webp')]);
+	if (ff.status === 0) unlinkSync(tmp); else console.warn('ffmpeg not found: the painted banner stays a PNG; the site wants wormshead-paint.webp');
+}
+
+/** Pixel art toward an impressionist painting: every square repainted as a few short brush strokes, each nudged,
+ * turned and tinted a little, sometimes in a neighbour's colour so edges break as brushwork does (Monet's broken
+ * colour); then the whole drifts gently, as if brushed slightly out of line, and softens. k strokes-pixels to a
+ * square. The random is seeded, so the picture is the same every build. */
+function paint(px, bg, { k = 4, per = 4, len = 2.4, wid = 0.9, turn = 0.55, tint = 10, mix: borrow = 0.25, jit = 0.55, drift = [2.4, 1.4], seed = 9 } = {}) {
+	const h = px.length, w = px[0].length, W = w * k, H = h * k;
+	let s = seed;
+	const r = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+	const hex = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+	const at = (x, y) => hex(px[Math.min(h - 1, Math.max(0, y))][Math.min(w - 1, Math.max(0, x))] ?? bg);
+	const can = new Float32Array(W * H * 3);
+	// the squares underneath, so no gaps show between strokes
+	for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { const c = at(Math.floor(X / k), Math.floor(Y / k)); can.set(c, (Y * W + X) * 3); }
+	const order = [];
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let j = 0; j < per; j++) order.push(y * w + x);
+	for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+	for (const o of order) {
+		const x = o % w, y = Math.floor(o / w);
+		const c = r() < borrow ? at(x + Math.round(r() * 2 - 1), y + Math.round(r() * 2 - 1)) : at(x, y);
+		const t = (r() * 2 - 1) * tint, warm = (r() * 2 - 1) * tint * 0.5;
+		const col = [c[0] + t + warm, c[1] + t, c[2] + t - warm];
+		const cx = (x + 0.5 + (r() * 2 - 1) * jit) * k, cy = (y + 0.5 + (r() * 2 - 1) * jit) * k, a = (r() * 2 - 1) * turn;
+		const rx = (len * k * (0.7 + r() * 0.6)) / 2, ry = (wid * k * (0.7 + r() * 0.6)) / 2, ca = Math.cos(a), sa = Math.sin(a);
+		for (let Y = Math.max(0, Math.floor(cy - rx)); Y <= Math.min(H - 1, Math.ceil(cy + rx)); Y++) for (let X = Math.max(0, Math.floor(cx - rx)); X <= Math.min(W - 1, Math.ceil(cx + rx)); X++) {
+			const dx = X + 0.5 - cx, dy = Y + 0.5 - cy, u = (dx * ca + dy * sa) / rx, v = (-dx * sa + dy * ca) / ry;
+			if (u * u + v * v <= 1) can.set(col, (Y * W + X) * 3);
+		}
+	}
+	// the drift: smooth noise, longer across than down (as strokes run), moves where each point is read from; reading
+	// between points blends them, which is the softening
+	const cell = [26, 11], gw = Math.ceil(W / cell[0]) + 2, gh = Math.ceil(H / cell[1]) + 2, nx = Float32Array.from({ length: gw * gh }, () => r() * 2 - 1), ny = Float32Array.from({ length: gw * gh }, () => r() * 2 - 1);
+	const sm = (t) => t * t * (3 - 2 * t);
+	const noise = (g, X, Y) => { const fx = X / cell[0], fy = Y / cell[1], ix = Math.floor(fx), iy = Math.floor(fy), tx = sm(fx - ix), ty = sm(fy - iy), q = (a, b) => g[(iy + b) * gw + ix + a]; return (q(0, 0) * (1 - tx) + q(1, 0) * tx) * (1 - ty) + (q(0, 1) * (1 - tx) + q(1, 1) * tx) * ty; };
+	const read = (X, Y, ch) => can[(Math.min(H - 1, Math.max(0, Y)) * W + Math.min(W - 1, Math.max(0, X))) * 3 + ch];
+	const rgb = Buffer.alloc(W * H * 3);
+	for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+		const sx = X + noise(nx, X, Y) * drift[0], sy = Y + noise(ny, X, Y) * drift[1], x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+		for (let ch = 0; ch < 3; ch++) {
+			const v = (read(x0, y0, ch) * (1 - fx) + read(x0 + 1, y0, ch) * fx) * (1 - fy) + (read(x0, y0 + 1, ch) * (1 - fx) + read(x0 + 1, y0 + 1, ch) * fx) * fy;
+			rgb[(Y * W + X) * 3 + ch] = Math.max(0, Math.min(255, Math.round(v)));
+		}
+	}
+	return { w: W, h: H, rgb };
 }
 
 const kb = (f) => (readFileSync(join(out, f)).length / 1024).toFixed(0) + ' KB';
 console.log(`films/atlas.json (${kb('atlas.json')}): ${F.length} films (${counts.films} seen), ${lists.length} lists on ${shelves.length} shelves, ${events.length} challenges and events, ${diary.length} diary, ${F.filter((f) => f.rv).length} with reviews`);
-console.log('films/banners/wormshead.png');
+console.log('films/banners/wormshead.png, wormshead-paint.webp');
 
 /** Worm's Head at sunset (the Film Atlas banner, tools/design/flow-looks3.mjs), drawn again with s squares to each of
  * the book's: the same scene, place for place, in the book's colours, with the sun, its path, the headland's line and
