@@ -10,8 +10,14 @@ import { COURSES, standing } from '../books/rosetta/page.ts';
 import * as M from '../books/larder/model.ts';
 
 const clip = (s: unknown, n = 140) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+/** A question in a few words: without the planner's "Please check:" opening, its first sentence only. */
+const gist = (s: unknown, n = 60) => {
+	const t = String(s ?? '').replace(/\s+/g, ' ').trim().replace(/^please (check|decide|confirm)\b[^:]{0,40}:\s*/i, '');
+	const first = t.match(/^.+?[.?!](?=\s|$)/)?.[0] ?? t;
+	return clip(first.charAt(0).toUpperCase() + first.slice(1), n);
+};
 
-export interface DispatchData { at: string; five: number; week: number; mode: string; running: number; ready: number; waiting: { t: string; p: string; k: string }[]; work: { t: string; p: string }[] }
+export interface DispatchData { at: string; five: number; week: number; hold: number; away: number; running: number; ready: number; waiting: { t: string; p: string; k: string }[]; work: { t: string; p: string }[] }
 /** What waits on you (questions not yet answered, newest first as the planner lists them), and what is running. */
 export function dispatchData(store: Store, now = new Date()): DispatchData | null {
 	const snap = store.get<Snapshot>('dispatch', 'now');
@@ -22,8 +28,8 @@ export function dispatchData(store: Store, now = new Date()): DispatchData | nul
 	const running = snap.tasks.filter((t) => t.status === 'running'), ready = snap.tasks.filter((t) => t.status === 'queued');
 	return {
 		at: now.toISOString(), five: Math.round(snap.usage?.five ?? 0), week: Math.round(snap.usage?.week ?? 0),
-		mode: snap.away ? 'away' : snap.hold || snap.control?.hold ? 'on hold' : 'go', running: running.length, ready: ready.length,
-		waiting: waiting.slice(0, 30).map((it) => ({ t: clip(it.text), p: clip(it.project, 24), k: clip(it.type, 12) })),
+		hold: snap.hold || snap.control?.hold ? 1 : 0, away: snap.away ? 1 : 0, running: running.length, ready: ready.length,
+		waiting: waiting.slice(0, 30).map((it) => ({ t: gist(it.text), p: clip(it.project, 24), k: clip(it.type, 12) })),
 		work: [...running, ...ready].slice(0, 12).map((t) => ({ t: clip(t.title, 90), p: clip(t.project, 24) }))
 	};
 }

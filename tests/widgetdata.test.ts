@@ -17,7 +17,7 @@ test('widget data: what waits in Dispatch, cards due, the larder', async () => {
 	store.put('dispatchout', 'rabc', { kind: 'answer', item: 'q2', created: '', status: 'new' });
 	const d = dispatchData(store, now)!;
 	assert.deepEqual(d.waiting, [{ t: 'Art tab: Atelier or art/?', p: 'biblioteca', k: 'question' }]);
-	assert.deepEqual([d.five, d.mode, d.running, d.ready, d.work[0].t], [40, 'on hold', 1, 1, 'Widgets']);
+	assert.deepEqual([d.five, d.hold, d.away, d.running, d.ready, d.work[0].t], [40, 1, 0, 1, 1, 'Widgets']);
 	const r = rosettaData(store, now);
 	assert.equal(r.due, 0);
 	assert.ok(r.courses.every((c) => c.due === 0 && c.met > 0)); // Morse starts with its first letters met
