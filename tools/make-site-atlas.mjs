@@ -60,7 +60,11 @@ const diary = val('diary').map((d) => {
 if (hold.reviews) for (const r of val('reviews')) if (r.text?.trim()) (F[film(r.t, r.y)].rv ??= []).push({ d: r.d, x: r.text });
 
 // ---------------------------------------------------------------- lists, shelved as the book shelves them
-const lists = val('lists').filter(listOk).map((l) => ({ id: l.id, n: l.name.trim(), a: l.about || undefined, on: l.on, u: l.url, tg: l.tg?.length ? l.tg : undefined, f: (l.films ?? []).map((x) => film(x.t, x.y, x.u)) }));
+// Each list links to its full address on the profile (the export's file name is the list's slug): the short boxd.it
+// links of lists can open an error page, in the Letterboxd app above all.
+const profile = reel.profile?.value ?? {};
+const listUrl = (l) => (profile.user ? `https://letterboxd.com/${profile.user.toLowerCase()}/list/${l.id}/` : l.url);
+const lists = val('lists').filter(listOk).map((l) => ({ id: l.id, n: l.name.trim(), a: l.about || undefined, on: l.on, u: listUrl(l), tg: l.tg?.length ? l.tg : undefined, f: (l.films ?? []).map((x) => film(x.t, x.y, x.u)) }));
 const has = (l, tag, exact = false) => (l.tg ?? []).some((g) => g === tag || (!exact && g.startsWith(tag + ':')));
 const tagged = (tag, exact) => (l) => has(l, tag, exact);
 const DECADE = /^(\d{4})s top 4$/i, SEASONS = ['spring', 'summer', 'autumn', 'winter'];
@@ -128,7 +132,6 @@ const events = all.filter((e) => e.tag.startsWith('event:')).map((e) => {
 	.sort((a, b) => (b.on || '').localeCompare(a.on || ''));
 
 // ---------------------------------------------------------------- favourites and counts
-const profile = reel.profile?.value ?? {};
 const fav = (profile.favourites ?? []).map((x) => film(x.t, x.y));
 const year = String(new Date().getFullYear());
 const counts = { films: val('films').length, year: new Set(val('diary').filter((d) => d.d?.startsWith(year)).map((d) => key(d.t, d.y))).size, lists: lists.length, watchlist: val('watchlist').length };

@@ -47,11 +47,12 @@ const watchlist = table('watchlist.csv').map((w) => ({ t: w.Name, y: num(w.Year)
 
 const lists = readdirSync(join(dir, 'lists')).filter((f) => f.endsWith('.csv')).map((f) => {
 	const text = readFileSync(join(dir, 'lists', f), 'utf8');
-	const [meta, body] = text.split(/\r?\n\r?\n/);
-	const m = csv(meta).filter((r) => r.length > 1);
+	// One parse of the whole file: a description can hold blank lines inside its quotes, so the films start at the
+	// row headed Position, not after the first blank line.
+	const all = csv(text).filter((r) => r.length > 1), at = all.findIndex((r) => r[0] === 'Position');
+	const m = at < 0 ? all : all.slice(0, at);
 	const info = Object.fromEntries(m[0].map((h, i) => [h, m[1]?.[i] ?? '']));
-	const rows = csv(body ?? '').filter((r) => r.length > 1);
-	const items = rows.slice(1).map((r) => ({ t: r[1], y: num(r[2]), u: r[3] || undefined }));
+	const items = (at < 0 ? [] : all.slice(at + 1)).map((r) => ({ t: r[1], y: num(r[2]), u: r[3] || undefined }));
 	return { id: f.replace(/\.csv$/, ''), name: info.Name, about: info.Description || undefined, on: info.Date, tg: tags(info.Tags), url: info.URL || undefined, films: items };
 }).sort((a, b) => a.name.localeCompare(b.name));
 
