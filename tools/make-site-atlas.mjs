@@ -25,7 +25,7 @@ const hold = {
 	tagPrefixes: ['with', 'state', 'venue', 'platform', 'screen', 'recom', 'proj', 'tv'],
 	tags: ['random pick', 'need to rewatch', 'profile'],
 	tagPatterns: ['^4insta'],
-	listTags: ['recom:friends', 'state', 'recom:for-me'],
+	listTags: ['state', 'recom:for-me'], // recommendations for friends are public, on their own shelf
 	lists: [],
 	reviews: true,
 	...(existsSync(holdFile) ? JSON.parse(readFileSync(holdFile, 'utf8')) : {})
@@ -89,6 +89,7 @@ const SHELVES = [
 	{ t: 'Collection', kids: [
 		{ t: 'Physical collection', q: (l) => l.id === 'my-physical-collection' },
 		{ t: 'Blu-ray wishlists', q: tagged('wishlist') }] },
+	{ t: 'For friends', q: tagged('recom:friends', true), sort: (a, b) => a.n.localeCompare(b.n) },
 	{ t: 'Watchlists', q: tagged('watchlist') }
 ];
 const used = new Set();
