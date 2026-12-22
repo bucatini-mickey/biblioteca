@@ -273,6 +273,13 @@ export class Term extends Grid {
 			if (ev.key === 'Enter') this.endEntry(true);
 			else if (ev.key === 'Escape') this.endEntry(false);
 		});
+		// what is typed is kept if the page goes before Enter: the phone's Back (which changes the #hash), or the app sent
+		// to the background, where Android may close it. Before this, a note typed and left that way could be lost.
+		if (typeof window !== 'undefined') {
+			window.addEventListener('hashchange', () => this.endEntry(true));
+			window.addEventListener('pagehide', () => this.endEntry(true));
+			doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') this.endEntry(true); });
+		}
 		this.pre.addEventListener('pointerdown', (ev) => this.press(ev));
 		this.pre.addEventListener('pointermove', (ev) => {
 			if (ev.pointerType !== 'mouse' || !this.opts.onHover) return;
