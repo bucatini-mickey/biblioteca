@@ -299,7 +299,7 @@ test('cutting a word: a tap falls to the nearest join, on the page', async () =>
 	b.tap('Drill');
 	for (let tries = 0; tries < 30; tries++) {
 		b.tap('Drill Word building');
-		for (let n = 0; n < 12; n++) {
+		for (let n = 0; n < 60; n++) {
 			const q = b.book.asking() as { task: T.Task } | null;
 			if (!q) break;
 			if (q.task.kind === 'apart') {
