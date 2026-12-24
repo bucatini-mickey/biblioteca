@@ -47,6 +47,24 @@ export interface Tongue {
 	affixes: { m: string; k: 'pre' | 'suf'; en: string }[];
 	/** Words that must keep their place before the next (the, in, not): word order is otherwise free. */
 	glue: string[];
+	/** What holds a phrase together when phrases move about (see order.ts). */
+	flow: {
+		/** Words that open a clause and cannot be moved from its head (whether, because, but). */
+		openers: string[];
+		/** Words that join two of a kind into one phrase (and, or). */
+		joins: string[];
+		/** Words that belong to what stands before them and lead on to what follows (than, of). */
+		links: string[];
+		/** Words that follow the one they stress (self, ever). */
+		after: string[];
+		/** Words that may stand on either side of the one they go with (ĉi tiu, tiu ĉi). */
+		floats: string[];
+		/** Words before a noun that do not say what it is to the verb (the, only, also). */
+		stress: string[];
+		numbers: RegExp;
+	};
+	/** Verb roots nobody does (it rains): asked for without a person. */
+	nobody: string[];
 	/** Small words that are never part of a longer one (so that a word not yet taught is not cut at them). */
 	alone: string[];
 	/** The ending that marks what is acted on; a sentence that has it may be put in any order. */

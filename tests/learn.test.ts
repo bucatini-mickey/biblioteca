@@ -5,6 +5,7 @@ import { Lexicon } from '../src/books/rosetta/learn/morph.ts';
 import { checkEnglish, checkText, checkWord, distance, faults } from '../src/books/rosetta/learn/check.ts';
 import { Plan, fromCards, learnt, streak, type Memory } from '../src/books/rosetta/learn/plan.ts';
 import * as T from '../src/books/rosetta/learn/task.ts';
+import { PACE } from '../src/books/rosetta/learn/run.ts';
 import { ESPERANTO, xSystem } from '../src/books/rosetta/eo/tongue.ts';
 import { COURSE } from '../src/books/rosetta/eo/course.ts';
 import { FIXTURE } from './fixture/course.ts';
@@ -219,6 +220,7 @@ test('not knowing a sentence sends back what it was asked for, not every word in
 	assert.deepEqual(T.mark(plan, { kind: 'write', ids: [id], line, tiles: null }, '').marks, [{ id, ok: false }]);
 });
 
+PACE.settle = 0;
 /** The book on a page, tapped by the words on it. */
 async function open(names: Record<string, unknown> = {}) {
 	const store = new Store(memoryLocal()), day = { now: new Date(2026, 0, 5, 9) };
@@ -241,7 +243,7 @@ test('the course on the page: a first sitting is kept part by part, and every ro
 		if (!q) break;
 		const t = q.task;
 		for (const [c, r] of [[36, 28], [45, 50], [80, 25], [160, 50]]) b.draw(c, r);
-		if (t.kind === 'meet') { b.tap('Next'); continue; }
+		if (t.kind === 'meet' || t.kind === 'tell') { b.tap('Next'); continue; }
 		b.tap("Don't know");
 		b.tap('Next');
 		assert.ok(n < 59, 'a sitting ends');
@@ -261,7 +263,7 @@ test('the older cards stay, and what they taught is carried over', async () => {
 	// until the course is begun the cards stand for it, as they did
 	assert.deepEqual(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!), { wait: 2, met: 2, total: 2 });
 	b.tap('Esperanto');
-	b.tap('Begin');
+	b.tap('Start');
 	assert.deepEqual(b.store.get('rosetta', 'cards:eo'), deck);
 	assert.equal(b.store.get<number[]>('rosetta', 'eo:r:hund')?.[0], 7);
 	assert.equal(b.store.get('rosetta', 'eo:r:kat'), undefined);
@@ -318,4 +320,77 @@ test('cutting a word: a tap falls to the nearest join, on the page', async () =>
 		b.tap('Drill');
 	}
 	assert.fail('no word to cut came up');
+});
+
+test('the order: phrases move, but not out of their clause, and a describing word keeps its thing', () => {
+	const plan = new Plan(ESPERANTO, COURSE), ok = (want: string, got: string) => checkText(plan.lex, [want], got).ok;
+	const drinks = 'La kato trinkas lakton, sed la hundo trinkas akvon.';
+	assert.ok(ok(drinks, 'lakton la kato trinkas, sed akvon trinkas la hundo'));
+	assert.ok(!ok(drinks, 'la kato trinkas akvon, sed la hundo trinkas lakton'));
+	assert.ok(!ok('Ĉu vi trinkas varman lakton aŭ malvarman teon?', 'ĉu vi trinkas malvarman lakton aŭ varman teon?'));
+	assert.ok(!ok('Ŝi ne amas min, sed mi amas ŝin.', 'ŝi amas min, sed mi ne amas ŝin'));
+	assert.ok(!ok('La malnova domo estas malalta.', 'malnova la domo estas malalta'));
+	assert.ok(!ok('Ŝi estas tiel alta kiel mia patro.', 'ŝi kiel tiel alta estas mia patro'));
+	assert.ok(!ok('Hundo estas besto.', 'besto estas hundo'));
+	// no -n is needed for it: one thing named, and the rest says how or where
+	assert.ok(ok('La hundo kuras rapide.', 'rapide kuras la hundo'));
+	assert.ok(ok('Mi loĝas en malgranda urbo.', 'en urbo malgranda mi loĝas'));
+	assert.ok(ok('Prahomoj loĝis en ĉi tiu arbaro.', 'en tiu ĉi arbaro loĝis prahomoj'));
+	assert.ok(ok('Tiuj vortoj estas similaj, sed ne samaj.', 'similaj estas tiuj vortoj, sed ne samaj'));
+});
+
+test('a hat left off is a slip, unless it makes another word', () => {
+	const l = new Plan(ESPERANTO, COURSE).lex;
+	assert.ok(checkWord(l, 'manĝas', 'mangas').ok && checkWord(l, 'ĉi', 'ci').ok);
+	const c = checkWord(l, 'malfermiĝis', 'malfermigis');
+	assert.ok(!c.ok);
+	assert.deepEqual(faults(c.marks), { root: [], affix: ['s:iĝ'], ending: [] });
+	assert.ok(!checkWord(l, 'ŝia', 'sia').ok && !checkWord(l, 'sian', 'ŝian').ok);
+});
+
+test('in English, one letter out is no slip if it is another word or another time', () => {
+	const plan = new Plan(ESPERANTO, COURSE), ok = (want: string, got: string) => checkEnglish([want], got, plan.english).ok;
+	assert.ok(ok('The horse is big.', 'the hoorse is big'));
+	assert.ok(!ok('The horse is big.', 'the house is big'));
+	assert.ok(!ok('The bird sings.', 'the bird sang'));
+	assert.ok(!ok('I drink tea.', 'I drank tea'));
+});
+
+test('a word that says the same is right with its -j and -n too, and nobody rains', () => {
+	const plan = new Plan(ESPERANTO, COURSE);
+	assert.ok(T.mark(plan, { kind: 'word', ids: [], en: 'cheap', tags: ['plural', 'object'], word: 'malkarajn' }, 'malmultekostajn').ok);
+	assert.ok(!T.mark(plan, { kind: 'word', ids: [], en: 'cheap', tags: ['plural', 'object'], word: 'malkarajn' }, 'malmultekostaj').ok);
+	const memory = Object.fromEntries(plan.ids.map((id) => [id, known(9, '2026-01-01')]));
+	const k: T.Maker = { plan, memory, today: '2026-01-05', rng: T.seeded(3), can: { voice: false, mic: false }, fresh: new Set(), used: new Map() };
+	const t = T.formTask(k, 'e:is', plan.words.find((w) => w.w === 'pluvas')) as Extract<T.Task, { kind: 'form' }>;
+	assert.deepEqual([t.who, t.word], [null, 'pluvis']);
+});
+
+test('the explanation comes a paragraph at a time, each once', async () => {
+	const plan = new Plan(ESPERANTO, COURSE), told: Record<string, number> = {}, seen: string[] = [];
+	let memory: Memory = {}, day = '2026-01-05';
+	for (let d = 0; d < 12; d++, day = later(day, 1)) for (const t of T.sitting({ plan, memory, today: day, rng: T.seeded(d), can: { voice: false, mic: false }, fresh: new Set(), used: new Map(), told }, { size: 20, fresh: 4 })) {
+		if (t.kind === 'tell') { seen.push(t.text); told[plan.stages[t.unit].unit.id] = t.at + 1; continue; }
+		const r = T.mark(plan, t, rightAnswer(t));
+		memory = { ...memory, ...learnt(memory, r.marks.filter((x) => plan.home.has(x.id)), r.how, day) };
+	}
+	assert.deepEqual(seen.slice(0, 9), [...COURSE.units[0].explain, ...COURSE.units[1].explain].slice(0, 9));
+	const b = await open();
+	b.tap('Esperanto'); b.tap('Begin'); b.tap('Next');
+	assert.deepEqual(b.store.get('rosetta', 'eo:told'), { things: 1 });
+});
+
+test('a trial passed counts, whichever way its last page is left', async () => {
+	const b = await open();
+	b.tap('Esperanto'); b.tap('Path'); b.tap('A thing and what it does'); b.tap('Test me');
+	for (let n = 0; n < 30; n++) {
+		const q = b.book.asking() as { task: T.Task } | null;
+		if (!q) break;
+		const t = q.task;
+		if (t.kind === 'form' && t.options) b.tap(t.word); else if (t.kind === 'gap' && t.options) b.tap(`-${t.word.slice(t.stem.length)}`); else b.type(rightAnswer(t));
+		b.tap('Next');
+	}
+	b.draw();
+	const met = Object.keys(b.store.all('rosetta')).filter((k) => /^eo:[rpset]:/.test(k)).length;
+	assert.equal(met, new Plan(ESPERANTO, COURSE).stages[0].ids.length);
 });

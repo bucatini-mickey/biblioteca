@@ -158,13 +158,15 @@ interface Voice { name: string; lang: string; localService: boolean; own?: Speec
 interface Phone { voices(): string; say(id: string, text: string, tag: string, rate: number): void; hush(): void }
 const phone = (): Phone | null => { const b = (globalThis as { BibliotecaAndroid?: Partial<Phone> }).BibliotecaAndroid; return b?.say && b.voices ? (b as Phone) : null; };
 
+/** Some engines (Samsung's) give their languages three letters. */
+const SHORT: Record<string, string> = { cym: 'cy', wel: 'cy', spa: 'es', lat: 'la', epo: 'eo', jpn: 'ja', kor: 'ko', pol: 'pl', ita: 'it', hrv: 'hr', ces: 'cs', cze: 'cs', slk: 'sk', slo: 'sk' };
 let phoneVoices: Voice[] = [];
 /** The voices, once the device has listed them (some list them late, and say so). */
 function voices(): Voice[] {
 	const s = synth();
 	const own = s ? s.getVoices().map((v): Voice => ({ name: v.name, lang: v.lang, localService: v.localService, own: v })) : [];
 	if (own.length || !phone()) return own;
-	if (!phoneVoices.length) phoneVoices = phone()!.voices().split(',').filter(Boolean).map((lang) => ({ name: `phone ${lang}`, lang, localService: true }));
+	if (!phoneVoices.length) phoneVoices = phone()!.voices().split(',').filter(Boolean).map((tag) => { const lang = tag.replace(/^[a-z]{3}(?=-|$)/, (c) => SHORT[c] ?? c); return { name: `phone ${lang}`, lang, localService: true }; });
 	return phoneVoices;
 }
 if (synth()) synth()!.onvoiceschanged = () => { /* listed now: the next tap finds them */ };

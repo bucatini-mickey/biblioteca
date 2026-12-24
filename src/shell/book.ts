@@ -10,7 +10,8 @@ export interface Host {
 	go(page: string): void;
 	redraw(): void;
 	/** Take typing (call from a tap). While it is open `typing()` is what has been typed. */
-	ask(initial: string, done: (v: string | null) => void): void;
+	/** `exact`: what is typed is to be left alone (no correcting of a language the keyboard does not know). */
+	ask(initial: string, done: (v: string | null) => void, exact?: boolean): void;
 	typing(): string | null;
 	finish(ok: boolean): void;
 	/** Change what is being typed, from a button for a letter the keyboard lacks. */

@@ -115,3 +115,22 @@ test('a file over 1 MB: GitHub sends no content, so the file itself is asked for
 	}) as typeof fetch;
 	assert.deepEqual(await github('someone', 'data', 'KEY', fake).read('reel.json'), { text: big, sha: 'big1' });
 });
+
+test('joining two devices: a part asked more often wins over one begun afresh, whichever is later; many are saved at once', async () => {
+	const long = { at: 10, value: [80, 4, '2026-03-01', '2026-05-20', 12, 1] }, begun = { at: 99, value: [1.29, 5, '2026-05-01', '2026-05-02', 1, 0] };
+	const a = { 'eo:r:hund': long, 'eo:set': { at: 1, value: { fresh: 2 } } }, b = { 'eo:r:hund': begun, 'eo:set': { at: 2, value: { fresh: 6 } } };
+	const { COUNTED } = await import('../src/store/store.ts');
+	const m = merge(a, b, COUNTED.rosetta);
+	assert.deepEqual(m, merge(b, a, COUNTED.rosetta));
+	assert.deepEqual(m['eo:r:hund'], { at: 99, value: long.value });
+	assert.deepEqual(m['eo:set'], b['eo:set']);
+	// a deleted record is still settled by time
+	assert.equal(merge({ 'eo:r:hund': long }, { 'eo:r:hund': { at: 11, gone: true } }, COUNTED.rosetta)['eo:r:hund'].gone, true);
+	const s = new Store(memoryLocal(), () => 5);
+	let told = 0;
+	s.onChange = () => told++;
+	s.putAll('rosetta', { x: 1, y: 2, z: undefined });
+	assert.deepEqual([s.all('rosetta'), told], [{ x: 1, y: 2 }, 1]);
+	s.putAll('rosetta', { x: undefined });
+	assert.deepEqual([s.all('rosetta'), s.raw('rosetta').x.gone], [{ y: 2 }, true]);
+});

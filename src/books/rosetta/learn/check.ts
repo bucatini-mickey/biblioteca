@@ -5,6 +5,7 @@
  */
 import type { Tongue } from './tongue.ts';
 import { wordsOf, type Lexicon, type Piece } from './morph.ts';
+import { inOrder } from './order.ts';
 
 export interface Mark { id: string; ok: boolean; /** right, but only just (a slip, or a hat left off) */ slip?: boolean }
 export interface WordCheck {
@@ -44,7 +45,8 @@ export function checkWord(lex: Lexicon, want: string, got: string): WordCheck {
 	const out = (ok: boolean, close: boolean, marks: Mark[], notes: string[]): WordCheck => ({ want, got, ok, close, marks, notes });
 	if (g === w) return out(true, false, all(true), []);
 	if (!g) return out(false, false, all(false), []);
-	if (t.plain(g) === t.plain(w)) {
+	const another = lex.another(w, g);
+	if (t.plain(g) === t.plain(w) && !another) {
 		const i = [...w].findIndex((c, k) => c !== g[k]), hat = [...w][i];
 		return out(true, true, all(true, true), [t.plain(hat) === hat ? `No hat here: ${hat}, not ${g[i]}.` : `The hat matters: ${hat}, not ${g[i]}.`]);
 	}
@@ -65,7 +67,7 @@ export function checkWord(lex: Lexicon, want: string, got: string): WordCheck {
 
 	// ---- the stem: roots and affixes
 	if (gotStr === wantStr) marks.push(...wantS.map((p) => ({ id: p.id, ok: true })));
-	else if (t.plain(gotStr) === t.plain(wantStr)) {
+	else if (t.plain(gotStr) === t.plain(wantStr) && !another) {
 		slip = true;
 		marks.push(...wantS.map((p) => ({ id: p.id, ok: true, slip: true })));
 		notes.push(`Check the hats: ${wantStr}, not ${gotStr}.`);
@@ -147,8 +149,15 @@ export function checkText(lex: Lexicon, wants: string[], got: string): Verdict {
 	return tries.reduce((a, b) => (b.cost < a.cost ? b : a)).v;
 }
 
+/** "tiu ĉi" says what "ĉi tiu" does: the answer is read the way round the sentence has it. */
+function near2(lex: Lexicon, got: string[], want: string[]): string[] {
+	const out = [...got], has = (a: string, b: string) => want.some((w, i) => w === a && want[i + 1] === b);
+	for (let i = 0; i + 1 < out.length; i++) { const [a, b] = [out[i], out[i + 1]]; if (lex.t.flow.floats.some((f) => (f === a && lex.table(b)) || (f === b && lex.table(a))) && !has(a, b) && has(b, a)) { out[i] = b; out[i + 1] = a; i++; } }
+	return out;
+}
+
 function one(lex: Lexicon, want: string, got: string): { v: Verdict; cost: number } {
-	const t = lex.t, W = wordsOf(want).map((w) => w.toLowerCase()), G = wordsOf(t.typed(got)).map((w) => w.toLowerCase());
+	const t = lex.t, W = wordsOf(want).map((w) => w.toLowerCase()), G = near2(lex, wordsOf(t.typed(got)).map((w) => w.toLowerCase()), W);
 	const to: number[] = Array(W.length).fill(-1), used = new Set<number>();
 	const near = (i: number, js: number[]) => js.sort((a, b) => Math.abs(a - i) - Math.abs(b - i))[0];
 	const match = (fits: (w: string, g: string) => boolean) => W.forEach((w, i) => {
@@ -170,17 +179,15 @@ function one(lex: Lexicon, want: string, got: string): { v: Verdict; cost: numbe
 	words.forEach((c) => { if (!c.got) notes.push(`"${c.want}" is missing${lex.says('r:' + c.want) ? `: ${lex.says('r:' + c.want)}` : ''}.`); else notes.push(...c.notes); });
 	for (const e of extra) notes.push(`"${e}" is not needed.`);
 	const right = words.every((c) => c.ok) && !extra.length;
-	// the order: free if something is marked as the object, so long as the small words stay with theirs
-	const inOrder = to.every((j, i) => i === 0 || j < 0 || to[i - 1] < 0 || j > to[i - 1]);
+	// the order: whole phrases may move about their own clause; what is inside a phrase may not
+	const straight = to.every((j, i) => i === 0 || j < 0 || to[i - 1] < 0 || j > to[i - 1]);
 	let order = true;
-	if (right && !inOrder) {
-		const object = W.some((w) => lex.read(w).pieces.some((p) => p.id === 'e:' + t.object));
-		const kept = W.every((w, i) => i === W.length - 1 || !t.glue.includes(w) || to[i + 1] === to[i] + 1);
-		order = object && kept && (W[0] !== 'ĉu' || to[0] === 0);
+	if (right && !straight) {
+		order = inOrder(lex, want, G, (w, g) => w === g || checkWord(lex, w, g).ok);
 		notes.push(order ? 'Word order is free here; this is the usual one.' : 'The words are right; their order is not.');
 	}
 	const marks = gather(words.flatMap((c) => c.marks));
-	const cost = words.reduce((s, c) => s + (c.ok ? (c.close ? 0.2 : 0) : 0.5 + 0.5 * (c.marks.filter((m) => !m.ok).length / Math.max(1, c.marks.length))), 0) + extra.length * 0.6 + (inOrder ? 0 : order ? 0.05 : 0.5);
+	const cost = words.reduce((s, c) => s + (c.ok ? (c.close ? 0.2 : 0) : 0.5 + 0.5 * (c.marks.filter((m) => !m.ok).length / Math.max(1, c.marks.length))), 0) + extra.length * 0.6 + (straight ? 0 : order ? 0.05 : 0.5);
 	return { v: { ok: right && order, close: right && order && words.some((c) => c.close), best: want, words, marks, notes: [...new Set(notes)] }, cost };
 }
 
@@ -197,8 +204,13 @@ const canon = (ws: string[]) => ws.filter((w, i) => !DROP.has(w) && !(/^(am|is|a
 
 export interface EnglishCheck { ok: boolean; close: boolean; best: string; notes: string[]; /** words of the best answer that were not given */ lost: string[] }
 
+/** Forms so near each other in spelling that one is another tense, not a slip. */
+const TENSES = new Set('sang sung sing sings drank drunk drink drinks wrote write writes written knew know knows grew grow grows threw throw throws began begin begins begun swam swim stood stand stands held hold holds fell fall falls felt feel feels woke wake wakes broke break breaks spoke speak speaks rose rise rises shone shine shines sent send sends spent spend spends lost lose loses found find finds sold sell sells told tell tells went want wants gave give gives came come comes took take takes made make makes left leave leaves lived live lives'.split(' '));
+
 /** An English answer: articles, contractions, -ing and one-letter slips are forgiven. */
-export function checkEnglish(wants: string[], got: string): EnglishCheck {
+export function checkEnglish(wants: string[], got: string, words?: Set<string>): EnglishCheck {
+	// (one letter out is a slip only if it does not make another word: house for horse is a mistake)
+	const real = new Set(english(got).filter((v) => TENSES.has(v) || words?.has(v)).map(lean));
 	const g = english(got), gc = canon(g);
 	let best: { e: EnglishCheck; cost: number } | null = null;
 	for (const want of wants) {
@@ -207,7 +219,7 @@ export function checkEnglish(wants: string[], got: string): EnglishCheck {
 		let slips = 0;
 		wc.forEach((x) => {
 			let j = left.indexOf(x);
-			if (j < 0) { j = left.findIndex((y) => x.length >= 4 && distance(x, y) === 1); if (j >= 0) slips++; }
+			if (j < 0) { j = left.findIndex((y) => x.length >= 4 && !real.has(y) && distance(x, y) === 1); if (j >= 0) slips++; }
 			if (j >= 0) left.splice(j, 1);
 			else lost.push(w.find((v) => lean(v) === x) ?? x);
 		});

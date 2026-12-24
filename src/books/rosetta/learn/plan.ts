@@ -7,7 +7,7 @@ import type { Course, Unit } from '../eo/types.ts';
 import { known, later, recall, review, type Grade, type Mem } from './fsrs.ts';
 import { Lexicon, wordsOf, type Reading } from './morph.ts';
 import type { Tongue } from './tongue.ts';
-import type { Mark } from './check.ts';
+import { english, type Mark } from './check.ts';
 
 /** Every part met, by id. */
 export type Memory = Record<string, Mem>;
@@ -46,6 +46,12 @@ export class Plan {
 			this.words.push(...st.words);
 			this.lines.push(...st.lines);
 		});
+	}
+
+	private spoken?: Set<string>;
+	/** Every English word the course uses: a typed answer one letter out is no slip if it is another of these. */
+	get english(): Set<string> {
+		return (this.spoken ??= new Set([...this.words.map((w) => w.en), ...this.lex.course.roots.map((r) => r.en), ...this.lines.flatMap((l) => [l.en, ...l.altEn])].flatMap(english)));
 	}
 
 	/** Every part taught, in course order. */

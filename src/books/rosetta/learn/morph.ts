@@ -28,6 +28,7 @@ export class Lexicon {
 	private exact = new Map<string, Part[]>();
 	private seen = new Map<string, Reading>();
 	private longest = 0;
+	private taught = new Set<string>();
 
 	constructor(t: Tongue, course: Course) {
 		this.t = t;
@@ -40,6 +41,8 @@ export class Lexicon {
 			if (a.note) this.notes.set(ID[a.k] + bare(a.m), a.note);
 		}
 		for (const r of course.roots) { this.roots.set(bare(r.r), r.en); if (r.note) this.notes.set('r:' + bare(r.r), r.note); }
+		for (const a of course.affixes) if (a.k !== 'end') this.taught.add(ID[a.k] + bare(a.m));
+		for (const r of course.roots) this.taught.add('r:' + bare(r.r));
 		for (const r of this.roots.keys()) this.longest = Math.max(this.longest, r.length);
 		for (const u of course.units) for (const b of u.words) this.learn(b);
 	}
@@ -194,6 +197,14 @@ export class Lexicon {
 		if (best) return done((best as { parts: Part[] }).parts);
 		const end = this.ending(w, 2);
 		return done([...this.guess(w.slice(0, w.length - end.join('').length)), ...end.map((m): Part => ({ m, k: 'end' }))]);
+	}
+
+	/** Whether a hat left off (or put on) makes another word the course teaches: si for ŝi, -ig- for -iĝ-, aga for aĝa. */
+	another(want: string, got: string): boolean {
+		const W = this.read(want), G = this.read(got);
+		if (!G.sure) return false;
+		const differ = G.pieces.filter((p) => !W.pieces.some((q) => q.id === p.id));
+		return differ.length > 0 && differ.every((p) => p.k === 'end' || this.taught.has(p.id));
 	}
 
 	/** Every part of a sentence, by id, once each. */

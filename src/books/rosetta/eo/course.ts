@@ -315,7 +315,7 @@ const DRAFTS: Draft[] = [
 			s('Nun pluvas, sed baldaŭ la suno brilos.', 'It is raining now, but soon the sun will shine.', ['Pluvas nun, sed baldaŭ brilos la suno.', 'Nun pluvas, sed la suno baldaŭ brilos.', 'Nun pluvas, sed baldaŭ brilos la suno.'], ['Now it is raining, but soon the sun will shine.', 'It is raining now, but the sun will shine soon.']),
 			s('Tage la kato dormas, nokte ĝi kuras.', 'By day the cat sleeps, by night it runs.', ['La kato dormas tage, kaj nokte ĝi kuras.'], ['In the day the cat sleeps, at night it runs.', 'The cat sleeps by day and runs by night.', 'During the day the cat sleeps, at night it runs.']),
 			s('Vi faris bonan laboron.', 'You did good work.', ['Bonan laboron vi faris.'], ['You have done good work.', 'You did a good job.']),
-			s('Ni legis la tutan vesperon.', 'We read all evening.', ['La tutan vesperon ni legis.'], ['We read the whole evening.', 'We were reading all evening.']),
+			s('Ni legis la tutan vesperon.', 'We were reading all evening.', ['La tutan vesperon ni legis.'], ['We read the whole evening.', 'We read all evening.']),
 			s('La vespero estis longa kaj malvarma.', 'The evening was long and cold.', ['La vespero estis malvarma kaj longa.']),
 			s('Hieraŭ ŝi venis malfrue, sed morgaŭ ŝi venos frue.', 'Yesterday she came late, but tomorrow she will come early.', ['Ŝi venis malfrue hieraŭ, sed morgaŭ ŝi venos frue.', 'Hieraŭ ŝi malfrue venis, sed morgaŭ ŝi frue venos.'], ['She came late yesterday, but she will come early tomorrow.', 'She came late yesterday, but tomorrow she will come early.']),
 			s('Mia frato manĝis la tutan panon!', 'My brother ate all the bread!', ['La tutan panon manĝis mia frato!'], ['My brother ate the whole loaf of bread!', 'My brother ate the whole bread!', 'My brother has eaten all the bread!', 'My brother ate the whole loaf!'])
@@ -579,7 +579,7 @@ const DRAFTS: Draft[] = [
 			s('Mi neniam forgesos vin.', 'I will never forget you.', ['Mi vin neniam forgesos.', 'Neniam mi forgesos vin.', 'Vin mi neniam forgesos.']),
 			s('Ŝi ĉiam perdas ion.', 'She is always losing something.', ['Ĉiam ŝi perdas ion.', 'Ŝi ion ĉiam perdas.'], ['She always loses something.']),
 			s('Iam mi vojaĝos al tiu lando.', 'One day I will travel to that country.', ['Mi iam vojaĝos al tiu lando.', 'Al tiu lando mi iam vojaĝos.'], ['Someday I will travel to that country.', 'Sometime I will travel to that country.', 'Some day I will travel to that country.']),
-			s('Iu forgesis libron en la trajno.', 'Someone left a book on the train.', ['En la trajno iu forgesis libron.', 'Iu en la trajno forgesis libron.'], ['Someone forgot a book on the train.', 'Someone forgot a book in the train.', 'Somebody left a book on the train.']),
+			s('Iu forgesis libron en la trajno.', 'Someone forgot a book on the train.', ['En la trajno iu forgesis libron.', 'Iu en la trajno forgesis libron.'], ['Someone left a book on the train.', 'Someone forgot a book in the train.', 'Somebody left a book on the train.']),
 			s('Mi iras nenien; mi restas hejme.', 'I am going nowhere; I am staying at home.', ['Nenien mi iras; mi restas hejme.', 'Mi iras nenien, mi restas hejme.'], ['I am not going anywhere; I am staying at home.', 'I am not going anywhere, I am staying home.']),
 			s('Mi ĉiutage lernas iom.', 'I learn a little every day.', ['Ĉiutage mi lernas iom.', 'Mi lernas iom ĉiutage.', 'Mi lernas ĉiutage iom.'], ['Every day I learn a little.', 'I learn some every day.']),
 			s('Ne kredu ĉion!', 'Do not believe everything!', ['Ĉion ne kredu!']),
@@ -665,7 +665,7 @@ const DRAFTS: Draft[] = [
 		aim: 'Name tools, things, containers, whole groups and single pieces.',
 		explain: [
 			'-il- is the tool for doing it: skribi, to write; skribilo, a pen. tranĉi, to cut; tranĉilo, a knife. Use it with per, by means of: mi skribas per skribilo.',
-			'-aĵ- is a solid thing made of it or marked by it: manĝi, to eat; manĝaĵo, food. nova, new; novaĵo, a piece of news. ovo, an egg; ovaĵo, a dish of eggs.',
+			'-aĵ- is a thing, as against an idea or an act: something made of it, marked by it or got by doing it. manĝi, to eat; manĝaĵo, food. nova, new; novaĵo, a piece of news. ovo, an egg; ovaĵo, a dish of eggs.',
 			'-uj- holds a lot of it and closes round it: monujo, a purse; salujo, a salt cellar. -ing- holds one of it by the end, with the rest sticking out: kandelingo, a candlestick; ovingo, an egg cup.',
 			'-ar- is the whole lot seen as one: arbo, tree; arbaro, forest. vorto, word; vortaro, dictionary. -er- is the smallest single piece: neĝo, snow; neĝero, a snowflake. mono, money; monero, a coin.',
 			'You will also meet -uj- in older names of countries and of fruit trees: pomujo, an apple tree, now more often pomarbo.'
@@ -684,11 +684,11 @@ const DRAFTS: Draft[] = [
 		sentences: [
 			s('Mi skribas leteron per malnova skribilo.', 'I am writing a letter with an old pen.', ['Per malnova skribilo mi skribas leteron.', 'Leteron mi skribas per malnova skribilo.'], ['I write a letter with an old pen.']),
 			s('Kie estas miaj ŝlosiloj?', 'Where are my keys?', ['Kie miaj ŝlosiloj estas?']),
-			s('Oni tranĉas panon per tranĉilo.', 'You cut bread with a knife.', ['Panon oni tranĉas per tranĉilo.', 'Per tranĉilo oni tranĉas panon.'], ['One cuts bread with a knife.', 'People cut bread with a knife.', 'Bread is cut with a knife.']),
+			s('Oni tranĉas panon per tranĉilo.', 'One cuts bread with a knife.', ['Panon oni tranĉas per tranĉilo.', 'Per tranĉilo oni tranĉas panon.'], ['You cut bread with a knife.', 'People cut bread with a knife.', 'Bread is cut with a knife.']),
 			s('Nokte la arbaro estas malvarma.', 'At night the forest is cold.', ['La arbaro estas malvarma nokte.', 'La arbaro nokte estas malvarma.'], ['The forest is cold at night.']),
 			s('Mi bezonas bonan vortaron.', 'I need a good dictionary.', ['Bonan vortaron mi bezonas.', 'Mi bezonas vortaron bonan.']),
 			s('La infano trovis moneron sub la tablo.', 'The child found a coin under the table.', ['Sub la tablo la infano trovis moneron.', 'Moneron trovis la infano sub la tablo.']),
-			s('Ĉu vi povas doni al mi la salujon?', 'Can you pass me the salt?', ['Ĉu vi povas doni la salujon al mi?', 'Ĉu vi povas al mi doni la salujon?'], ['Can you give me the salt cellar?', 'Can you pass me the salt cellar?', 'Could you pass me the salt?', 'Can you give me the salt?']),
+			s('Ĉu vi povas doni al mi la salujon?', 'Can you give me the salt cellar?', ['Ĉu vi povas doni la salujon al mi?', 'Ĉu vi povas al mi doni la salujon?'], ['Can you pass me the salt?', 'Can you pass me the salt cellar?', 'Could you pass me the salt?', 'Can you give me the salt?']),
 			s('En mia monujo estas nur moneroj.', 'There are only coins in my purse.', ['Nur moneroj estas en mia monujo.', 'Estas nur moneroj en mia monujo.'], ['In my purse there are only coins.', 'There are only coins in my wallet.', 'In my wallet there are only coins.']),
 			s('Ĉu vi aŭdis la novaĵojn?', 'Have you heard the news?', ['Ĉu la novaĵojn vi aŭdis?'], ['Did you hear the news?']),
 			s('Metu la kandelon en la kandelingon.', 'Put the candle in the candlestick.', ['La kandelon metu en la kandelingon.', 'En la kandelingon metu la kandelon.'], ['Put the candle into the candlestick.', 'Put the candle in the candle holder.']),
@@ -750,9 +750,9 @@ const DRAFTS: Draft[] = [
 			s('La akvo estas nur varmeta.', 'The water is only lukewarm.', ['Nur varmeta estas la akvo.'], ['The water is just lukewarm.']),
 			s('Mi trovis belan ŝtoneton ĉe la maro.', 'I found a beautiful pebble by the sea.', ['Ĉe la maro mi trovis belan ŝtoneton.', 'Belan ŝtoneton mi trovis ĉe la maro.'], ['I found a beautiful little stone by the sea.', 'I found a beautiful pebble at the sea.']),
 			s('Li skribaĉis ion, sed neniu povas legi ĝin.', 'He scrawled something, but nobody can read it.', ['Li ion skribaĉis, sed neniu povas ĝin legi.'], ['He scribbled something, but nobody can read it.', 'He scribbled something, but no one can read it.']),
-			s('La knabaĉoj kriegas sur la strato.', 'The brats are yelling in the street.', ['Sur la strato kriegas la knabaĉoj.'], ['The brats are yelling on the street.', 'The brats yell in the street.']),
+			s('La knabaĉoj kriegas sur la strato.', 'The brats are yelling in the street.', ['Sur la strato kriegas la knabaĉoj.', 'La knabaĉoj kriegas en la strato.'], ['The brats are yelling on the street.', 'The brats yell in the street.']),
 			s('Tio ne estis bona ago; ĝi estis fiago.', 'That was not a good deed; it was a vile one.', [], ['That was not a good deed; it was a vile deed.', 'That was not a good act; it was a vile act.']),
-			s('Rivereto iras de la monto al la lago.', 'A stream runs from the mountain to the lake.', ['De la monto al la lago iras rivereto.'], ['A stream goes from the mountain to the lake.', 'A little river goes from the mountain to the lake.']),
+			s('Rivereto iras de la monto al la lago.', 'A stream goes from the mountain to the lake.', ['De la monto al la lago iras rivereto.'], ['A stream runs from the mountain to the lake.', 'A little river goes from the mountain to the lake.']),
 			s('Ni manĝetis en la aŭto.', 'We had a snack in the car.', ['En la aŭto ni manĝetis.'], ['We snacked in the car.'])
 		],
 		speak: [
@@ -900,7 +900,7 @@ const DRAFTS: Draft[] = [
 			['leg -ind .a', 'worth reading'], ['vid -ind .a', 'worth seeing'], ['am -ind .a', 'lovable'], ['fid -ind .a', 'trustworthy, reliable'], ['dank -ind .e', "worth thanks; ne dankinde: don't mention it"],
 			['far -end .a', 'that must be done'], ['pag -end .a', 'payable, due'],
 			['labor -em .a', 'hard-working'], ['mal- labor -em .a', 'lazy'], ['parol -em .a', 'talkative'], ['tim -em .a', 'timid'], ['forges -em .a', 'forgetful'], ['ŝpar -em .a', 'thrifty'], ['help -em .a', 'helpful'],
-			['bel -ec .o', 'beauty'], ['amik -ec .o', 'friendship'], ['jun -ec .o', 'youth'], ['liber -ec .o', 'freedom'], ['grand -ec .o', 'size'], ['san -ec .o', 'state of health'],
+			['bel -ec .o', 'beauty'], ['amik -ec .o', 'friendship'], ['jun -ec .o', 'youth'], ['liber -ec .o', 'freedom'], ['grand -ec .o', 'size'], ['san -ec .o', 'healthiness'],
 			['kuraĝ .a', 'brave'], ['kuraĝ .e', 'bravely'], ['ĝentil .a', 'polite'], ['mal- ĝentil .a', 'rude'], ['honest .a', 'honest'], ['liber .a', 'free'], ['mal- liber -ej .o', 'prison'], ['cert .a', 'certain'], ['cert .e', 'certainly'], ['danĝer .o', 'danger'], ['danĝer .a', 'dangerous'], ['fid .i', 'to trust'], ['pag .i', 'to pay'], ['sen pag .a', 'free of charge'], ['solv .i', 'to solve'], ['problem .o', 'problem'], ['tim .i', 'to fear'], ['sent .i', 'to feel'], ['sent .o', 'feeling'], ['ŝpar .i', 'to save'], ['kutim .o', 'habit'], ['kutim .e', 'usually'], ['respekt .i', 'to respect'], ['ĝoj .i', 'to be glad'], ['ĝoj .o', 'joy'], ['dezir .i', 'to wish for'], ['dezir .o', 'wish']
 		],
 		sentences: [
@@ -979,7 +979,7 @@ const DRAFTS: Draft[] = [
 			s('Antaŭ cent jaroj ĉi tie estis lago.', 'A hundred years ago there was a lake here.', ['Ĉi tie estis lago antaŭ cent jaroj.', 'Antaŭ cent jaroj estis lago ĉi tie.', 'Antaŭ jarcento ĉi tie estis lago.'], ['There was a lake here a hundred years ago.', 'A century ago there was a lake here.', 'One hundred years ago there was a lake here.']),
 			s('La akvo bolos post kvin minutoj.', 'The water will boil in five minutes.', ['Post kvin minutoj la akvo bolos.', 'Post kvin minutoj bolos la akvo.'], ['In five minutes the water will boil.', 'The water will be boiling in five minutes.']),
 			s('Mi lernas dek minutojn ĉiutage.', 'I study for ten minutes every day.', ['Ĉiutage mi lernas dek minutojn.', 'Dek minutojn ĉiutage mi lernas.', 'Mi ĉiutage lernas dek minutojn.'], ['I study ten minutes every day.', 'I learn for ten minutes every day.', 'Every day I study for ten minutes.', 'I study for ten minutes a day.']),
-			s('Centoj da birdoj sidas sur la arboj.', 'Hundreds of birds are sitting in the trees.', ['Sur la arboj sidas centoj da birdoj.'], ['Hundreds of birds sit in the trees.', 'Hundreds of birds are sitting on the trees.']),
+			s('Centoj da birdoj sidas sur la arboj.', 'Hundreds of birds are sitting in the trees.', ['Sur la arboj sidas centoj da birdoj.', 'Centoj da birdoj sidas en la arboj.'], ['Hundreds of birds sit in the trees.', 'Hundreds of birds are sitting on the trees.']),
 			s('Malantaŭ la domo estas ĝardeno.', 'Behind the house there is a garden.', ['Estas ĝardeno malantaŭ la domo.', 'Ĝardeno estas malantaŭ la domo.'], ['There is a garden behind the house.', 'Behind the house is a garden.']),
 			s('Ili alvenis antaŭhieraŭ kaj foriros postmorgaŭ.', 'They arrived the day before yesterday and will leave the day after tomorrow.', ['Antaŭhieraŭ ili alvenis kaj postmorgaŭ ili foriros.'], ['They came the day before yesterday and are leaving the day after tomorrow.', 'They arrived the day before yesterday and are leaving the day after tomorrow.']),
 			s('Unue ni manĝu, poste ni laboru.', 'First let us eat, then let us work.', ['Ni unue manĝu, poste laboru.', 'Unue ni manĝu kaj poste ni laboru.'], ['First let us eat, afterwards let us work.', "First let's eat, then let's work.", "Let's eat first and work afterwards.", 'Let us eat first and work afterwards.']),
@@ -1020,7 +1020,7 @@ const DRAFTS: Draft[] = [
 		],
 		sentences: [
 			s('Mia bopatrino estas lernejestro.', 'My mother-in-law is a head teacher.', ['Lernejestro estas mia bopatrino.'], ['My mother-in-law is a headteacher.', 'My mother-in-law is a school principal.', 'My mother-in-law is a headmistress.']),
-			s('Nia hundino naskis kvin hundidojn.', 'Our dog had five puppies.', ['Kvin hundidojn naskis nia hundino.'], ['Our dog gave birth to five puppies.', 'Our dog has had five puppies.']),
+			s('Nia hundino naskis kvin hundidojn.', 'Our female dog had five puppies.', ['Kvin hundidojn naskis nia hundino.'], ['Our dog had five puppies.', 'Our dog gave birth to five puppies.', 'Our dog has had five puppies.']),
 			s('La bovino kaj la bovido staras sub la arbo.', 'The cow and the calf are standing under the tree.', ['Sub la arbo staras la bovino kaj la bovido.', 'La bovido kaj la bovino staras sub la arbo.'], ['The cow and calf are standing under the tree.', 'The cow and the calf stand under the tree.']),
 			s('La ŝipestro neniam dormas longe.', 'The captain never sleeps long.', ['Neniam la ŝipestro dormas longe.', 'La ŝipestro neniam longe dormas.'], ['The captain never sleeps for long.']),
 			s('La urbestro volas novan lernejon.', 'The mayor wants a new school.', ['Novan lernejon volas la urbestro.']),
@@ -1299,7 +1299,7 @@ const DRAFTS: Draft[] = [
 			s('Aerumu la ĉambron, ĉar ĝi odoras je fromaĝo.', 'Air the room, because it smells of cheese.', ['La ĉambro odoras je fromaĝo; aerumu ĝin.']),
 			s('La vilaĝo havas proksimume ducent loĝantojn.', 'The village has about two hundred inhabitants.', ['Proksimume ducent loĝantojn havas la vilaĝo.', 'La vilaĝo havas ĉirkaŭ ducent loĝantojn.'], ['The village has approximately two hundred inhabitants.', 'The village has around two hundred inhabitants.', 'The village has roughly two hundred inhabitants.']),
 			s('Li ĉiam plenumas tion, kion li diras.', 'He always does what he says.', ['Tion, kion li diras, li ĉiam plenumas.', 'Li plenumas ĉiam tion, kion li diras.'], ['He always carries out what he says.']),
-			s('En la interreto oni trovas ĉion, ankaŭ erarojn.', 'On the internet you find everything, including mistakes.', ['Oni trovas ĉion en la interreto, ankaŭ erarojn.', 'Ĉion oni trovas en la interreto, ankaŭ erarojn.'], ['On the internet one finds everything, mistakes too.', 'You can find everything on the internet, including mistakes.', 'On the internet you can find everything, including mistakes.', 'You find everything on the internet, mistakes too.']),
+			s('En la interreto oni trovas ĉion, ankaŭ erarojn.', 'On the internet one finds everything, including mistakes.', ['Oni trovas ĉion en la interreto, ankaŭ erarojn.', 'Ĉion oni trovas en la interreto, ankaŭ erarojn.'], ['On the internet you find everything, including mistakes.', 'On the internet one finds everything, mistakes too.', 'You can find everything on the internet, including mistakes.', 'On the internet you can find everything, including mistakes.', 'You find everything on the internet, mistakes too.']),
 			s('La kato sunumas sin sur la muro.', 'The cat is sunning itself on the wall.', ['Sur la muro la kato sunumas sin.', 'La kato sin sunumas sur la muro.', 'Sur la muro sunumas sin la kato.'], ['The cat is sunbathing on the wall.', 'The cat suns itself on the wall.']),
 			s('Terpomo ne estas pomo.', 'A potato is not an apple.'),
 			s('La subtera rivero neniam vidas la sunon.', 'The underground river never sees the sun.', ['La sunon neniam vidas la subtera rivero.', 'Neniam la subtera rivero vidas la sunon.']),

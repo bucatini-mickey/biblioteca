@@ -23,12 +23,25 @@ export function memoryLocal(seed: Record<string, string> = {}): Local {
 	return { get: async (k) => m.get(k) ?? null, set: async (k, v) => void m.set(k, v) };
 }
 
+/** How often a record's subject has been worked at, for records that say; undefined for the rest. */
+export type Count = (id: string, value: unknown) => number | undefined;
+/**
+ * Records that are a history and not a choice: of two copies the one with more behind it wins, not the later. (A new
+ * phone, begun on before its first sync, would else put a day's work over a year's.) A learnt part is
+ * [stability, difficulty, last, due, times asked, lapses]; a day's record counts its answers.
+ */
+export const COUNTED: Record<string, Count> = {
+	rosetta: (id, v) => (/^\w+:[rpset]:/.test(id) && Array.isArray(v) ? (v[4] as number) : /^\w+:day:/.test(id) ? (v as { n?: number } | undefined)?.n : undefined)
+};
+
 /** Join two copies record by record: the later change wins; the same instant is settled the same way on every device. */
-export function merge(a: Collection, b: Collection): Collection {
+export function merge(a: Collection, b: Collection, count?: Count): Collection {
 	const out: Collection = {};
 	for (const id of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
 		const x = a[id], y = b[id];
-		if (!x || !y) out[id] = x ?? y;
+		if (!x || !y) { out[id] = x ?? y; continue; }
+		const n = !x.gone && !y.gone ? (count?.(id, x.value) ?? 0) - (count?.(id, y.value) ?? 0) : 0;
+		if (n) out[id] = { ...(n > 0 ? x : y), at: Math.max(x.at, y.at) };
 		else if (x.at !== y.at) out[id] = x.at > y.at ? x : y;
 		else out[id] = JSON.stringify(x) >= JSON.stringify(y) ? x : y;
 	}
@@ -90,6 +103,14 @@ export class Store {
 		this.write(name, id, { at: this.stamp(name, id), value });
 	}
 
+	/** Many records at once (undefined: removed), saved and told of once. */
+	putAll(name: string, values: Record<string, unknown>) {
+		const ids = Object.keys(values).filter((id) => values[id] !== undefined || this.raw(name)[id]);
+		if (!ids.length) return;
+		this.cols.set(name, { ...this.raw(name), ...Object.fromEntries(ids.map((id): [string, Rec] => [id, values[id] === undefined ? { at: this.stamp(name, id), gone: true } : { at: this.stamp(name, id), value: values[id] }])) });
+		this.changed(name);
+	}
+
 	remove(name: string, id: string) {
 		if (this.raw(name)[id]) this.write(name, id, { at: this.stamp(name, id), gone: true });
 	}
@@ -101,6 +122,10 @@ export class Store {
 
 	private write(name: string, id: string, rec: Rec) {
 		this.cols.set(name, { ...this.raw(name), [id]: rec });
+		this.changed(name);
+	}
+
+	private changed(name: string) {
 		this.dirty.add(name);
 		void this.save(name);
 		this.onChange(name);
@@ -108,7 +133,7 @@ export class Store {
 
 	/** Take in a copy from elsewhere; keeps anything newer written here meanwhile. */
 	async absorb(name: string, theirs: Collection) {
-		this.cols.set(name, merge(this.raw(name), theirs));
+		this.cols.set(name, merge(this.raw(name), theirs, COUNTED[name]));
 		await this.save(name);
 	}
 

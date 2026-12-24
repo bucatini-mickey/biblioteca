@@ -234,9 +234,11 @@ export class TileTerm extends Grid {
 	}
 
 	/** Open typing (call from a tap, so a phone raises its keyboard). `done(null)` means given up. */
-	startEntry(initial: string, maxLen: number, done: (v: string | null) => void, secret = false) {
+	startEntry(initial: string, maxLen: number, done: (v: string | null) => void, secret = false, exact = false) {
 		this.secret = secret;
 		this.input.type = secret ? 'password' : 'text';
+		this.input.setAttribute('autocorrect', exact ? 'off' : 'on');
+		this.input.spellcheck = !exact;
 		this.entry = this.input.value = initial;
 		this.input.maxLength = maxLen;
 		this.editing = true;

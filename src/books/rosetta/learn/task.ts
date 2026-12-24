@@ -13,6 +13,8 @@ export type Rng = () => number;
 export interface Tile { t: string; id?: string }
 
 export type Task = { ids: string[]; /** asked again after a miss, this many times */ again?: number } & (
+	/** A paragraph of the unit's explanation, just before the parts it is about. */
+	| { kind: 'tell'; unit: number; at: number; title: string; text: string }
 	/** A new part, shown with words that use it. */
 	| { kind: 'meet'; id: string; words: { w: string; en: string }[]; lines: Line[] }
 	/** Choose the meaning of a word, or the word for a meaning. */
@@ -55,7 +57,7 @@ export function seeded(seed: number): Rng {
 export interface Can { voice: boolean; mic: boolean }
 
 /** Everything a question is made from: the plan, what is known, today, and what this sitting has used already. */
-export interface Maker { plan: Plan; memory: Memory; today: string; rng: Rng; can: Can; fresh: Set<string>; used: Map<string, number> }
+export interface Maker { plan: Plan; memory: Memory; today: string; rng: Rng; can: Can; fresh: Set<string>; used: Map<string, number>; /** paragraphs of a unit's explanation read so far, by the unit's id */ told?: Record<string, number> }
 const uses = (k: Maker, x: string) => k.used.get(x) ?? 0;
 const use = (k: Maker, x: string) => k.used.set(x, uses(k, x) + 1);
 
@@ -152,7 +154,8 @@ export function formTask(k: Maker, id: string, w = choice(k, verbs(k), (x) => 'v
 	const e = endOf(w), stem = stemOf(w.w, e), roots = w.read.pieces.filter((p) => p.k !== 'end');
 	use(k, 'v' + stem);
 	const people = t.people.filter((p) => k.memory['r:' + p.w]);
-	const who = tense.m === 'i' || tense.m === 'u' || !people.length ? null : pick(people, k.rng);
+	// (it rains: nobody does it)
+	const who = tense.m === 'i' || tense.m === 'u' || !people.length || roots.some((p) => t.nobody.includes(p.m)) ? null : pick(people, k.rng);
 	const plain = e[0] === 'i' ? w.en : roots.length === 1 ? k.plan.lex.says(roots[0].id) : w.en;
 	const near = [tense.m, ...(t.near[tense.m] ?? []).filter((m) => t.tenses.some((x) => x.m === m))].slice(0, 4);
 	return { kind: 'form', ids: [id], en: plain, who, cue: tense.cue, tense: tense.m, word: stem + tense.m, options: level(k, 'e:' + tense.m) === 0 ? shuffle(near.map((m) => stem + m), k.rng) : null };
@@ -245,7 +248,7 @@ export function taskFor(k: Maker, id: string, also = new Set<string>(), lv = lev
 /** The same thing asked in an easier way, after a miss. */
 export function easier(k: Maker, t: Task): Task | undefined {
 	const again = (t.again ?? 0) + 1;
-	if (again > 2 || t.kind === 'say' || t.kind === 'meet') return undefined;
+	if (again > 2 || t.kind === 'say' || t.kind === 'meet' || t.kind === 'tell') return undefined;
 	if (t.kind === 'write' && !t.tiles) return { ...t, tiles: writeTiles(k, t.line), again };
 	if (t.kind === 'read' && !t.tiles) return { ...t, tiles: readTiles(k, t.line), again };
 	if (t.kind === 'table') return { ...t, typed: false, again };
@@ -294,7 +297,12 @@ export function sitting(k: Maker, wish: Wish): Task[] {
 	const out: Task[] = [], later: { at: number; id: string }[] = [];
 	const push = (t: Task | undefined) => { if (t) out.push(t); };
 	push(next()); push(next());
-	fresh.forEach((id) => {
+	// the unit's explanation, a paragraph before every other new part, until all of it has been read
+	const { unit: of, ids: own } = plan.stages[unit];
+	let told = k.told?.[of.id] ?? 0;
+	const each = Math.ceil((of.explain.length - told) / Math.max(1, Math.ceil(own.filter((id) => !m[id]).length / 2)));
+	fresh.forEach((id, i) => {
+		if (i % 2 === 0) for (let n = 0; n < each && told < of.explain.length; n++, told++) push({ kind: 'tell', ids: [], unit, at: told, title: of.title, text: of.explain[told] });
 		k.fresh.add(id);
 		push(meet(k, id));
 		push(taskFor(k, id, new Set(fresh), 0));
@@ -325,7 +333,8 @@ export function trial(k: Maker, unit: number, size = 10): Task[] {
 	for (const id of shuffle([...left], k.rng)) { if (out.length >= size) break; const t = taskFor(k, id, left, 2); if (t) { out.push(t); involved(k.plan, t).forEach((x) => left.delete(x)); } }
 	// a small unit is covered quickly: ask some of it a second way
 	for (const id of shuffle(ids, k.rng)) { if (out.length >= size) break; const t = taskFor(k, id, undefined, 2); if (t) out.push(t); }
-	return shuffle(out, k.rng);
+	// (reading from tiles proves little: such a line is asked for in Esperanto instead)
+	return shuffle(out.map((t): Task => (t.kind === 'read' ? { kind: 'write', ids: t.ids, line: t.line, tiles: null } : t)), k.rng);
 }
 
 export type Drill = 'verbs' | 'nouns' | 'table' | 'affixes' | 'weak';
@@ -360,7 +369,7 @@ export function drill(k: Maker, what: Drill, size = 12): Task[] {
 export function involved(plan: Plan, t: Task): string[] {
 	const lex = plan.lex;
 	switch (t.kind) {
-		case 'meet': case 'choose': return t.ids;
+		case 'tell': case 'meet': case 'choose': return t.ids;
 		case 'build': case 'apart': case 'word': case 'table': return lex.ids(t.word);
 		case 'gap': return lex.read(t.word).pieces.filter((p) => p.k === 'end').map((p) => p.id);
 		case 'form': return lex.ids(`${t.who?.w ?? ''} ${t.word}`);
@@ -375,19 +384,19 @@ export interface Result extends Verdict { how: 'made' | 'chosen'; /** what was g
 const plainly = (ok: boolean, best: string, marks: Mark[], notes: string[], how: Result['how'], gave: string): Result => ({ ok, close: false, best, words: [], marks, notes, how, gave });
 
 /** The answer in the language a question wants, to show and to say. */
-export const answerOf = (t: Task): string => (t.kind === 'write' || t.kind === 'read' || t.kind === 'say' ? t.line.eo : t.kind === 'gap' ? t.line.eo : t.kind === 'hear' ? t.text : t.kind === 'form' ? `${t.who ? `${t.who.w} ` : ''}${t.word}` : t.kind === 'meet' ? t.id.slice(2) : t.word);
+export const answerOf = (t: Task): string => (t.kind === 'write' || t.kind === 'read' || t.kind === 'say' ? t.line.eo : t.kind === 'gap' ? t.line.eo : t.kind === 'hear' ? t.text : t.kind === 'form' ? `${t.who ? `${t.who.w} ` : ''}${t.word}` : t.kind === 'meet' ? t.id.slice(2) : t.kind === 'tell' ? '' : t.word);
 
 /** Marks an answer: text typed or tiles joined, an option chosen, or (for a word cut apart) the cuts as "2,5". */
 export function mark(plan: Plan, t: Task, gave: string): Result {
 	const lex = plan.lex;
-	if (!gave.trim() && t.kind !== 'meet' && t.kind !== 'say') {
+	if (!gave.trim() && t.kind !== 'meet' && t.kind !== 'say' && t.kind !== 'tell') {
 		// not known: what the question was for goes back, not every part it happens to hold
 		const at = involved(plan, t), aimed = at.filter((id) => t.ids.includes(id));
 		const ids = t.kind === 'word' || t.kind === 'build' || t.kind === 'apart' ? [...new Set([...aimed, ...at.filter((id) => !isEnding(id))])] : aimed.length ? aimed : at.filter((id) => !isEnding(id)).slice(-1);
 		return plainly(false, t.kind === 'read' ? t.line.en : answerOf(t), ids.map((id) => ({ id, ok: false })), [], 'made', '');
 	}
 	switch (t.kind) {
-		case 'meet': return plainly(true, '', [], [], 'chosen', '');
+		case 'tell': case 'meet': return plainly(true, '', [], [], 'chosen', '');
 		case 'say': return plainly(gave !== 'no', t.line.eo, [], [], 'made', '');
 		case 'choose': {
 			const ok = gave === t.right, other = ok ? undefined : plan.words.find((w) => (t.to === 'en' ? w.en : w.w) === gave);
@@ -405,8 +414,9 @@ export function mark(plan: Plan, t: Task, gave: string): Result {
 		case 'build': case 'word': case 'table': {
 			const c = checkWord(lex, t.word, wordsOf(gave).join(''));
 			// a word with the same meaning is not a mistake
-			const same = !c.ok && t.kind === 'word' && !t.tags.length ? plan.words.find((w) => w.w.toLowerCase() === lex.t.typed(gave).trim().toLowerCase() && w.en === t.en) : undefined;
-			if (same) return plainly(true, same.w, same.ids.map((id) => ({ id, ok: true })), [`${t.word} says it too.`], 'made', gave);
+			const typed = lex.t.typed(gave).trim().toLowerCase(), base = t.kind === 'word' ? plan.words.find((w) => w.en === t.en && t.word.startsWith(w.w) && t.word.length - w.w.length === t.tags.length)?.w : undefined;
+			const bend = base ? t.word.slice(base.length) : '', same = !c.ok && base ? plan.words.find((w) => w.w.toLowerCase() + bend === typed && w.en === t.en) : undefined;
+			if (same) return plainly(true, typed, same.ids.map((id) => ({ id, ok: true })), [`${t.word} says it too.`], 'made', gave);
 			return { ok: c.ok, close: c.close, best: t.word, words: [c], marks: gather(c.marks), notes: c.notes, how: t.kind === 'word' || (t.kind === 'table' && t.typed) ? 'made' : 'chosen', gave };
 		}
 		case 'gap': {
@@ -424,7 +434,7 @@ export function mark(plan: Plan, t: Task, gave: string): Result {
 		case 'write': return { ...checkText(lex, [t.line.eo, ...t.line.alt], gave), how: t.tiles ? 'chosen' : 'made', gave };
 		case 'hear': return { ...checkText(lex, [t.text], gave), how: 'made', gave };
 		case 'read': {
-			const e = checkEnglish([t.line.en, ...t.line.altEn], gave);
+			const e = checkEnglish([t.line.en, ...t.line.altEn], gave, plan.english);
 			// which roots were missed: those whose meaning is a word that is not in the answer
 			const roots = t.line.ids.filter((id) => id[0] === 'r' || id[0] === 's' || id[0] === 'p');
 			const marks: Mark[] = e.ok ? t.line.ids.map((id) => ({ id, ok: true })) : roots.filter((id) => e.lost.some((w) => w.length > 2 && means(lex.says(id), w))).map((id) => ({ id, ok: false }));

@@ -63,7 +63,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		store, go, redraw,
 		today: () => new Date(),
 		open: (url) => { if (/^https:\/\/(boxd\.it|letterboxd\.com)\//.test(url)) window.open(url, '_blank', 'noopener'); },
-		ask: (initial, done) => term!.startEntry(initial, 20000, done),
+		ask: (initial, done, exact) => term!.startEntry(initial, 20000, done, false, exact),
 		typing: () => (term?.editing ? term.entry : null),
 		finish: (ok) => term!.endEntry(ok),
 		retype: (text) => term!.retype(text),

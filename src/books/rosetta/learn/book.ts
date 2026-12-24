@@ -19,7 +19,7 @@ import { begin, quiet, runner, type Keeper, type Run } from './run.ts';
 import * as T from './task.ts';
 
 const COL = 'rosetta';
-export interface Settings { /** new parts in a sitting */ fresh: number; /** questions in a sitting */ size: number; sound: boolean; /** the old cards' words have been counted */ cards?: boolean }
+export interface Settings { /** new parts in a sitting */ fresh: number; /** questions in a sitting */ size: number; sound: boolean }
 const PLAIN: Settings = { fresh: 4, size: 20, sound: true };
 
 // ---------------------------------------------------------------- what is kept
@@ -71,25 +71,26 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 
 	const settings = () => ({ ...PLAIN, ...host.store.get<Settings>(COL, `${lang}:set`) });
 	const set = (c: Partial<Settings>) => host.store.put(COL, `${lang}:set`, { ...settings(), ...c });
+	const told = (): Record<string, number> => host.store.get(COL, `${lang}:told`) ?? {};
 	const keeper: Keeper = {
 		memory: () => memories(host.store, lang),
-		keep: (changed) => { for (const [id, m] of Object.entries(changed)) if (m) host.store.put(COL, `${lang}:${id}`, m); else host.store.remove(COL, `${lang}:${id}`); },
+		keep: (changed) => host.store.putAll(COL, Object.fromEntries(Object.entries(changed).map(([id, m]) => [`${lang}:${id}`, m]))),
 		day: (change) => { const id = `${lang}:day:${keeper.today()}`; host.store.put(COL, id, change(host.store.get<Day>(COL, id) ?? NO_DAY)); },
 		today: () => frame.today(host),
-		sound: () => settings().sound
+		sound: () => settings().sound,
+		told: (id, n) => host.store.put(COL, `${lang}:told`, { ...told(), [id]: Math.max(n, told()[id] ?? 0) })
 	};
 	const runs = runner(s, k, plan, keeper);
 
-	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: !!heard(lang), mic: canRecord() }, fresh: new Set(), used: new Map() });
+	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: !!heard(lang), mic: canRecord() }, fresh: new Set(), used: new Map(), told: told() });
 
 	/** The words of the old cards count: their roots come in as already met, due when their cards were. */
 	function carry() {
-		if (settings().cards) return;
+		if (host.store.get(COL, `${lang}:carried`)) return;
 		const old = host.store.get<Lessons>('lessons', lang), deck = host.store.get<Deck>(COL, `cards:${lang}`);
 		if (!old || !deck) return;
 		const have = keeper.memory(), more = Object.fromEntries(Object.entries(fromCards(plan, old.words, deck, keeper.today())).filter(([id]) => !have[id]));
-		keeper.keep(more);
-		set({ cards: true });
+		host.store.putAll(COL, { ...Object.fromEntries(Object.entries(more).map(([id, m]) => [`${lang}:${id}`, m])), [`${lang}:carried`]: true });
 	}
 	function start(title: string, make: (m: T.Maker) => T.Task[], trial?: number) {
 		carry();
@@ -160,6 +161,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 	// ---------------------------------------------------------------- Today
 
 	function today(g: Grid, h: Host, x: number, y: number, w: number, bottom: number) {
+		carry();
 		const m = keeper.memory(), day = keeper.today(), log = days(h.store, lang), due = plan.due(m, day).length, met = Object.keys(m).filter((id) => plan.home.has(id)).length;
 		const n = plan.current(m), st = plan.stages[n], left = st.ids.filter((id) => !m[id]).length, set_ = settings();
 		const wide = w >= 70, lw = wide ? Math.floor(w * 0.52) : w;
@@ -344,7 +346,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		g.text(x + 1, y, look ? look.slice(-(lw - 3)) : live !== null ? '' : 'Any Esperanto word', look ? s.ink : s.dim);
 		if (live !== null) g.text(x + 1 + Math.min(look.length, lw - 3), y, '_', s.accent);
 		label(g, x, y, 'Look up');
-		g.hit({ x, y: y - 1, w: lw, h: 3 }, () => { part = ''; h.ask(live ?? '', (v) => { if (v !== null) asked = v.trim(); }); });
+		g.hit({ x, y: y - 1, w: lw, h: 3 }, () => { part = ''; h.ask(live ?? '', (v) => { if (v !== null) asked = v.trim(); }, true); });
 		if (asked && live === null) { k.tap(g, h, x + lw - 4, y, 'x', () => { asked = ''; }); }
 		y += 2;
 		const right: Rect = wide ? { x: x + lw + 4, y: y - 2, w: w - lw - 4, h: bottom - y + 3 } : { x, y, w, h: bottom - y + 1 };
@@ -450,7 +452,9 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		y += 4;
 		for (const [title, [a, b], ink] of [['Roots', d.root, 11], ['Affixes', d.affix, 14], ['Endings', d.end, 12]] as const) if (a + b) { g.text(x, y, title, ink); bar(g, x + 9, y, w - 16, a / (a + b), ink); const of = `${a}/${a + b}`; g.text(x + w - of.length, y, of, s.dim); y++; }
 		y++;
-		const pass = r.trial !== undefined && share >= 0.8 && d.n >= 5;
+		const pass = r.trial !== undefined && share >= 0.8 && r.at >= r.tasks.length;
+		// (counted here and now, whichever way he leaves this page)
+		if (pass && !r.counted) { r.counted = true; keeper.keep(plan.take([r.trial!], m, keeper.today())); }
 		if (r.trial !== undefined) {
 			for (const l of wrap(pass ? 'You know this unit. Its other parts count as met, and will be checked over the coming days.' : 'Not yet: eight in ten opens the next unit. What you got right counts.', w)) g.text(x, y++, l, s.ink);
 			y++;
@@ -463,7 +467,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		};
 		show('Coming back tomorrow', [...r.lost].slice(0, 8));
 		show('Met today', r.met.filter((id) => !r.lost.has(id)).slice(0, 10));
-		const close = () => { if (pass) keeper.keep(plan.take([r.trial!], keeper.memory(), keeper.today())); run = null; unit = -1; room = 'Today'; };
+		const close = () => { run = null; unit = -1; room = 'Today'; };
 		k.tap(g, host, k.tap(g, host, x, bottom, 'Done', close, true) + 1, bottom, 'Another', () => { close(); sit(); });
 		host.keys?.((key) => { if (key !== 'Enter') return false; close(); return true; });
 	}

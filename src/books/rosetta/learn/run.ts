@@ -23,6 +23,8 @@ export interface Keeper {
 	day(change: (d: Day) => Day): void;
 	today(): string;
 	sound(): boolean;
+	/** So many paragraphs of this unit's explanation have been read. */
+	told(unit: string, n: number): void;
 }
 
 export interface Run {
@@ -42,8 +44,12 @@ export interface Run {
 	/** Parts lost in this sitting, and parts met. */
 	lost: Set<string>; met: string[];
 	since: number;
+	/** When the last answer was marked: a tap that was meant for the question must not also turn the page. */
+	shown: number;
+	/** A finished trial has been counted. */
+	counted?: boolean;
 	before: Record<string, Memory[string] | undefined>;
-	marked: { marks: Mark[]; ok: boolean } | null;
+	marked: { marks: Mark[]; ok: boolean; met: number } | null;
 	done: boolean;
 	/** A unit's trial: which unit, for what follows it. */
 	trial?: number;
@@ -54,11 +60,14 @@ export interface Voice { state: 'idle' | 'asking' | 'on' | 'playing'; level: num
 export const quiet = (): Voice => ({ state: 'idle', level: 0, levels: [], model: 0, trouble: '' });
 
 export function begin(title: string, tasks: T.Task[], maker: T.Maker, trial?: number): Run {
-	return { title, tasks, maker, at: 0, result: null, picked: [], draft: '', look: '', peeked: new Set(), tally: NO_DAY, lost: new Set(), met: [], since: Date.now(), before: {}, marked: null, done: !tasks.length, trial, voice: quiet() };
+	return { title, tasks, maker, at: 0, result: null, picked: [], draft: '', look: '', peeked: new Set(), tally: NO_DAY, lost: new Set(), met: [], since: Date.now(), shown: 0, before: {}, marked: null, done: !tasks.length, trial, voice: quiet() };
 }
 
+/** Milliseconds an answer stands before Next may be tapped (a double tap on Check would skip it). */
+export const PACE = { settle: 350 };
+
 const ASKS: Record<T.Kind, string> = {
-	meet: 'New', choose: 'Choose', build: 'Build the word', apart: 'Cut it into its parts', gap: 'Finish the word', word: 'Write the word', form: 'Put the verb right', table: 'Which table word?', write: 'Say it in Esperanto', read: 'What does it say?', hear: 'Write what you hear', say: 'Say it aloud'
+	tell: 'How it works', meet: 'New', choose: 'Choose', build: 'Build the word', apart: 'Cut it into its parts', gap: 'Finish the word', word: 'Write the word', form: 'Put the verb right', table: 'Which table word?', write: 'Say it in Esperanto', read: 'What does it say?', hear: 'Write what you hear', say: 'Say it aloud'
 };
 const TYPED = (t: T.Task) => t.kind === 'word' || t.kind === 'hear' || (t.kind === 'gap' && !t.options) || (t.kind === 'form' && !t.options) || (t.kind === 'table' && t.typed) || ((t.kind === 'write' || t.kind === 'read') && !t.tiles);
 
@@ -73,7 +82,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			if (v === null) return;
 			r.draft = v;
 			if (v.trim()) check(r, h, v);
-		});
+		}, true);
 	}
 
 	function check(r: Run, h: Host, gave: string) {
@@ -81,6 +90,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		if (r.result || !task) return;
 		if (h.typing() !== null) { r.draft = h.typing()!; h.finish(false); }
 		r.result = T.mark(plan, task, gave);
+		r.shown = Date.now();
 		r.look = '';
 		const marks = r.result.marks.filter((m) => plan.home.has(m.id)).map((m) => (m.ok && r.peeked.has(m.id) ? { ...m, ok: false } : m));
 		settle(r, marks, r.result.ok);
@@ -93,12 +103,13 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		const m = keeper.memory(), change = learnt(m, marks, r.result!.how, keeper.today());
 		r.before = Object.fromEntries(Object.keys(change).map((id) => [id, m[id]]));
 		keeper.keep(change);
-		r.marked = { marks, ok };
 		r.tally = tally(r.tally, marks, ok);
 		marks.filter((x) => !x.ok).forEach((x) => r.lost.add(x.id));
 		const met = Object.keys(change).filter((id) => !m[id]);
 		r.met.push(...met.filter((id) => !r.met.includes(id)));
+		r.marked = { marks, ok, met: met.length };
 		const secs = Math.min(90, (Date.now() - r.since) / 1000);
+		r.since = Date.now();
 		keeper.day((d) => ({ ...tally(d, marks, ok), met: d.met + met.length, secs: Math.round(d.secs + secs) }));
 	}
 
@@ -106,7 +117,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 	function right(r: Run) {
 		const task = r.tasks[r.at], was = r.marked!;
 		keeper.keep(r.before);
-		const undo = (d: Day): Day => { const b = tally(NO_DAY, was.marks, was.ok), sub = (a: [number, number], c: [number, number]): [number, number] => [Math.max(0, a[0] - c[0]), Math.max(0, a[1] - c[1])]; return { ...d, n: d.n - 1, ok: d.ok - b.ok, root: sub(d.root, b.root), affix: sub(d.affix, b.affix), end: sub(d.end, b.end) }; };
+		const undo = (d: Day): Day => { const b = tally(NO_DAY, was.marks, was.ok), sub = (a: [number, number], c: [number, number]): [number, number] => [Math.max(0, a[0] - c[0]), Math.max(0, a[1] - c[1])]; return { ...d, n: Math.max(0, d.n - 1), ok: Math.max(0, d.ok - b.ok), met: Math.max(0, d.met - was.met), root: sub(d.root, b.root), affix: sub(d.affix, b.affix), end: sub(d.end, b.end) }; };
 		r.tally = undo(r.tally);
 		keeper.day(undo);
 		was.marks.forEach((x) => r.lost.delete(x.id));
@@ -119,6 +130,8 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 	function next(r: Run, h: Host) {
 		hush();
 		r.voice.stop?.();
+		const read = r.tasks[r.at];
+		if (read?.kind === 'tell') keeper.told(plan.stages[read.unit].unit.id, read.at + 1);
 		r.at++;
 		r.result = null;
 		r.picked = [];
@@ -270,6 +283,14 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		const enterKey = (more?: (key: string) => boolean) => keys((key) => { if (key === 'Enter' && made(task, r)) { check(r, h, made(task, r)); return true; } if (key === 'Backspace' && r.picked.length) { r.picked.pop(); return true; } return more?.(key) ?? false; });
 
 		switch (task.kind) {
+			case 'tell': {
+				for (const l of wrap(task.title, w)) g.text(x, y++, l, s.accent);
+				y++;
+				for (const l of wrap(task.text, w)) g.text(x, y++, l, s.ink);
+				foot(g, h, x, bottom, [{ label: 'Next', on: true, tap: () => next(r, h) }]);
+				keys((key) => { if (key !== 'Enter' && key !== ' ') return false; next(r, h); return true; });
+				return;
+			}
 			case 'meet': {
 				const id = task.id, sort = id.startsWith('t:') ? 'half of a table word' : id[0] === 'p' ? 'prefix' : id[0] === 's' ? 'suffix' : id[0] === 'e' ? 'ending' : t.small[id.slice(2)] || t.pronouns[id.slice(2)] ? 'word' : 'root';
 				g.text(x, y, `A new ${sort}`, s.dim);
@@ -547,7 +568,9 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		if (!right_ && res.gave && res.marks.length) {
 			const groups: [string, Mark[], number][] = [['Root', res.marks.filter((m) => !isEnding(m.id) && !isAffix(m.id)), 11], ['Affix', res.marks.filter((m) => isAffix(m.id)), 14], ['Ending', res.marks.filter((m) => isEnding(m.id)), 12]];
 			let at = x;
-			for (const [name, list, col] of groups) {
+			// (nothing wrong in any part: a word too many, or out of its place)
+			if (res.marks.every((m) => m.ok)) g.text(at, y, 'Every part right, but:', s.good);
+			else for (const [name, list, col] of groups) {
 				if (!list.length) continue;
 				const bad = list.filter((m) => !m.ok).length;
 				g.text(at, y, name, col);
@@ -578,7 +601,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			else y = A.table(g, s, lex, x, y, w, eo, bottom - 1);
 		}
 		const lenient = !right_ && !!res.gave && (task.kind === 'read' || task.kind === 'word' || task.kind === 'write' || task.kind === 'form');
-		foot(g, h, x, bottom, [{ label: 'Next', on: true, tap: () => next(r, h) }, { label: 'Hear', tap: () => speak(eo) }, ...(lenient ? [{ label: 'I was right', tap: () => right(r) }] : [])]);
+		foot(g, h, x, bottom, [{ label: 'Next', on: true, tap: () => { if (Date.now() - r.shown >= PACE.settle) next(r, h); } }, { label: 'Hear', tap: () => speak(eo) }, ...(lenient ? [{ label: 'I was right', tap: () => right(r) }] : [])]);
 		h.keys?.((key) => { if (key === 'Enter' || key === ' ') next(r, h); else if (key === 'h') speak(eo); else return false; return true; });
 	}
 

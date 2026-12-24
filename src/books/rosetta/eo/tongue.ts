@@ -103,7 +103,12 @@ export const ESPERANTO: Tongue = {
 		['aĉ', 'suf', 'poor, nasty'], ['ad', 'suf', 'goes on'], ['aĵ', 'suf', 'a thing'], ['an', 'suf', 'member'], ['ar', 'suf', 'a group'], ['ĉj', 'suf', 'fond, male'], ['ebl', 'suf', 'can be'], ['ec', 'suf', 'quality'], ['eg', 'suf', 'big, strong'], ['ej', 'suf', 'place'], ['em', 'suf', 'tends to'], ['end', 'suf', 'must be'], ['er', 'suf', 'one piece'], ['estr', 'suf', 'head of'], ['et', 'suf', 'small'], ['id', 'suf', 'offspring'], ['ig', 'suf', 'make so'], ['iĝ', 'suf', 'become'], ['il', 'suf', 'tool'], ['in', 'suf', 'female'], ['ind', 'suf', 'worth it'], ['ing', 'suf', 'holder'], ['ism', 'suf', 'doctrine'], ['ist', 'suf', 'by trade'], ['nj', 'suf', 'fond, female'], ['obl', 'suf', 'times'], ['on', 'suf', 'fraction'], ['op', 'suf', 'together'], ['uj', 'suf', 'container'], ['ul', 'suf', 'person'], ['um', 'suf', 'to do with'],
 		['ant', 'suf', 'doing'], ['int', 'suf', 'having done'], ['ont', 'suf', 'about to do'], ['at', 'suf', 'being done'], ['it', 'suf', 'done'], ['ot', 'suf', 'to be done']
 	] as const).map(([m, k, en]) => ({ m, k, en })),
-	glue: ['la', 'ne', 'tre', 'tro', 'pli', 'plej', 'nur', 'al', 'de', 'da', 'el', 'en', 'sur', 'sub', 'super', 'apud', 'inter', 'antaŭ', 'post', 'malantaŭ', 'ĉe', 'kun', 'sen', 'por', 'per', 'pri', 'pro', 'tra', 'trans', 'ĝis', 'dum', 'ĉirkaŭ', 'kontraŭ', 'laŭ', 'krom', 'anstataŭ', 'po', 'je', 'ekster', 'preter', 'kaj', 'aŭ', 'ke', 'se', 'ĉar', 'ĉi', 'mia', 'via', 'lia', 'ŝia', 'ĝia', 'nia', 'ilia'],
+	glue: ['la', 'ne', 'tre', 'tro', 'pli', 'plej', 'nur', 'al', 'de', 'da', 'el', 'en', 'sur', 'sub', 'super', 'apud', 'inter', 'antaŭ', 'post', 'malantaŭ', 'ĉe', 'kun', 'sen', 'por', 'per', 'pri', 'pro', 'tra', 'trans', 'ĝis', 'dum', 'ĉirkaŭ', 'kontraŭ', 'laŭ', 'krom', 'anstataŭ', 'po', 'je', 'ekster', 'preter', 'malgraŭ', 'kaj', 'aŭ', 'ke', 'se', 'ĉar', 'ĉi', 'ankaŭ', 'eĉ', 'preskaŭ', 'malpli', 'malplej', 'ju', 'des', 'nek', 'mia', 'via', 'lia', 'ŝia', 'ĝia', 'nia', 'ilia', 'sia'],
+	flow: {
+		openers: ['ĉu', 'ke', 'se', 'ĉar', 'sed', 'kaj', 'aŭ', 'jen', 'kvankam', 'jes', 'do'], joins: ['kaj', 'aŭ'], links: ['ol', 'da', 'de'], after: ['mem', 'ajn'], floats: ['ĉi'],
+		stress: ['la', 'ne', 'nur', 'ankaŭ', 'eĉ', 'preskaŭ', 'nek'], numbers: /^(unu|du|tri|kvar|kvin|ses|sep|ok|naŭ|dek|cent|mil)+$/
+	},
+	nobody: ['pluv', 'neĝ'],
 	alone: ['la', 've', 'ho', 'ha', 'ju', 'des', 'do', 'ke', 'se', 'kaj', 'ĉu', 'ol', 'je', 'da', 'jen', 'aŭ', 'sed', 'nek', 'jes', 'po', 'mi', 'vi', 'li', 'ŝi', 'ĝi', 'ni', 'ili', 'oni', 'si', 'ci', 'ĉi'],
 	object: 'n',
 	syllables,

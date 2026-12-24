@@ -2,7 +2,7 @@
  * sync.ts - keeps the device's copy and the private data repository in step, through GitHub's contents API.
  * The key is the owner's own, pasted into the app by them; it is only ever sent to api.github.com.
  */
-import { decode, encode, merge, type Store } from './store.ts';
+import { COUNTED, decode, encode, merge, type Store } from './store.ts';
 
 export interface Remote {
 	read(path: string): Promise<{ text: string; sha: string } | null>;
@@ -52,7 +52,7 @@ export async function syncOne(store: Store, remote: Remote, name: string, tries 
 		const there = await remote.read(path);
 		const theirs = decode(there?.text ?? null);
 		await store.absorb(name, theirs);
-		const joined = merge(theirs, store.raw(name));
+		const joined = merge(theirs, store.raw(name), COUNTED[name]);
 		const text = encode(joined);
 		if (text === encode(theirs)) break;
 		try {
