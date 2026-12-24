@@ -316,6 +316,8 @@ export function trial(k: Maker, unit: number, size = 10): Task[] {
 	const out: Task[] = [], left = new Set(ids);
 	for (const l of shuffle(st.lines.filter((x) => k.plan.ready(x.ids, k.memory, k.fresh)), k.rng).slice(0, 4)) { out.push({ kind: 'write', ids: l.ids, line: l, tiles: null }); l.ids.forEach((x) => left.delete(x)); }
 	for (const id of shuffle([...left], k.rng)) { if (out.length >= size) break; const t = taskFor(k, id, left, 2); if (t) { out.push(t); involved(k.plan, t).forEach((x) => left.delete(x)); } }
+	// a small unit is covered quickly: ask some of it a second way
+	for (const id of shuffle(ids, k.rng)) { if (out.length >= size) break; const t = taskFor(k, id, undefined, 2); if (t) out.push(t); }
 	return shuffle(out, k.rng);
 }
 
