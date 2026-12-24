@@ -17,11 +17,12 @@ import type { Collection } from './store/store.ts';
 declare const RECIPES: Collection | null;
 declare const FIELD: Record<string, Collection> | null;
 
+const language = rosettaBook();
 const books: Book[] = [
 	larder(),
 	hours(),
 	forrester(),
-	rosettaBook(),
+	language,
 	reel(),
 	dispatch(),
 	notes()
@@ -49,4 +50,4 @@ void start(books, (store) => {
 	set(store, 'eggs', { expires: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) }, today);
 	wantFood(store, '1 tofu');
 	if (RECIPES) void store.absorb('recipes', RECIPES);
-}, true).then((app) => Object.assign(window, { library: app }));
+}, true).then((app) => Object.assign(window, { library: app, rosetta: language }));

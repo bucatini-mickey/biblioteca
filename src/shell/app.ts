@@ -68,7 +68,6 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		finish: (ok) => term!.endEntry(ok),
 		retype: (text) => term!.retype(text),
 		keys: (fn) => term?.keys(fn),
-		seen: () => term?.seen() ?? 99,
 		hold: (r, fn) => term?.hold(r, fn)
 	};
 
@@ -279,7 +278,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		const wide = innerWidth >= 800;
 		// a wide screen (a laptop) asks for at least 100 x 30 cells, so its text is smaller and more of each book shows
 		// (the shelf keeps its larger size: it is a picture, drawn to fill the screen)
-		const [across, down] = !wide ? [36, 32] : page === 'shelf' ? [76, 23] : [100, 30];
+		const [across, down] = !wide ? [36, 32] : page === 'shelf' ? [76, 23] : book()?.cells?.() ?? [100, 30];
 		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / (across * CW)), Math.floor((innerHeight * dpr) / (down * CH))));
 		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : studying() ? caseDialect() : s)).palette }, scale };
 	}, draw);

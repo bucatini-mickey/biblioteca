@@ -50,9 +50,10 @@ export class Lexicon {
 		if (this.table(w)) return;
 		const parts = b.parts.flatMap((p) => (p.k === 'end' ? this.splitEnd(p.m).map((m): Part => ({ m, k: 'end' })) : [{ ...p, m: bare(p.m).toLowerCase() }]));
 		if (parts.map((p) => p.m).join('') !== w) return;
-		this.exact.set(w, parts);
-		const stem = parts.filter((p) => p.k !== 'end');
-		if (stem.length < parts.length) this.stems.set(stem.map((p) => p.m).join(''), stem);
+		// the first way a word is met stands: Esperanto is a name long before it is also "one who hopes"
+		if (!this.exact.has(w)) this.exact.set(w, parts);
+		const stem = parts.filter((p) => p.k !== 'end'), whole = stem.map((p) => p.m).join('');
+		if (stem.length < parts.length && !this.stems.has(whole)) this.stems.set(whole, stem);
 	}
 
 	/** "ojn" as o, j, n. */
@@ -81,7 +82,8 @@ export class Lexicon {
 		const w = bare(m).toLowerCase(), g = this.t.grid;
 		if (k === 'end') return this.splitEnd(w).map((x) => 'e:' + x);
 		if (!k && g.en[w]) return this.table(w)!.map((p) => p.id);
-		if (k === 'pre' && !this.t.affixes.some((a) => a.k === 'pre' && a.m === w) && g.starts.some((s) => s.m === w)) return [`t:${w}-`];
+		if (k !== 'suf' && !(w in this.t.small) && !this.t.affixes.some((a) => a.k === 'pre' && a.m === w) && g.starts.some((s) => s.m === w)) return [`t:${w}-`];
+		if (k === 'suf' && !this.t.affixes.some((a) => a.k === 'suf' && a.m === w) && g.ends.some((e) => e.m === w)) return [`t:-${w}`];
 		return [ID[k ?? 'root'] + w];
 	}
 
@@ -125,7 +127,7 @@ export class Lexicon {
 			if (!from) continue;
 			for (let j = i + 1; j <= Math.min(n, i + this.longest); j++) {
 				const m = stem.slice(i, j), more = state === 'after' ? 0.5 : 0;
-				if (this.roots.has(m)) put(after, j, from, 1 + more + (m.length < 3 ? 0.5 : 0) - m.length * 0.01, { m, k: 'root' });
+				if (this.roots.has(m) && !this.t.alone.includes(m)) put(after, j, from, 1 + more + (m.length < 3 ? 0.5 : 0) - m.length * 0.01, { m, k: 'root' });
 				else if (this.t.grid.en[m]) put(after, j, from, 1.3 + more, { m, k: 'root' });
 				if (state === 'before' && this.affix.has('pre' + m)) put(before, j, from, 1.05, { m, k: 'pre' });
 				if (state === 'after' && this.affix.has('suf' + m)) put(after, j, from, 1.05, { m, k: 'suf' });
@@ -158,7 +160,18 @@ export class Lexicon {
 	}
 
 	private work(w: string): Reading {
-		const done = (parts: Part[]): Reading => { const pieces = parts.map((p) => this.piece(p.m, p.k)); return { w, pieces, sure: pieces.every((p) => p.sure) }; };
+		const g = this.t.grid;
+		const done = (parts: Part[]): Reading => {
+			const pieces = parts.map((p) => this.piece(p.m, p.k));
+			// a table word with more built on it (tiea, of that place; iomete, a little) keeps its two halves
+			parts.forEach((p, i) => {
+				const start = g.starts.find((x) => x.m === p.m), end = parts[i + 1]?.k === 'suf' && g.ends.find((x) => x.m === parts[i + 1].m);
+				if (!start || !end) return;
+				pieces[i] = { ...pieces[i], id: `t:${start.m}-`, en: start.en, sure: true };
+				pieces[i + 1] = { ...pieces[i + 1], id: `t:-${end.m}`, en: end.en, sure: true };
+			});
+			return { w, pieces, sure: pieces.every((p) => p.sure) };
+		};
 		const t = this.table(w);
 		if (t) return { w, pieces: t, sure: true };
 		const own = this.exact.get(w);

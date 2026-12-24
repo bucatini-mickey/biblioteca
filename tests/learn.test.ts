@@ -6,7 +6,13 @@ import { checkEnglish, checkText, checkWord, distance, faults } from '../src/boo
 import { Plan, fromCards, learnt, streak, type Memory } from '../src/books/rosetta/learn/plan.ts';
 import * as T from '../src/books/rosetta/learn/task.ts';
 import { ESPERANTO, xSystem } from '../src/books/rosetta/eo/tongue.ts';
+import { COURSE } from '../src/books/rosetta/eo/course.ts';
 import { FIXTURE } from './fixture/course.ts';
+import { COURSES, rosettaBook, standing } from '../src/books/rosetta/page.ts';
+import { Grid } from '../src/core/pterm.ts';
+import { find, forget } from '../src/core/widgets.ts';
+import { Store, memoryLocal } from '../src/store/store.ts';
+import type { Host } from '../src/shell/book.ts';
 
 const lex = new Lexicon(ESPERANTO, FIXTURE);
 const parts = (w: string) => lex.read(w).pieces.map((p) => p.m).join('|');
@@ -182,4 +188,99 @@ test('marking: only the wrong part goes back', () => {
 	assert.deepEqual(form.marks.filter((m) => !m.ok).map((m) => m.id), ['e:is']);
 	const apart = T.mark(plan, { kind: 'apart', ids: [], word: 'malsanulejo', en: '', cuts: [3, 6, 8, 10] }, '3,6,10');
 	assert.deepEqual(apart.marks.filter((m) => !m.ok).map((m) => m.id), ['s:ul', 's:ej']);
+});
+
+// ---------------------------------------------------------------- the course itself, and the pages
+
+test('the real course: every word reads as it is written, every sentence and accepted answer is accepted', () => {
+	const plan = new Plan(ESPERANTO, COURSE);
+	for (const l of plan.lines) {
+		for (const a of [l.eo, ...l.alt]) assert.ok(checkText(plan.lex, [l.eo, ...l.alt], a).ok, a);
+		for (const a of [l.en, ...l.altEn]) assert.ok(checkEnglish([l.en, ...l.altEn], a).ok, a);
+	}
+	for (const w of plan.words) { const r = plan.lex.read(w.w); assert.equal(r.pieces.map((p) => p.m).join(''), w.w.toLowerCase()); assert.ok(r.sure, w.w); }
+	// words the course does not list are cut by its parts
+	assert.deepEqual(['skribotablo', 'maldormanta', 'relegebla', 'ĉiutage'].map((w) => plan.lex.read(w).pieces.map((p) => p.m).join('|')), ['skrib|o|tabl|o', 'mal|dorm|ant|a', 're|leg|ebl|a', 'ĉi|u|tag|e']);
+	let memory: Memory = {}, day = '2026-01-01';
+	for (let d = 0; d < 60; d++, day = later(day, 1)) {
+		const k: T.Maker = { plan, memory, today: day, rng: T.seeded(d + 7), can: { voice: d % 2 === 0, mic: false }, fresh: new Set(), used: new Map() };
+		for (const t of T.sitting(k, { size: 20, fresh: 4 })) {
+			const r = T.mark(plan, t, rightAnswer(t));
+			assert.ok(r.ok, `${JSON.stringify(t)}: ${r.notes.join(' ')}`);
+			memory = { ...memory, ...learnt(memory, r.marks.filter((x) => plan.home.has(x.id)), r.how, day) };
+		}
+	}
+	assert.ok(Object.keys(memory).length > 150, `${Object.keys(memory).length} parts met in 60 days`);
+	assert.ok(plan.due(memory, day).length < 60);
+});
+
+test('not knowing a sentence sends back what it was asked for, not every word in it', () => {
+	const plan = new Plan(ESPERANTO, COURSE), line = plan.lines.find((l) => l.eo.split(' ').length > 3)!, id = line.ids.find((x) => x[0] === 'r')!;
+	assert.deepEqual(T.mark(plan, { kind: 'write', ids: [id], line, tiles: null }, '').marks, [{ id, ok: false }]);
+});
+
+/** The book on a page, tapped by the words on it. */
+async function open(names: Record<string, unknown> = {}) {
+	const store = new Store(memoryLocal()), day = { now: new Date(2026, 0, 5, 9) };
+	await store.open(['rosetta', 'lessons']);
+	for (const [k, v] of Object.entries(names)) { const [col, id] = k.split('/'); store.put(col, id, v); }
+	const book = rosettaBook(), g = new Grid();
+	let done: ((v: string | null) => void) | null = null, typed = '';
+	const h: Host = { store, today: () => day.now, go() {}, redraw() {}, ask: (v, f) => { typed = v; done = f; }, typing: () => (done ? typed : null), finish: (ok) => { const f = done; done = null; f?.(ok ? typed : null); }, retype: (v) => { typed = v; } };
+	const draw = (cols = 36, rows = 36) => { g.resize(cols, rows); forget(g); book.draw(g, h); return g; };
+	const tap = (label: string) => { draw(); const at = find(g, label); assert.ok(at, `"${label}" is on the page:\n${g.toText()}`); g.hitAt(at.x, at.y)?.(); draw(); };
+	return { store, book, g, h, draw, tap, day, type: (v: string) => { typed = v; h.finish(true); draw(); } };
+}
+
+test('the course on the page: a first sitting is kept part by part, and every room draws at every size', async () => {
+	const b = await open();
+	b.tap('Esperanto');
+	b.tap('Begin');
+	for (let n = 0; n < 60; n++) {
+		const q = b.book.asking() as { task: T.Task } | null;
+		if (!q) break;
+		const t = q.task;
+		for (const [c, r] of [[36, 28], [45, 50], [80, 25], [160, 50]]) b.draw(c, r);
+		if (t.kind === 'meet') { b.tap('Next'); continue; }
+		b.tap("Don't know");
+		b.tap('Next');
+		assert.ok(n < 59, 'a sitting ends');
+	}
+	b.tap('Done');
+	const kept = Object.keys(b.store.all('rosetta'));
+	assert.ok(kept.includes('eo:day:2026-01-05') && kept.filter((k) => /^eo:[rpset]:/.test(k)).length >= 4, kept.join(' '));
+	assert.equal(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!)!.wait, 0);
+	b.day.now = new Date(2026, 0, 7, 9);
+	assert.ok(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!)!.wait! >= 4);
+	for (const room of ['Path', 'Drill', 'Words', 'Say', 'Today']) { b.tap(room); for (const [c, r] of [[36, 28], [45, 50], [80, 25], [160, 50]]) b.draw(c, r); }
+});
+
+test('the older cards stay, and what they taught is carried over', async () => {
+	const deck = { a: [3, '2026-01-04', '2025-12-01'], b: [0, '2026-01-05', '2025-12-01'] };
+	const b = await open({ 'lessons/eo': { name: 'Esperanto', words: [{ id: 'a', t: 'hundo', en: 'dog' }, { id: 'b', t: 'kato', en: 'cat' }], lessons: [] }, 'rosetta/cards:eo': deck });
+	// until the course is begun the cards stand for it, as they did
+	assert.deepEqual(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!), { wait: 2, met: 2, total: 2 });
+	b.tap('Esperanto');
+	b.tap('Begin');
+	assert.deepEqual(b.store.get('rosetta', 'cards:eo'), deck);
+	assert.equal(b.store.get<number[]>('rosetta', 'eo:r:hund')?.[0], 7);
+	assert.equal(b.store.get('rosetta', 'eo:r:kat'), undefined);
+	b.tap('< Stop');
+	b.tap('Old cards');
+	assert.match(b.draw().toText(), /waiting/);
+});
+
+test('"I was right" takes the marks back', async () => {
+	const b = await open();
+	b.tap('Esperanto');
+	b.tap('Path'); b.tap('To do, do!, would do'); b.tap('Start here');
+	b.tap('Drill'); b.tap('Drill Verb endings');
+	const form = () => (b.book.asking() as { task: Extract<T.Task, { kind: 'form' }> }).task;
+	for (let n = 0; n < 10 && form().options; n++) { b.tap("Don't know"); b.tap('Next'); }
+	const id = `eo:e:${form().tense}`, before = b.store.get<number[]>('rosetta', id)!;
+	b.type(`${form().word.slice(0, -form().tense.length)}xyz`);
+	assert.ok(b.store.get<number[]>('rosetta', id)![0] < before[0]);
+	b.tap('I was right');
+	assert.ok(b.store.get<number[]>('rosetta', id)![0] >= before[0]);
+	assert.match(b.draw().toText(), /Counted right/);
 });

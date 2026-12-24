@@ -198,8 +198,6 @@ export class TileTerm extends Grid {
 			if (fn) { fn(); this.draw(); }
 		});
 		addEventListener('resize', () => this.draw());
-		// a phone's keyboard covers the page without resizing it: draw again so what matters stays in sight
-		visualViewport?.addEventListener('resize', () => { if (this.editing) this.draw(); });
 		// (the Enter that ends typing comes from the input, and is not also the page's)
 		addEventListener('keydown', (ev) => {
 			if (this.editing || ev.target === this.input || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || !this.keyed) return;
@@ -217,13 +215,6 @@ export class TileTerm extends Grid {
 		this.entry = this.input.value = text;
 		this.input.focus();
 		this.draw();
-	}
-
-	/** How many rows are in sight: all of them, or those above a phone's keyboard. */
-	seen(): number {
-		const v = visualViewport;
-		if (!v || !this.editing) return this.rows;
-		return Math.max(8, Math.min(this.rows, Math.floor((v.height + v.offsetTop) / this.cell.h)));
 	}
 
 	private cellAt(px: number, py: number) {

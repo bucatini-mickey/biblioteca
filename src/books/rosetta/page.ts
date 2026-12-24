@@ -17,6 +17,10 @@ import type { Book, Host } from '../../shell/book.ts';
 import { corner, dock, kit } from '../../shell/kit.ts';
 import * as M from './morse.ts';
 import * as C from './cards.ts';
+import { COURSE } from './eo/course.ts';
+import { ESPERANTO } from './eo/tongue.ts';
+import { Plan } from './learn/plan.ts';
+import { progress, school } from './learn/book.ts';
 
 export type Open = (page: string) => void;
 
@@ -116,10 +120,16 @@ function page(g: Grid, s: Dialect, most: number) {
 	return { x: left + 2, w: pw - 4 };
 }
 
+let eo: Plan | undefined;
+/** The Esperanto course, made ready the first time it is wanted. */
+const esperanto = () => (eo ??= new Plan(ESPERANTO, COURSE));
+
 /** How far on a course is: waiting today, met, of how many (null if its words are not on this device). */
 export function standing(h: Host, c: Course): { wait?: number; met: number; total: number } | null {
 	const today = dayOf(h.today());
 	if (c.id === 'morse') { const p = h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh; return { met: p.learned, total: M.ORDER.length }; }
+	// Esperanto keeps its schedule on the parts of words; until that is begun, its older cards stand for it
+	if (c.id === 'esperanto') { const p = progress(h.store, esperanto(), 'eo', today); if (p) return p; if (!h.store.get<C.Deck>('rosetta', 'cards:eo')) return { met: 0, total: esperanto().ids.length }; }
 	const sets: [C.Word[], string][] = c.id === 'hangul' ? [[H.LETTERS, 'cards:ko-jamo'], [H.WORDS, 'cards:ko']] : [];
 	if (c.id !== 'hangul') { const data = h.store.get<C.Lessons>('lessons', LANG_OF[c.id]); if (!data) return null; sets.push([data.words, `cards:${LANG_OF[c.id]}`]); }
 	let wait = 0, met = 0, total = 0;
@@ -175,8 +185,8 @@ export function rosetta(g: Grid, h: Host, s: Dialect, open: Open) {
 		}
 		g.hit({ x: cx, y, w: cw, h: 3 }, () => open(c.id));
 	});
-	const foot = 'A page to each tongue. Say it aloud.';
-	if (y0 + need <= g.rows - 2) g.text(Math.floor((g.cols - foot.length) / 2), g.rows - 2, foot.slice(0, w), s.dim);
+	const foot = w < 36 ? 'A page to each. Say it aloud.' : 'A page to each tongue. Say it aloud.';
+	if (y0 + need <= g.rows - 2) g.text(Math.floor((g.cols - foot.length) / 2), g.rows - 2, foot, s.dim);
 }
 
 /** A course's head: the way out, its name, and its motif cut in the stone. Returns the row under the band. */
@@ -240,7 +250,7 @@ const hear_ = (k: ReturnType<typeof kit>, g: Grid, h: Host, x: number, y: number
 const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** The book: the hall of courses, a stone for each. */
-export function rosettaBook(): Book {
+export function rosettaBook(): Book & { asking(): unknown } {
 	const k = kit(STONE), s = STONE;
 	let at = '';
 	let room: 'Hear' | 'Send' | 'Table' = 'Hear';
@@ -383,17 +393,29 @@ export function rosettaBook(): Book {
 		metToday(g, s, x, y + 4, w, bottom - 1, data.words, deck, today);
 	}
 
-	const progress = (h: Host) => h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh;
+	let opened: ReturnType<typeof school> | undefined;
+	const lessons = () => (opened ??= school(s, esperanto(), {
+		open(g, h, most, tall) {
+			const { x, w } = page(g, s, most), c = COURSES.find((q) => q.id === 'esperanto')!;
+			if (!tall) return { x, w, y: 3 };
+			return { x, w, y: head(g, h, s, c, x, w, () => { at = ''; lessons().leave(); h.go('shelf'); }, { label: '< Courses', tap: () => { at = 'rosetta'; lessons().leave(); } }) };
+		},
+		library(h) { at = ''; h.go('shelf'); },
+		older: (h) => (h.store.get<C.Lessons>('lessons', 'eo') ? { label: 'Old cards', tap: () => { at = 'esperanto-cards'; } } : null),
+		today: (h) => dayOf(h.today())
+	}));
+
+	const morseAt = (h: Host) => h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh;
 
 	function next(h: Host) {
-		asked = M.pick(progress(h), before);
+		asked = M.pick(morseAt(h), before);
 		before.push(asked);
 		answered = '';
 		M.play(M.CODE[asked]);
 	}
 
 	function hear(g: Grid, h: Host, x: number, y: number, w: number) {
-		const p = progress(h);
+		const p = morseAt(h);
 		g.text(x, y, `${p.learned} of ${M.ORDER.length} letters`, s.dim);
 		const right = p.last.filter(Boolean).length;
 		g.text(x + w - 12, y, `${right} of ${p.last.length}`.padStart(12), s.dim);
@@ -412,18 +434,18 @@ export function rosettaBook(): Book {
 			k.tap(g, h, bx, by, ` ${c.toUpperCase()}`.padEnd(each - 2), () => {
 				if (answered) return;
 				answered = c;
-				h.store.put('rosetta', 'morse', M.heard(progress(h), c === asked));
+				h.store.put('rosetta', 'morse', M.heard(morseAt(h), c === asked));
 			}, answered !== '' && c === asked);
 		});
 		y += Math.ceil(set.length / across) * 2 + 1;
 		if (!answered) return;
 		g.text(x, y, answered === asked ? 'Right.' : `It was ${asked.toUpperCase()}.`, answered === asked ? s.good : s.warn);
 		g.text(x, y + 1, M.CODE[asked].split('').join(' '), s.accent);
-		if (progress(h).last.length === 0 && progress(h).learned > 2) g.text(x, y + 3, `New letter: ${M.letters(progress(h)).at(-1)!.toUpperCase()}`, s.accent);
+		if (morseAt(h).last.length === 0 && morseAt(h).learned > 2) g.text(x, y + 3, `New letter: ${M.letters(morseAt(h)).at(-1)!.toUpperCase()}`, s.accent);
 	}
 
 	function send(g: Grid, h: Host, x: number, y: number, w: number) {
-		const set = M.letters(progress(h));
+		const set = M.letters(morseAt(h));
 		if (!sending) sending = set[Math.floor(Math.random() * set.length)];
 		g.text(x, y, 'Send this:', s.dim);
 		const art = pic(g);
@@ -477,6 +499,9 @@ export function rosettaBook(): Book {
 		id: 'rosetta',
 		title: 'Rosetta',
 		dialect: () => STONE,
+		asking: () => opened?.asking(),
+		// one question at a time wants little room, so a laptop shows it twice the size
+		cells: () => (at === 'esperanto' && opened?.sitting() ? [64, 24] : null),
 		draw(g: Grid, h: Host) {
 			const open = (p: string) => {
 				if (p === 'shelf') { at = ''; h.go('shelf'); } else at = p;
@@ -493,7 +518,8 @@ export function rosettaBook(): Book {
 				else table(g, h, x, y, w);
 				return;
 			}
-			const c = COURSES.find((x) => x.id === at);
+			if (at === 'esperanto') { lessons().draw(g, h); return; }
+			const c = COURSES.find((x) => x.id === at.replace(/-cards$/, ''));
 			const data = c && h.store.get<C.Lessons>('lessons', LANG_OF[c.id]);
 			if (c && data) study(g, h, c, data);
 			else if (c) course(g, h, STONE, c, open);

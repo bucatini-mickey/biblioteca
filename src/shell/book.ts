@@ -17,8 +17,6 @@ export interface Host {
 	retype?(text: string): void;
 	/** Take keys pressed on a laptop while nothing is being typed (for this drawing); say whether the key was used. */
 	keys?(fn: (key: string) => boolean): void;
-	/** Rows in sight: fewer than the page has while a phone's keyboard covers its foot. */
-	seen?(): number;
 	/** Make cells a key that is held rather than tapped. */
 	hold?(r: { x: number; y: number; w: number; h: number }, fn: (down: boolean) => void): void;
 	/** Open a web page outside the Library (a new tab). */
@@ -31,4 +29,6 @@ export interface Book {
 	/** The dialect on screen now (a book may have more than one). */
 	dialect(): Dialect;
 	draw(g: Grid, host: Host): void;
+	/** The fewest cells it can do with on a wide screen now (columns, rows): fewer cells, larger letters. */
+	cells?(): [number, number] | null;
 }

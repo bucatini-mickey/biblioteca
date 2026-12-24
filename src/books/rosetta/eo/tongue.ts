@@ -104,6 +104,7 @@ export const ESPERANTO: Tongue = {
 		['ant', 'suf', 'doing'], ['int', 'suf', 'having done'], ['ont', 'suf', 'about to do'], ['at', 'suf', 'being done'], ['it', 'suf', 'done'], ['ot', 'suf', 'to be done']
 	] as const).map(([m, k, en]) => ({ m, k, en })),
 	glue: ['la', 'ne', 'tre', 'tro', 'pli', 'plej', 'nur', 'al', 'de', 'da', 'el', 'en', 'sur', 'sub', 'super', 'apud', 'inter', 'antaŭ', 'post', 'malantaŭ', 'ĉe', 'kun', 'sen', 'por', 'per', 'pri', 'pro', 'tra', 'trans', 'ĝis', 'dum', 'ĉirkaŭ', 'kontraŭ', 'laŭ', 'krom', 'anstataŭ', 'po', 'je', 'ekster', 'preter', 'kaj', 'aŭ', 'ke', 'se', 'ĉar', 'ĉi', 'mia', 'via', 'lia', 'ŝia', 'ĝia', 'nia', 'ilia'],
+	alone: ['la', 've', 'ho', 'ha', 'ju', 'des', 'do', 'ke', 'se', 'kaj', 'ĉu', 'ol', 'je', 'da', 'jen', 'aŭ', 'sed', 'nek', 'jes', 'po', 'mi', 'vi', 'li', 'ŝi', 'ĝi', 'ni', 'ili', 'oni', 'si', 'ci', 'ĉi'],
 	object: 'n',
 	syllables,
 	link: ['o']

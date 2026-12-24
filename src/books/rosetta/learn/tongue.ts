@@ -47,6 +47,8 @@ export interface Tongue {
 	affixes: { m: string; k: 'pre' | 'suf'; en: string }[];
 	/** Words that must keep their place before the next (the, in, not): word order is otherwise free. */
 	glue: string[];
+	/** Small words that are never part of a longer one (so that a word not yet taught is not cut at them). */
+	alone: string[];
 	/** The ending that marks what is acted on; a sentence that has it may be put in any order. */
 	object: string;
 	/** Where the word breaks into syllables, and which carries the stress. */
