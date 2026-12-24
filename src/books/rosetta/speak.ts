@@ -56,8 +56,18 @@ function nahuatl(t: string): string {
 
 // ---------------------------------------------------------------- Esperanto, for a Polish voice
 
+/**
+ * Polish has every sound Esperanto has and stresses the same syllable, but it reads i as a softener: "mia" comes
+ * out as one syllable (mya), "familio" is stressed a syllable early, "si" is said shi and "ci" chi. So an i before
+ * a vowel gets the glide that keeps its syllable (mija), and after s, z and c it is written y, which leaves them
+ * hard. (Checked against espeak-ng's phonemes for both languages.)
+ */
 function esperanto(t: string): string {
-	return t.toLowerCase().replace(/ĉ/g, 'cz').replace(/ĝ/g, 'dż').replace(/ĥ/g, 'ch').replace(/ĵ/g, 'ż').replace(/ŝ/g, 'sz').replace(/ŭ/g, 'ł').replace(/v/g, 'w');
+	return t.toLowerCase().replace(/i(?=[aeiou])/g, 'ij').replace(/([szc])i/g, '$1y').replace(/ĉ/g, 'cz').replace(/ĝ/g, 'dż').replace(/ĥ/g, 'ch').replace(/ĵ/g, 'ż').replace(/ŝ/g, 'sz').replace(/ŭ/g, 'ł').replace(/v/g, 'w');
+}
+/** The same for a Croatian, Czech or Slovak voice, where there is no Polish one: the sounds are right, the stress is theirs. */
+function slavic(t: string): string {
+	return t.toLowerCase().replace(/i(?=[aeiou])/g, 'ij').replace(/ĉ/g, 'č').replace(/ĝ/g, 'dž').replace(/ĥ/g, 'h').replace(/ĵ/g, 'ž').replace(/ŝ/g, 'š').replace(/ŭ/g, 'u');
 }
 
 // ---------------------------------------------------------------- Latin, classical, for an Italian voice
@@ -135,55 +145,91 @@ const WAYS: Record<Lang, Way[]> = {
 	cy: [{ tags: ['cy'], as: 'Welsh' }, { tags: ['es-ES', 'es'], spell: welsh, as: 'Spanish' }],
 	es: [{ tags: ['es-ES', 'es'], as: 'Spanish' }],
 	la: [{ tags: ['la'], as: 'Latin' }, { tags: ['it'], spell: latin, as: 'Italian' }, { tags: ['es'], spell: latin, as: 'Spanish' }],
-	eo: [{ tags: ['eo'], as: 'Esperanto' }, { tags: ['pl'], spell: esperanto, as: 'Polish' }, { tags: ['hr', 'cs', 'sk'], spell: (t) => esperanto(t).replace(/cz/g, 'č').replace(/sz/g, 'š').replace(/dż/g, 'dž').replace(/ż/g, 'ž').replace(/ł/g, 'u').replace(/w/g, 'v'), as: 'Slavic' }],
+	eo: [{ tags: ['eo'], as: 'Esperanto' }, { tags: ['pl'], spell: esperanto, as: 'Polish' }, { tags: ['hr', 'cs', 'sk'], spell: slavic, as: 'Slavic' }],
 	ja: [{ tags: ['ja'], spell: kana, as: 'Japanese' }],
 	nah: [{ tags: ['nah'], as: 'Nahuatl' }, { tags: ['es-MX', 'es-US', 'es'], spell: nahuatl, as: 'Spanish' }],
 	ko: [{ tags: ['ko'], spell: hangul, as: 'Korean' }]
 };
 
 const synth = () => (typeof speechSynthesis === 'undefined' ? null : speechSynthesis);
+/** A voice of the device's: the browser's own, or (inside the Android app, whose web view has none) the phone's. */
+interface Voice { name: string; lang: string; localService: boolean; own?: SpeechSynthesisVoice }
+/** The Android app's speech, in MainActivity.kt. */
+interface Phone { voices(): string; say(id: string, text: string, tag: string, rate: number): void; hush(): void }
+const phone = (): Phone | null => { const b = (globalThis as { BibliotecaAndroid?: Partial<Phone> }).BibliotecaAndroid; return b?.say && b.voices ? (b as Phone) : null; };
+
+let phoneVoices: Voice[] = [];
 /** The voices, once the device has listed them (some list them late, and say so). */
-function voices(): SpeechSynthesisVoice[] {
+function voices(): Voice[] {
 	const s = synth();
-	return s ? s.getVoices() : [];
+	const own = s ? s.getVoices().map((v): Voice => ({ name: v.name, lang: v.lang, localService: v.localService, own: v })) : [];
+	if (own.length || !phone()) return own;
+	if (!phoneVoices.length) phoneVoices = phone()!.voices().split(',').filter(Boolean).map((lang) => ({ name: `phone ${lang}`, lang, localService: true }));
+	return phoneVoices;
 }
 if (synth()) synth()!.onvoiceschanged = () => { /* listed now: the next tap finds them */ };
 
 /** The better of a language's voices: the natural and online ones read far better than the old local ones. */
-function best(tags: string[]): SpeechSynthesisVoice | undefined {
-	const score = (v: SpeechSynthesisVoice) => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
-	for (const tag of tags) {
-		const found = voices().filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(tag.toLowerCase()));
+function best(tags: string[]): Voice | undefined {
+	const score = (v: Voice) => (/natural|neural|online/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.localService ? 0 : 1);
+	// (without a connection an online voice says nothing, so one that is on the device comes first)
+	const away = typeof navigator !== 'undefined' && navigator.onLine === false;
+	const all = voices(), here = away ? all.filter((v) => v.localService) : all;
+	for (const list of [here, all]) for (const tag of tags) {
+		const found = list.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(tag.toLowerCase()));
 		if (found.length) return found.sort((a, b) => score(b) - score(a))[0];
 	}
 	return undefined;
 }
 
 /** How a language will be heard on this device: in its own voice, through another, or not at all. */
-export function heard(lang: Lang): { way: Way; voice: SpeechSynthesisVoice } | null {
+export function heard(lang: Lang): { way: Way; voice: Voice } | null {
 	for (const way of WAYS[lang]) { const voice = best(way.tags); if (voice) return { way, voice }; }
 	return null;
 }
 
 /** A line for under the card: which voice reads it. */
 export function voiceNote(lang: Lang): string {
-	if (!synth()) return 'This device cannot speak.';
+	if (!synth() && !phone()) return 'This device cannot speak.';
 	const h = heard(lang);
 	if (!h) return `No ${NAMES[lang]} voice on this device yet.`;
 	return h.way.as === NAMES[lang] || h.way.tags.includes(lang) ? `${NAMES[lang]} voice` : `${NAMES[lang]} by a ${h.way.as} voice (close)`;
 }
 
-/** Say a word or phrase. */
-export function say(lang: Lang, text: string, slow = false) {
-	const s = synth(), h = heard(lang);
-	if (!s || !h) return;
-	s.cancel();
-	const u = new SpeechSynthesisUtterance(h.way.spell ? h.way.spell(text) : text);
-	u.voice = h.voice;
-	u.lang = h.voice.lang;
-	u.rate = slow ? 0.6 : 0.85;
-	s.speak(u);
+let speaking: SpeechSynthesisUtterance | undefined; // (kept, or Chrome may drop it before its end is told)
+let turn = 0;
+const ends = new Map<string, () => void>();
+
+/** Stop talking. */
+export function hush() { turn++; synth()?.cancel(); phone()?.hush(); for (const f of ends.values()) f(); ends.clear(); }
+
+/** Say a word or phrase. Settles when it has been said, with how long that took in seconds. */
+export function say(lang: Lang, text: string, slow = false): Promise<number> {
+	const h = heard(lang);
+	if (!h) return Promise.resolve(0);
+	hush();
+	const words = h.way.spell ? h.way.spell(text) : text, rate = slow ? 0.6 : 0.85;
+	return new Promise((done) => {
+		let from = Date.now();
+		const id = `s${turn}`;
+		const end = () => { clearTimeout(guard); ends.delete(id); done((Date.now() - from) / 1000); };
+		// (a voice that never says it has finished must not hold up what comes next)
+		const guard = setTimeout(end, 4000 + words.length * 220);
+		ends.set(id, end);
+		if (h.voice.own) {
+			const u = (speaking = new SpeechSynthesisUtterance(words));
+			u.voice = h.voice.own;
+			u.lang = h.voice.lang;
+			u.rate = rate;
+			u.onstart = () => { from = Date.now(); };
+			u.onend = u.onerror = () => { if (speaking === u) end(); };
+			synth()!.speak(u);
+		} else {
+			(globalThis as { bibliotecaSaid?: (id: string, started: boolean) => void }).bibliotecaSaid = (which, started) => { if (started) { if (which === id) from = Date.now(); } else ends.get(which)?.(); };
+			phone()!.say(id, words, h.voice.lang, rate);
+		}
+	});
 }
 
 /** For the tests: what each voice is handed. */
-export const respell = { welsh, nahuatl, esperanto, latin, kana, hangul };
+export const respell = { welsh, nahuatl, esperanto, slavic, latin, kana, hangul };
