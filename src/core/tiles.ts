@@ -149,6 +149,8 @@ export class TileTerm extends Grid {
 	/** Places that are held down rather than tapped (a Morse key), set afresh at every drawing. */
 	private holds: { x: number; y: number; w: number; h: number; fn: (down: boolean) => void }[] = [];
 	private held: ((down: boolean) => void) | null = null;
+	/** What a key does while nothing is being typed (a laptop's Enter for Next), set afresh at every drawing. */
+	private keyed: ((key: string) => boolean) | null = null;
 
 	constructor(host: HTMLElement, view: () => { set: TileSet; scale: number }, onDraw: (g: TileTerm) => void) {
 		super();
@@ -196,7 +198,32 @@ export class TileTerm extends Grid {
 			if (fn) { fn(); this.draw(); }
 		});
 		addEventListener('resize', () => this.draw());
+		// a phone's keyboard covers the page without resizing it: draw again so what matters stays in sight
+		visualViewport?.addEventListener('resize', () => { if (this.editing) this.draw(); });
+		// (the Enter that ends typing comes from the input, and is not also the page's)
+		addEventListener('keydown', (ev) => {
+			if (this.editing || ev.target === this.input || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || !this.keyed) return;
+			if (this.keyed(ev.key)) { ev.preventDefault(); this.draw(); }
+		});
 		this.draw();
+	}
+
+	/** Take keys pressed while nothing is being typed. `fn` says whether it had a use for the key. */
+	keys(fn: (key: string) => boolean) { this.keyed = fn; }
+
+	/** Change what is being typed (a button for a letter the keyboard lacks). */
+	retype(text: string) {
+		if (!this.editing) return;
+		this.entry = this.input.value = text;
+		this.input.focus();
+		this.draw();
+	}
+
+	/** How many rows are in sight: all of them, or those above a phone's keyboard. */
+	seen(): number {
+		const v = visualViewport;
+		if (!v || !this.editing) return this.rows;
+		return Math.max(8, Math.min(this.rows, Math.floor((v.height + v.offsetTop) / this.cell.h)));
 	}
 
 	private cellAt(px: number, py: number) {
@@ -246,6 +273,7 @@ export class TileTerm extends Grid {
 		// (whole cells only; what is left over at the edges is the ground colour of the first cell)
 		this.resize(Math.max(20, Math.floor(W / (set.cw * scale))), Math.max(10, Math.floor(H / (set.ch * scale))));
 		this.holds = [];
+		this.keyed = null;
 		this.onDraw(this);
 		const w = this.cols * set.cw, h = this.rows * set.ch;
 		this.canvas.width = w;

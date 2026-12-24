@@ -89,6 +89,10 @@ const F: Record<string, string> = {
 	'!': '...##.. ..####. ..####. ..####. ...##.. ...##.. ...##.. ....... ...##.. ...##..',
 	'|': '...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##..',
 	ñ: '.###.## ##.###. ....... ##.###. ###..## ##...## ##...## ##...## ##...## ##...##',
+	// (the letters whose hat would run into the letter have it drawn in: a small h and j, and the short mark on u)
+	ĥ: '..##... .#..#.. ....... ##..... ##..... ##.###. ###..## ##...## ##...## ##...## ##...## ##...##',
+	ĵ: '....##. ...#..# ....... ...###. ....##. ....##. ....##. ....##. ....##. ....##. ##..##. ##..##. .####..',
+	ŭ: '.#...#. ..###.. ....... ##..##. ##..##. ##..##. ##..##. ##..##. ##..##. .###.##',
 	'_': '....... ....... ....... ....... ....... ....... .......  ....... #######',
 	'£': '..####. .##..## .##.... .##.... #####.. .##.... .##.... .##.... .##.... #######',
 	';': '....... ....... ...##.. ...##.. ....... ....... ...##.. ...##.. ..##...',
@@ -115,11 +119,13 @@ export function face(ch: string): Uint8Array {
 	// (an accented small letter is the letter with its stroke above)
 	const accent = F[ch] || SAME[ch] ? '' : ch.normalize('NFD')[1] ?? '';
 	if (accent) ch = ch.normalize('NFD')[0];
-	const top = TAILED.includes(ch) ? 5 : ch === 'j' ? 2 : src.length <= 9 ? 5 : ch === '_' ? 5 : 2;
+	const top = TAILED.includes(ch) ? 5 : ch === 'ĥ' ? 0 : ch === 'j' ? 2 : src.length <= 9 ? 5 : ch === '_' ? 5 : 2;
 	const b = new Uint8Array(8 * 16);
 	const left = src[0].length < 7 ? 1 : 0;
 	src.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#' && top + y < 16) b[(top + y) * 8 + x + left] = 1; }));
 	if (accent && ch === ch.toLowerCase()) for (const [x, y] of accent === '̀' ? [[2, 2], [3, 3]] : accent === '̂' ? [[2, 3], [3, 2], [4, 3]] : [[4, 2], [3, 3]]) { b[y * 8 + x] = b[y * 8 + x + 1] = 1; }
+	// a capital fills its rows, so its hat sits in the two above
+	else if (accent === '̂' || accent === '̆') for (const [x, y] of accent === '̂' ? [[3, 0], [4, 0], [2, 1], [5, 1]] : [[2, 0], [5, 0], [3, 1], [4, 1]]) b[y * 8 + x] = 1;
 	return b;
 }
 

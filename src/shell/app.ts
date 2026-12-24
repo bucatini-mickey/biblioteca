@@ -66,6 +66,9 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		ask: (initial, done) => term!.startEntry(initial, 20000, done),
 		typing: () => (term?.editing ? term.entry : null),
 		finish: (ok) => term!.endEntry(ok),
+		retype: (text) => term!.retype(text),
+		keys: (fn) => term?.keys(fn),
+		seen: () => term?.seen() ?? 99,
 		hold: (r, fn) => term?.hold(r, fn)
 	};
 

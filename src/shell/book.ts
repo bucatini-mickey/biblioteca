@@ -13,6 +13,12 @@ export interface Host {
 	ask(initial: string, done: (v: string | null) => void): void;
 	typing(): string | null;
 	finish(ok: boolean): void;
+	/** Change what is being typed, from a button for a letter the keyboard lacks. */
+	retype?(text: string): void;
+	/** Take keys pressed on a laptop while nothing is being typed (for this drawing); say whether the key was used. */
+	keys?(fn: (key: string) => boolean): void;
+	/** Rows in sight: fewer than the page has while a phone's keyboard covers its foot. */
+	seen?(): number;
 	/** Make cells a key that is held rather than tapped. */
 	hold?(r: { x: number; y: number; w: number; h: number }, fn: (down: boolean) => void): void;
 	/** Open a web page outside the Library (a new tab). */
