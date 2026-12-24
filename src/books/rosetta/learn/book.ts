@@ -490,7 +490,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 	}
 
 	/** What is being asked, and an answer to it: for the screenshot script. */
-	const asking = () => { const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
+	const asking = () => { const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, ok: run!.result?.ok, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
 
 	return { draw, asking, sitting: () => !!run, leave: () => { hush(); voice.stop?.(); if (run?.done) run = null; } };
 }

@@ -57,13 +57,15 @@ export function meanings(g: Grid, s: Dialect, lex: Lexicon, x: number, y: number
 	let at = x, row = y;
 	const ps = lex.read(word).pieces;
 	ps.forEach((p, i) => {
-		const left = p.id.startsWith('t:') ? lex.written(p.id) : p.k === 'root' ? p.m : lex.written(p.id), says = p.sure ? p.en : /^\p{Lu}/u.test(word) ? 'a name' : 'not in the course';
+		const left = p.k === 'root' && !p.id.startsWith('t:') ? p.m : lex.written(p.id), full = p.sure ? p.en : /^\p{Lu}/u.test(word) ? 'a name' : 'not in the course';
+		const says = left.length + full.length + 3 > w ? full.split(/[,;:]/)[0] : full;
 		const long = left.length + 1 + says.length + (i < ps.length - 1 ? 2 : 0);
 		if (at > x && at + long > x + w) { at = x; row++; }
 		if (row >= end) return;
 		g.text(at, row, left, inkOf(p.id));
-		at = g.text(at + left.length + 1, row, says.slice(0, Math.max(0, x + w - at - left.length - 1)), s.dim);
-		if (i < ps.length - 1 && at + 2 <= x + w) at = g.text(at, row, ' +', s.rule) + 1;
+		const from = at + left.length + 1, ls = wrap(says, Math.max(4, x + w - from));
+		ls.forEach((l, n) => { if (n) row++; if (row < end) at = g.text(from, row, l, s.dim); });
+		if (i < ps.length - 1 && at + 2 <= x + w && row < end) at = g.text(at, row, ' +', s.rule) + 1;
 	});
 	return row + 1;
 }

@@ -284,3 +284,38 @@ test('"I was right" takes the marks back', async () => {
 	assert.ok(b.store.get<number[]>('rosetta', id)![0] >= before[0]);
 	assert.match(b.draw().toText(), /Counted right/);
 });
+
+test('cutting a word: a tap falls to the nearest join, on the page', async () => {
+	const b = await open(), g = b.g;
+	b.tap('Esperanto'); b.tap('Path');
+	b.draw(160, 50);
+	const unit = 'Tools and stuff: -il, -aĵ, -uj, -ing, -ar, -er';
+	let at = find(b.draw(160, 50), unit);
+	if (!at) { const next = find(g, ' > ')!; g.hitAt(next.x, next.y)?.(); at = find(b.draw(160, 50), unit); }
+	g.hitAt(at!.x, at!.y)?.();
+	b.draw(160, 50);
+	at = find(g, 'Start here')!;
+	g.hitAt(at.x, at.y)?.();
+	b.tap('Drill');
+	for (let tries = 0; tries < 30; tries++) {
+		b.tap('Drill Word building');
+		for (let n = 0; n < 12; n++) {
+			const q = b.book.asking() as { task: T.Task } | null;
+			if (!q) break;
+			if (q.task.kind === 'apart') {
+				b.draw();
+				const t = q.task, word = find(g, t.word)!, k = Math.min(3, Math.floor(32 / t.word.length));
+				for (const c of t.cuts) g.hitAt(word.x + c * k, word.y)?.();
+				b.tap('Check');
+				assert.ok(find(b.draw(), 'Next'));
+				assert.equal((b.book.asking() as { ok: boolean }).ok, true, JSON.stringify(t));
+				return;
+			}
+			b.tap("Don't know");
+			b.tap('Next');
+		}
+		b.tap('Done');
+		b.tap('Drill');
+	}
+	assert.fail('no word to cut came up');
+});

@@ -8,7 +8,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), out = join(root, 'dist/shots');
 mkdirSync(out, { recursive: true });
-for (const f of readdirSync(out)) if (f.startsWith('eo-')) rmSync(join(out, f));
 const page = pathToFileURL(join(root, 'dist/preview.html')).href;
 const profile = mkdtempSync(join(tmpdir(), 'shot-'));
 // a made-up microphone (Chrome's own beeping one), so that recording can be tried here
@@ -48,6 +47,7 @@ const asking = () => evaluate('window.rosetta.asking()');
 /** Answers the question on the screen, right unless told otherwise. */
 async function answer(q, wrong = false) {
 	const t = q.task;
+	const tiled = async (words, tiles) => { for (const v of words) await tap(tiles.find((x) => x.toLowerCase() === v.toLowerCase()) ?? v); await tap('Check'); };
 	const typed = async (text) => { await type(text); await tap('Check'); };
 	switch (t.kind) {
 		case 'meet': case 'say': break;
@@ -60,11 +60,20 @@ async function answer(q, wrong = false) {
 			await tap('Check');
 			break;
 		}
-		case 'apart': case 'table': if (t.kind === 'table' && t.typed) await typed(wrong ? 'kiu' : t.word); else await tap("Don't know"); break;
+		// (where to cut is tried in tests/learn.test.ts)
+		case 'apart': await tap("Don't know"); break;
+		case 'table': {
+			if (t.typed) { await typed(wrong ? 'kiu' : t.word); break; }
+			const start = ['neni', 'ĉi', 'ki', 'ti', 'i'].find((x) => t.word.startsWith(x));
+			await tap(`${start}-`);
+			await tap(`-${wrong ? 'om' : t.word.slice(start.length)}`);
+			await tap('Check');
+			break;
+		}
 		case 'gap': if (t.options) await tap(`-${wrong ? t.options.find((o) => t.stem + o !== t.word) : t.word.slice(t.stem.length)}`); else await typed(wrong ? 'i' : t.word.slice(t.stem.length)); break;
 		case 'form': if (t.options) await tap(wrong ? t.options.find((o) => o !== t.word) : t.word); else await typed(wrong ? t.word.slice(0, -2) + 'us' : t.word); break;
-		case 'write': if (t.tiles) await tap("Don't know"); else await typed(wrong ? t.line.eo.replace(/[jn]?[.!?]$/, 'x') : t.line.eo); break;
-		case 'read': if (t.tiles) await tap("Don't know"); else await typed(t.line.en); break;
+		case 'write': if (t.tiles) await tiled(t.line.eo.replace(/[.,!?:;"]/g, '').split(' '), t.tiles); else await typed(wrong ? t.line.eo.replace(/[jn]?[.!?]$/, 'x') : t.line.eo); break;
+		case 'read': if (t.tiles) await tiled(t.line.en.replace(/[.,!?;:"]/g, '').split(' '), t.tiles); else await typed(t.line.en); break;
 		default: await typed(wrong ? `${q.answer}n` : q.answer);
 	}
 }
@@ -82,6 +91,7 @@ async function sitting(seen, most = 45) {
 		await answer(q, wrong);
 		const after = await asking();
 		if (!after?.shown) { problems.push(`${q.kind} was not marked: ${JSON.stringify(q.task).slice(0, 200)}`); await save(`stuck-${n}`); await tap("Don't know"); }
+		if (!wrong && after?.shown && q.kind !== 'apart' && !after.ok) { problems.push(`${q.kind} was called wrong: ${JSON.stringify(q.task).slice(0, 220)}`); await save(`refused-${n}`); }
 		const key = `told-${q.kind}${wrong ? '-wrong' : ''}`;
 		if (!seen.has(key)) { seen.add(key); await save(key); }
 		await tap('Next');
@@ -89,8 +99,9 @@ async function sitting(seen, most = 45) {
 	return most;
 }
 
-const sizes = process.argv[2] ? [process.argv[2].split('x').map(Number)] : [[390, 780], [1280, 800]];
+const sizes = process.argv[2] ? process.argv[2].split(',').map((s) => s.split('x').map(Number)) : [[390, 780], [1280, 800]];
 for (const [width, h] of sizes) {
+	for (const f of readdirSync(out)) if (f.startsWith('eo-') && f.endsWith(`-${width}.png`)) rmSync(join(out, f));
 	await size(width, h);
 	await send('Page.navigate', { url: 'about:blank' });
 	await send('Page.navigate', { url: `${page}#rosetta` });
