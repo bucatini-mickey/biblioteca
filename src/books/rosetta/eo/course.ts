@@ -44,9 +44,8 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['o', 'end', 'noun: names a thing'], ['as', 'end', 'verb: happening now']],
 		words: [
-			['la', 'the'], ['kaj', 'and'], ['ne', 'no, not'], ['jen', 'here is'], ['est .as', 'am, is, are'],
-			['hund .o', 'dog'], ['kat .o', 'cat'], ['bird .o', 'bird'], ['hom .o', 'person'], ['infan .o', 'child'], ['best .o', 'animal'],
-			['dorm .as', 'sleeps'], ['kur .as', 'runs'], ['kant .as', 'sings'], ['lud .as', 'plays'], ['flug .as', 'flies'],
+			['la', 'the'], ['hund .o', 'dog'], ['dorm .as', 'sleeps'], ['kat .o', 'cat'], ['ne', 'no, not'], ['est .as', 'am, is, are'], ['best .o', 'animal'], ['bird .o', 'bird'], ['kaj', 'and'], ['kant .as', 'sings'],
+			['jen', 'here is'], ['hom .o', 'person'], ['infan .o', 'child'], ['kur .as', 'runs'], ['lud .as', 'plays'], ['flug .as', 'flies'],
 			['kant .o', 'song'], ['lud .o', 'game'], ['flug .o', 'flight']
 		],
 		sentences: [
@@ -92,10 +91,11 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['a', 'end', 'adjective: describes a thing'], ['j', 'end', 'plural: more than one']],
 		words: [
-			['bon .a', 'good'], ['bel .a', 'beautiful'], ['grand .a', 'big'], ['nov .a', 'new'], ['jun .a', 'young'],
-			['ruĝ .a', 'red'], ['blu .a', 'blue'], ['verd .a', 'green'], ['blank .a', 'white'], ['nigr .a', 'black'],
-			['dom .o', 'house'], ['arb .o', 'tree'], ['flor .o', 'flower'], ['tre', 'very'], ['sed', 'but'], ['aŭ', 'or'],
-			['hund .o .j', 'dogs'], ['grand .a .j', 'big (of several)'], ['verd .o', 'green (the colour)'], ['infan .a', "childish, a child's"]
+			['grand .a', 'big'], ['dom .o', 'house'], ['hund .o .j', 'dogs'], ['grand .a .j', 'big (of several)'], ['bel .a', 'beautiful'], ['flor .o', 'flower'], ['verd .a', 'green'], ['arb .o', 'tree'],
+			['bon .a', 'good'], ['nov .a', 'new'], ['jun .a', 'young'],
+			['ruĝ .a', 'red'], ['blu .a', 'blue'], ['blank .a', 'white'], ['nigr .a', 'black'],
+			['tre', 'very'], ['sed', 'but'], ['aŭ', 'or'],
+			['verd .o', 'green (the colour)'], ['infan .a', "childish, a child's"]
 		],
 		sentences: [
 			s('La domo estas granda.', 'The house is big.', ['Granda estas la domo.'], ['The house is large.']),
@@ -243,9 +243,10 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['n', 'end', 'the object: what is acted on', 'also shows movement to a place, and how long or when']],
 		words: [
-			['vid .as', 'sees'], ['aŭd .as', 'hears'], ['am .as', 'loves'], ['am .o', 'love'], ['hav .as', 'has'], ['manĝ .as', 'eats'], ['manĝ .o', 'meal'], ['trink .as', 'drinks'], ['leg .as', 'reads'], ['lern .as', 'learns'],
-			['libr .o', 'book'], ['libr .o .n', 'book (as object)'], ['libr .o .j .n', 'books (as object)'], ['bon .a .j .n', 'good (of several objects)'], ['pan .o', 'bread'], ['pom .o', 'apple'], ['akv .o', 'water'], ['lakt .o', 'milk'], ['kaf .o', 'coffee'], ['te .o', 'tea'],
-			['esperant .o', 'Esperanto'], ['mi .n', 'me'], ['vi .n', 'you (as object)'], ['li .n', 'him'], ['ŝi .n', 'her'], ['ĝi .n', 'it (as object)'], ['ni .n', 'us'], ['ili .n', 'them'], ['mal- am .as', 'hates']
+			['vid .as', 'sees'], ['libr .o', 'book'], ['libr .o .n', 'book (as object)'], ['leg .as', 'reads'], ['hav .as', 'has'], ['mi .n', 'me'], ['vi .n', 'you (as object)'], ['libr .o .j .n', 'books (as object)'], ['am .as', 'loves'],
+			['aŭd .as', 'hears'], ['am .o', 'love'], ['manĝ .as', 'eats'], ['manĝ .o', 'meal'], ['trink .as', 'drinks'], ['lern .as', 'learns'],
+			['bon .a .j .n', 'good (of several objects)'], ['pan .o', 'bread'], ['pom .o', 'apple'], ['akv .o', 'water'], ['lakt .o', 'milk'], ['kaf .o', 'coffee'], ['te .o', 'tea'],
+			['esperant .o', 'Esperanto'], ['li .n', 'him'], ['ŝi .n', 'her'], ['ĝi .n', 'it (as object)'], ['ni .n', 'us'], ['ili .n', 'them'], ['mal- am .as', 'hates']
 		],
 		sentences: [
 			s('Mi vidas la hundon.', 'I see the dog.', ['La hundon mi vidas.', 'Mi la hundon vidas.'], ['I can see the dog.']),
@@ -295,10 +296,11 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['is', 'end', 'verb: past'], ['os', 'end', 'verb: future']],
 		words: [
-			['hieraŭ', 'yesterday'], ['morgaŭ', 'tomorrow'], ['jam', 'already'], ['ankoraŭ', 'still, yet'], ['baldaŭ', 'soon'],
+			['hieraŭ', 'yesterday'], ['pluv .o', 'rain'], ['neĝ .is', 'it snowed'], ['manĝ .is', 'ate'], ['est .is', 'was, were'], ['morgaŭ', 'tomorrow'], ['manĝ .os', 'will eat'], ['jam', 'already'],
+			['ankoraŭ', 'still, yet'], ['baldaŭ', 'soon'],
 			['tag .o', 'day'], ['nokt .o', 'night'], ['nokt .e', 'at night'], ['maten .o', 'morning'], ['maten .e', 'in the morning'], ['vesper .o', 'evening'], ['vesper .e', 'in the evening'], ['fru .e', 'early'], ['mal- fru .e', 'late'],
-			['tut .a', 'whole, all of'], ['tut .e', 'entirely'], ['sun .o', 'sun'], ['sun .a', 'sunny'], ['bril .as', 'shines'], ['pluv .as', 'it is raining'], ['pluv .o', 'rain'], ['neĝ .is', 'it snowed'], ['neĝ .o', 'snow'],
-			['far .is', 'did, made'], ['far .o', 'deed'], ['est .is', 'was, were'], ['est .os', 'will be'], ['manĝ .is', 'ate'], ['manĝ .os', 'will eat']
+			['tut .a', 'whole, all of'], ['tut .e', 'entirely'], ['sun .o', 'sun'], ['sun .a', 'sunny'], ['bril .as', 'shines'], ['pluv .as', 'it is raining'], ['neĝ .o', 'snow'],
+			['far .is', 'did, made'], ['far .o', 'deed'], ['est .os', 'will be']
 		],
 		sentences: [
 			s('Hieraŭ pluvis.', 'It rained yesterday.', ['Pluvis hieraŭ.'], ['Yesterday it rained.', 'It was raining yesterday.']),
@@ -347,9 +349,10 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['i', 'end', 'verb: the bare form, to do'], ['u', 'end', 'verb: an order or a wish'], ['us', 'end', 'verb: would']],
 		words: [
-			['vol .i', 'to want'], ['pov .i', 'to be able'], ['dev .i', 'to have to'], ['ŝat .i', 'to like'], ['kon .i', 'to know (a person or place)'], ['sci .i', 'to know (a fact)'], ['kompren .i', 'to understand'], ['pens .i', 'to think'], ['pens .o', 'thought'], ['dir .i', 'to say'], ['help .i', 'to help'], ['help .o', 'help'],
-			['dank .i', 'to thank'], ['dank .o .n', 'thank you'], ['pardon .i', 'to forgive'], ['pardon .u', 'sorry, excuse me'], ['bon vol .u', 'please'], ['ven .u', 'come!'], ['est .us', 'would be'], ['hav .us', 'would have'], ['est .u', 'be!'],
-			['oni', 'one, people'], ['ke', 'that'], ['se', 'if'], ['ĉar', 'because']
+			['vol .i', 'to want'], ['ven .u', 'come!'], ['pov .i', 'to be able'], ['help .i', 'to help'], ['est .us', 'would be'], ['hav .us', 'would have'], ['se', 'if'],
+			['dev .i', 'to have to'], ['ŝat .i', 'to like'], ['kon .i', 'to know (a person or place)'], ['sci .i', 'to know (a fact)'], ['kompren .i', 'to understand'], ['pens .i', 'to think'], ['pens .o', 'thought'], ['dir .i', 'to say'], ['help .o', 'help'],
+			['dank .i', 'to thank'], ['dank .o .n', 'thank you'], ['pardon .i', 'to forgive'], ['pardon .u', 'sorry, excuse me'], ['bon vol .u', 'please'], ['est .u', 'be!'],
+			['oni', 'one, people'], ['ke', 'that'], ['ĉar', 'because']
 		],
 		sentences: [
 			s('Mi volas dormi.', 'I want to sleep.', ['Dormi mi volas.', 'Mi dormi volas.']),
@@ -399,8 +402,9 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [],
 		words: [
-			['en', 'in'], ['sur', 'on'], ['sub', 'under'], ['kun', 'with'], ['sen', 'without'], ['al', 'to'], ['de', 'of, from'], ['el', 'out of'], ['por', 'for'],
-			['urb .o', 'town'], ['tabl .o', 'table'], ['ĝarden .o', 'garden'], ['ĉambr .o', 'room'], ['ir .i', 'to go'], ['sid .i', 'to sit'], ['star .i', 'to stand'], ['loĝ .i', 'to live (somewhere)'], ['met .i', 'to put'],
+			['en', 'in'], ['urb .o', 'town'], ['loĝ .i', 'to live (somewhere)'], ['sur', 'on'], ['tabl .o', 'table'], ['sid .i', 'to sit'], ['al', 'to'], ['ir .i', 'to go'], ['kun', 'with'], ['ĝarden .o', 'garden'],
+			['sub', 'under'], ['sen', 'without'], ['de', 'of, from'], ['el', 'out of'], ['por', 'for'],
+			['ĉambr .o', 'room'], ['star .i', 'to stand'], ['met .i', 'to put'],
 			['en ir .i', 'to go in, to enter'], ['el ir .i', 'to go out'], ['al ven .i', 'to arrive'], ['kun ven .i', 'to come together, to meet'], ['sen labor .a', 'unemployed'], ['kun .e', 'together']
 		],
 		sentences: [
@@ -840,12 +844,13 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['re', 'pre', 'again, back'], ['ek', 'pre', 'start of it, sudden burst'], ['dis', 'pre', 'apart, in all directions'], ['mis', 'pre', 'wrongly'], ['ad', 'suf', 'the doing of it, going on or repeated']],
 		words: [
-			['ĝis', 'until'], ['for', 'away'], ['send .i', 'to send'], ['ricev .i', 'to receive'], ['las .i', 'to leave (behind), to let'], ['ĵet .i', 'to throw'], ['fal .i', 'to fall'], ['salt .i', 'to jump'], ['danc .i', 'to dance'], ['plor .i', 'to cry'], ['uz .i', 'to use'], ['ŝir .i', 'to tear'], ['port .i', 'to carry, to wear'], ['prov .i', 'to try'], ['rigard .i', 'to look at'], ['aŭskult .i', 'to listen to'], ['kuŝ .i', 'to lie, be lying'], ['lit .o', 'bed'],
-			['re- vid .o', 'seeing again'], ['re- ven .i', 'to come back'], ['re- don .i', 'to give back'], ['re- leg .i', 'to read again'], ['re- trov .i', 'to find again'],
-			['ek- dorm .i', 'to fall asleep'], ['ek- plor .i', 'to burst into tears'], ['ek- rid .i', 'to burst out laughing'], ['ek- vid .i', 'to catch sight of'], ['ek- kri .i', 'to cry out'], ['ek- brul .i', 'to catch fire'], ['ek- kant .i', 'to start singing'],
-			['dis- ir .i', 'to go separate ways'], ['dis- don .i', 'to hand out'], ['dis- ŝir .i', 'to tear up'], ['dis- fal .i', 'to fall apart'],
-			['mis- kompren .i', 'to misunderstand'], ['mis- aŭd .i', 'to mishear'], ['mis- uz .i', 'to misuse'],
-			['kant -ad .o', 'singing'], ['danc -ad .o', 'dancing'], ['leg -ad .o', 'reading'], ['parol -ad .o', 'speech, talk'], ['for ir .i', 'to go away'], ['for ĵet .i', 'to throw away'], ['for kur .i', 'to run away'], ['kuŝ -iĝ .i', 'to lie down']
+			['re- ven .i', 'to come back'], ['ĝis', 'until'], ['re- vid .o', 'seeing again'], ['ek- dorm .i', 'to fall asleep'], ['fal .i', 'to fall'], ['ek- plor .i', 'to burst into tears'], ['mis- kompren .i', 'to misunderstand'], ['send .i', 'to send'], ['ricev .i', 'to receive'], ['dis- don .i', 'to hand out'], ['kant -ad .o', 'singing'],
+			['for', 'away'], ['las .i', 'to leave (behind), to let'], ['ĵet .i', 'to throw'], ['salt .i', 'to jump'], ['danc .i', 'to dance'], ['plor .i', 'to cry'], ['uz .i', 'to use'], ['ŝir .i', 'to tear'], ['port .i', 'to carry, to wear'], ['prov .i', 'to try'], ['rigard .i', 'to look at'], ['aŭskult .i', 'to listen to'], ['kuŝ .i', 'to lie, be lying'], ['lit .o', 'bed'],
+			['re- don .i', 'to give back'], ['re- leg .i', 'to read again'], ['re- trov .i', 'to find again'],
+			['ek- rid .i', 'to burst out laughing'], ['ek- vid .i', 'to catch sight of'], ['ek- kri .i', 'to cry out'], ['ek- brul .i', 'to catch fire'], ['ek- kant .i', 'to start singing'],
+			['dis- ir .i', 'to go separate ways'], ['dis- ŝir .i', 'to tear up'], ['dis- fal .i', 'to fall apart'],
+			['mis- aŭd .i', 'to mishear'], ['mis- uz .i', 'to misuse'],
+			['danc -ad .o', 'dancing'], ['leg -ad .o', 'reading'], ['parol -ad .o', 'speech, talk'], ['for ir .i', 'to go away'], ['for ĵet .i', 'to throw away'], ['for kur .i', 'to run away'], ['kuŝ -iĝ .i', 'to lie down']
 		],
 		sentences: [
 			s('Kiam vi revenos?', 'When will you come back?', ['Kiam revenos vi?'], ['When are you coming back?', 'When will you return?', 'When will you be back?']),
@@ -957,11 +962,12 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['on', 'suf', 'fraction'], ['obl', 'suf', 'times over'], ['op', 'suf', 'so many together']],
 		words: [
-			['nul', 'zero'], ['unu', 'one'], ['du', 'two'], ['tri', 'three'], ['kvar', 'four'], ['kvin', 'five'], ['ses', 'six'], ['sep', 'seven'], ['ok', 'eight'], ['naŭ', 'nine'], ['dek', 'ten'], ['cent', 'hundred'], ['mil', 'thousand'],
+			['unu', 'one'], ['du', 'two'], ['tri', 'three'], ['hor .o', 'hour'], ['ki -om .a', 'which (in a series)'], ['da', 'of (after an amount)'], ['glas .o', 'glass'], ['kvar', 'four'], ['je', 'at (a time)'], ['kvin', 'five'], ['antaŭ', 'before; ago'], ['jar .o', 'year'], ['dek', 'ten'], ['post', 'after; in'], ['minut .o', 'minute'],
+			['nul', 'zero'], ['ses', 'six'], ['sep', 'seven'], ['ok', 'eight'], ['naŭ', 'nine'], ['cent', 'hundred'], ['mil', 'thousand'],
 			['du dek', 'twenty'], ['tri dek', 'thirty'], ['kvin dek', 'fifty'], ['naŭ dek', 'ninety'], ['du cent', 'two hundred'], ['tri cent', 'three hundred'], ['cent .o', 'a hundred (as a group)'],
 			['unu .a', 'first'], ['du .a', 'second'], ['tri .a', 'third'], ['kvin .a', 'fifth'], ['sep .a', 'seventh'], ['ok .a', 'eighth'], ['dek .a', 'tenth'], ['unu .e', 'firstly'], ['du -on .o', 'half'], ['kvar -on .o', 'quarter'], ['du -obl .a', 'double'], ['du -obl .e', 'twice as much'], ['du -op .e', 'in twos, as a pair'], ['tri -op .e', 'in threes'],
-			['da', 'of (after an amount)'], ['je', 'at (a time)'], ['antaŭ', 'before; ago'], ['post', 'after; in'], ['mal- antaŭ', 'behind'], ['antaŭ hieraŭ', 'the day before yesterday'], ['post morgaŭ', 'the day after tomorrow'], ['antaŭ .e', 'beforehand, earlier'], ['post .e', 'afterwards'],
-			['ki -om .a', 'which (in a series)'], ['jar .o', 'year'], ['monat .o', 'month'], ['semajn .o', 'week'], ['hor .o', 'hour'], ['minut .o', 'minute'], ['jar cent .o', 'century'], ['aĝ .o', 'age'], ['aĝ .i', 'to be (so old)'], ['glas .o', 'glass']
+			['mal- antaŭ', 'behind'], ['antaŭ hieraŭ', 'the day before yesterday'], ['post morgaŭ', 'the day after tomorrow'], ['antaŭ .e', 'beforehand, earlier'], ['post .e', 'afterwards'],
+			['monat .o', 'month'], ['semajn .o', 'week'], ['jar cent .o', 'century'], ['aĝ .o', 'age'], ['aĝ .i', 'to be (so old)']
 		],
 		sentences: [
 			s('Kioma horo estas?', 'What time is it?', [], ['What is the time?']),
@@ -1175,9 +1181,10 @@ const DRAFTS: Draft[] = [
 		],
 		affixes: [['ant', 'suf', 'doing it now'], ['int', 'suf', 'having done it'], ['ont', 'suf', 'about to do it']],
 		words: [
-			['esper .i', 'to hope'], ['esper .o', 'hope'], ['batal .i', 'to fight'], ['gajn .i', 'to win'], ['rakont .i', 'to tell'], ['rakont .o', 'story'], ['silent .i', 'to be silent'], ['silent .o', 'silence'], ['ripoz .i', 'to rest'], ['vizit .i', 'to visit'], ['ĉes .i', 'to stop'], ['erar .i', 'to make a mistake'], ['erar .o', 'mistake'], ['aper .i', 'to appear'], ['mal- aper .i', 'to disappear'], ['pas .i', 'to pass'], ['sukces .i', 'to succeed'], ['paŝ .o', 'step'], ['sonĝ .i', 'to dream'], ['sonĝ .o', 'dream'], ['last .a', 'last'], ['subit .e', 'suddenly'],
-			['dorm -ant .a', 'sleeping'], ['fal -ant .a', 'falling'], ['ven -ont .a', 'next, coming'], ['pas -int .a', 'last, past'], ['pas -int -ec .o', 'the past'], ['est -ont -ec .o', 'the future'], ['est -ant -ec .o', 'the present'],
-			['lern -ant .o', 'learner, pupil'], ['komenc -ant .o', 'beginner'], ['parol -ant .o', 'speaker'], ['loĝ -ant .o', 'inhabitant'], ['vojaĝ -ant .o', 'traveller'], ['aŭskult -ant .o', 'listener'], ['gajn -int .o', 'winner'], ['mort -int .o', 'dead person'],
+			['lern -ant .o', 'learner, pupil'], ['esper .i', 'to hope'], ['komenc -ant .o', 'beginner'], ['dorm -ant .a', 'sleeping'], ['ven -ont .a', 'next, coming'], ['vizit .i', 'to visit'], ['pas -int .a', 'last, past'], ['sukces .i', 'to succeed'], ['gajn .i', 'to win'], ['gajn -int .o', 'winner'],
+			['esper .o', 'hope'], ['batal .i', 'to fight'], ['rakont .i', 'to tell'], ['rakont .o', 'story'], ['silent .i', 'to be silent'], ['silent .o', 'silence'], ['ripoz .i', 'to rest'], ['ĉes .i', 'to stop'], ['erar .i', 'to make a mistake'], ['erar .o', 'mistake'], ['aper .i', 'to appear'], ['mal- aper .i', 'to disappear'], ['pas .i', 'to pass'], ['paŝ .o', 'step'], ['sonĝ .i', 'to dream'], ['sonĝ .o', 'dream'], ['last .a', 'last'], ['subit .e', 'suddenly'],
+			['fal -ant .a', 'falling'], ['pas -int -ec .o', 'the past'], ['est -ont -ec .o', 'the future'], ['est -ant -ec .o', 'the present'],
+			['parol -ant .o', 'speaker'], ['loĝ -ant .o', 'inhabitant'], ['vojaĝ -ant .o', 'traveller'], ['aŭskult -ant .o', 'listener'], ['mort -int .o', 'dead person'],
 			['rid -ant .e', 'while laughing'], ['fin -int .e', 'having finished'], ['for ir -int .a', 'gone, having left'], ['for ir -ont .a', 'about to leave']
 		],
 		sentences: [

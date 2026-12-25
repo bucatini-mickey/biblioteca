@@ -109,7 +109,7 @@ export const ESPERANTO: Tongue = {
 		stress: ['la', 'ne', 'nur', 'ankaŭ', 'eĉ', 'preskaŭ', 'nek'], numbers: /^(unu|du|tri|kvar|kvin|ses|sep|ok|naŭ|dek|cent|mil)+$/
 	},
 	nobody: ['pluv', 'neĝ'],
-	alone: ['la', 've', 'ho', 'ha', 'ju', 'des', 'do', 'ke', 'se', 'kaj', 'ĉu', 'ol', 'je', 'da', 'jen', 'aŭ', 'sed', 'nek', 'jes', 'po', 'mi', 'vi', 'li', 'ŝi', 'ĝi', 'ni', 'ili', 'oni', 'si', 'ci', 'ĉi'],
+	alone: ['la', 've', 'ho', 'ha', 'ju', 'des', 'do', 'ke', 'se', 'kaj', 'ĉu', 'ol', 'je', 'da', 'jen', 'aŭ', 'sed', 'nek', 'jes', 'po', 'mi', 'vi', 'li', 'ŝi', 'ĝi', 'ni', 'ili', 'oni', 'si', 'ci', 'ĉi', 'pa'],
 	object: 'n',
 	syllables,
 	link: ['o']

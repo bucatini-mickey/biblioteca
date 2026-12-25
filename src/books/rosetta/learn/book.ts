@@ -377,6 +377,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 			const read = lex.read(ws[0]);
 			y = A.grand(g, lex, r.x, y, r.w, read.w, 2) + 1;
 			const en = lex.gloss(ws[0]);
+			if (!en && read.guess && read.sure) { for (const l of wrap('Not a word of the course: a guess from the parts it knows.', r.w)) g.text(r.x, y++, l, s.dim); y++; }
 			if (en) { for (const l of wrap(en, r.w)) g.text(r.x, y++, l, s.ink); y++; }
 			for (const p of read.pieces) {
 				if (y >= r.y + r.h) return;

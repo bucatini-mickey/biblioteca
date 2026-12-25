@@ -9,7 +9,7 @@ import type { Kind, Tongue } from './tongue.ts';
 
 /** A part of a word with what it says. `sure` is false for a root neither the course nor the grammar knows. */
 export interface Piece { m: string; k: Kind; id: string; en: string; sure: boolean }
-export interface Reading { w: string; pieces: Piece[]; sure: boolean }
+export interface Reading { w: string; pieces: Piece[]; sure: boolean; /** worked out from parts, not a word the course gives */ guess?: boolean }
 
 /** r: a root or small word, p: a prefix, s: a suffix, e: an ending, t: half of a table word ("t:ki-", "t:-am"). */
 const ID: Record<Kind, string> = { root: 'r:', pre: 'p:', suf: 's:', end: 'e:' };
@@ -37,6 +37,8 @@ export class Lexicon {
 		for (const a of t.affixes) this.affix.set(a.k + a.m, a.en);
 		for (const a of course.affixes) {
 			if (a.k === 'end') { if (a.note) this.notes.set('e:' + bare(a.m), a.note); continue; }
+			// (the table's finishes, -u, -am, -om, are pieces of its 45 words and of no others: kosta is not kost + -a of "what kind")
+			if (this.finish(a.m, a.k)) continue;
 			this.affix.set(a.k + bare(a.m), a.means);
 			if (a.note) this.notes.set(ID[a.k] + bare(a.m), a.note);
 		}
@@ -55,9 +57,13 @@ export class Lexicon {
 		if (parts.map((p) => p.m).join('') !== w) return;
 		// the first way a word is met stands: Esperanto is a name long before it is also "one who hopes"
 		if (!this.exact.has(w)) this.exact.set(w, parts);
-		const stem = parts.filter((p) => p.k !== 'end'), whole = stem.map((p) => p.m).join('');
+		// (only the endings at the end are taken off: multekosta keeps the -e- in the middle of it)
+		const stem = parts.slice(0, parts.length - [...parts].reverse().findIndex((p) => p.k !== 'end')), whole = stem.map((p) => p.m).join('');
 		if (stem.length < parts.length && !this.stems.has(whole)) this.stems.set(whole, stem);
 	}
+
+	/** Whether this is a finish of the table and not a suffix as well. */
+	private finish(m: string, k?: Kind): boolean { return k === 'suf' && !this.t.affixes.some((a) => a.k === 'suf' && a.m === bare(m)) && this.t.grid.ends.some((e) => e.m === bare(m)); }
 
 	/** "ojn" as o, j, n. */
 	splitEnd(m: string): string[] {
@@ -165,6 +171,8 @@ export class Lexicon {
 	private work(w: string): Reading {
 		const g = this.t.grid;
 		const done = (parts: Part[]): Reading => {
+			// (a table word inside another, iom in iometa, is still its two halves)
+			parts = parts.flatMap((p): Part[] => { const t = p.k === 'root' && !this.roots.has(p.m) && g.en[p.m] ? this.table(p.m) : null; return t ? t.map(({ m, k }) => ({ m, k })) : [p]; });
 			const pieces = parts.map((p) => this.piece(p.m, p.k));
 			// a table word with more built on it (tiea, of that place; iomete, a little) keeps its two halves
 			parts.forEach((p, i) => {
@@ -180,21 +188,21 @@ export class Lexicon {
 		const own = this.exact.get(w);
 		if (own) return done(own);
 		if (this.roots.has(w)) return done([{ m: w, k: 'root' }]);
-		let best: { parts: Part[]; cost: number } | null = null;
-		const offer = (parts: Part[], cost: number) => { if (!best || cost < best.cost) best = { parts, cost }; };
+		let best: { parts: Part[]; cost: number; own: boolean } | null = null;
+		const offer = (parts: Part[], cost: number, own = false) => { if (!best || cost < best.cost) best = { parts, cost, own }; };
 		for (const e of this.t.endings) {
 			const m = e.parts.join(''), stem = w.slice(0, w.length - m.length);
 			if (!w.endsWith(m) || !stem) continue;
 			const end = e.parts.map((x): Part => ({ m: x, k: 'end' }));
 			const course = this.stems.get(stem);
-			if (course) offer([...course, ...end], 0.5);
+			if (course) offer([...course, ...end], 0.5, true);
 			else { const c = this.cut(stem); if (c) offer([...c.parts, ...end], c.cost); }
 		}
 		// a pronoun or small word with -n alone (min, neniun)
-		if (w.endsWith(this.t.object) && this.t.pronouns[w.slice(0, -1)]) offer([{ m: w.slice(0, -1), k: 'root' }, { m: this.t.object, k: 'end' }], 0.4);
+		if (w.endsWith(this.t.object) && this.t.pronouns[w.slice(0, -1)]) offer([{ m: w.slice(0, -1), k: 'root' }, { m: this.t.object, k: 'end' }], 0.4, true);
 		const compound = this.cut(w);
 		if (compound) offer(compound.parts, compound.cost + 0.4);
-		if (best) return done((best as { parts: Part[] }).parts);
+		if (best) { const { parts, own } = best as { parts: Part[]; own: boolean }; return { ...done(parts), guess: !own }; }
 		const end = this.ending(w, 2);
 		return done([...this.guess(w.slice(0, w.length - end.join('').length)), ...end.map((m): Part => ({ m, k: 'end' }))]);
 	}

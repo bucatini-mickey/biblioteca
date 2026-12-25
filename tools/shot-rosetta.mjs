@@ -50,7 +50,7 @@ async function answer(q, wrong = false) {
 	const tiled = async (words, tiles) => { for (const v of words) await tap(tiles.find((x) => x.toLowerCase() === v.toLowerCase()) ?? v); await tap('Check'); };
 	const typed = async (text) => { await type(text); await tap('Check'); };
 	switch (t.kind) {
-		case 'meet': case 'say': break;
+		case 'tell': case 'meet': case 'say': break;
 		case 'choose': await tap(wrong ? t.options.find((o) => o !== t.right) : t.right); break;
 		case 'build': {
 			const cells = await evaluate(`window.rosetta.asking().task.tiles.map(x => x.t)`);
@@ -85,7 +85,7 @@ async function sitting(seen, most = 45) {
 		const q = await asking();
 		if (!q) return n;
 		if (!seen.has(q.kind + (q.task.tiles && q.kind !== 'build' ? '-tiles' : q.task.options && q.kind !== 'choose' ? '-options' : ''))) { const name = q.kind + (q.task.tiles && q.kind !== 'build' ? '-tiles' : q.task.options && q.kind !== 'choose' ? '-options' : ''); seen.add(name); await save(`ask-${name}`); }
-		if (q.kind === 'meet') { await tap('Next'); continue; }
+		if (q.kind === 'meet' || q.kind === 'tell') { await tap('Next'); continue; }
 		if (q.kind === 'say') { await tap('Said it'); continue; }
 		const wrong = n % 5 === 3;
 		await answer(q, wrong);
