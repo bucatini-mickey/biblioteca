@@ -170,7 +170,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		if (setting) { options(g, h, x, y, w); return; }
 		gauges(g, s, x, y, lw, [{ n: due, label: 'due', ink: due ? s.accent : s.good }, { n: met, label: 'met', ink: 11 }, { n: run_, label: run_ === 1 ? 'day' : 'days', ink: s.ink }]);
 		y += 4;
-		const fresh = Math.min(set_.fresh, left), go = () => sit();
+		const fresh = Math.min(T.room(due, set_), left), go = () => sit();
 		const done = (log[day]?.n ?? 0) >= 10;
 		y = lead(g, h, x, y, lw, met ? (done ? 'Another sitting' : 'Start') : 'Begin', [due ? `${due} due` : '', fresh ? `${fresh} new` : '', `about ${Math.max(4, Math.round(set_.size * 0.42))} minutes`].filter(Boolean).join(', '), go);
 		h.keys?.((key) => { if (key !== 'Enter') return false; go(); return true; });

@@ -270,13 +270,14 @@ const meet = (k: Maker, id: string): Task => ({
 	lines: k.plan.lines.filter((l) => l.ids.includes(id)).sort((a, b) => Number(k.plan.ready(b.ids, k.memory, k.fresh)) - Number(k.plan.ready(a.ids, k.memory, k.fresh)) || a.unit - b.unit || a.eo.length - b.eo.length).slice(0, 2)
 });
 
+/** How many new parts a sitting takes on: when much is due, less is new. */
+export const room = (due: number, w: Wish): number => (!w.fresh || due > w.size * 2.5 ? 0 : due > w.size * 1.5 ? 1 : due > w.size * 0.75 ? Math.ceil(w.fresh / 2) : due < 4 ? w.fresh + 1 : w.fresh);
+
 /** Today's sitting: what is due, a few new parts met and brought back three times, sentences, and one to say. */
 export function sitting(k: Maker, wish: Wish): Task[] {
 	const { plan, memory: m, today } = k;
 	const due = plan.due(m, today), unit = wish.unit ?? plan.current(m);
-	// when much is due, less is new
-	const room = !wish.fresh ? 0 : due.length > wish.size * 1.5 ? 1 : due.length > wish.size * 0.75 ? Math.ceil(wish.fresh / 2) : due.length < 4 ? wish.fresh + 1 : wish.fresh;
-	const fresh = plan.stages[unit].ids.filter((id) => !m[id]).slice(0, room);
+	const fresh = plan.stages[unit].ids.filter((id) => !m[id]).slice(0, room(due.length, wish));
 	const reviews: Task[] = [], left = new Set(due);
 	const most = Math.max(4, wish.size - fresh.length * 3 - 2);
 	for (const id of due) {

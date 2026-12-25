@@ -209,8 +209,8 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		label(g, x, y, c);
 	}
 
-	/** On a phone what is tapped stands low, by the thumb; on a tall page it follows on. */
-	const low = (g: Grid, y: number, rows: number, bottom: number) => (g.rows > 40 ? y : Math.max(y, bottom - 1 - rows));
+	/** On a phone what is tapped stands low, by the thumb; on a wide page it follows on. */
+	const low = (g: Grid, y: number, rows: number, bottom: number) => (g.rows > 40 && g.cols >= 60 ? y : Math.max(y, bottom - 1 - rows));
 	const tileRows = (texts: string[], w: number) => { let at = 0, rows = 2; for (const t_ of texts) { const n = t_.length + 2; if (at + n > w) { at = 0; rows += 2; } at += n + 1; } return rows; };
 
 	/** Tiles to tap, in rows; those taken are left as gaps. Returns the row after them. */
