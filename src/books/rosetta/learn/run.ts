@@ -11,6 +11,7 @@ import { corner } from '../../../shell/kit.ts';
 import { hush, say } from '../speak.ts';
 import { MicError, record, SAYS, type Take } from '../mic.ts';
 import * as A from './anatomy.ts';
+import type { Harang } from '../harang/page.ts';
 import { wordsOf } from './morph.ts';
 import type { Mark } from './check.ts';
 import { isAffix, isEnding, learnt, NO_DAY, tally, type Day, type Line, type Memory, type Plan } from './plan.ts';
@@ -38,6 +39,8 @@ export interface Run {
 	draft: string;
 	/** A word tapped, to see how it is built. */
 	look: string;
+	/** A word asked in Harang alone has been shown in Latin too. */
+	latin?: boolean;
 	/** Parts looked up before answering: known only with help. */
 	peeked: Set<string>;
 	tally: Day;
@@ -71,7 +74,10 @@ const ASKS: Record<T.Kind, string> = {
 };
 const TYPED = (t: T.Task) => t.kind === 'word' || t.kind === 'hear' || (t.kind === 'gap' && !t.options) || (t.kind === 'form' && !t.options) || (t.kind === 'table' && t.typed) || ((t.kind === 'write' || t.kind === 'read') && !t.tiles);
 
-export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper: Keeper) {
+/** What Harang adds to a lesson: nothing at all while it is off (../harang/page.ts). */
+export type Lettering = Pick<Harang, 'strip' | 'part' | 'alone' | 'large'>;
+
+export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper: Keeper, hg: Lettering) {
 	const lex = plan.lex, t = lex.t;
 	const speak = (text: string, slow = false) => void say(t.lang, text, slow);
 
@@ -92,7 +98,9 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		r.result = T.mark(plan, task, gave);
 		r.shown = Date.now();
 		r.look = '';
-		const marks = r.result.marks.filter((m) => plan.home.has(m.id)).map((m) => (m.ok && r.peeked.has(m.id) ? { ...m, ok: false } : m));
+		// asked in Harang alone and lost: that may be the new letters, so no part of the word is counted against him
+		const unread = task.kind === 'choose' && task.to === 'en' && !r.latin && !r.result.ok && hg.alone(task.word);
+		const marks = unread ? [] : r.result.marks.filter((m) => plan.home.has(m.id)).map((m) => (m.ok && r.peeked.has(m.id) ? { ...m, ok: false } : m));
 		settle(r, marks, r.result.ok);
 		if (!r.result.ok) { const e = T.easier(r.maker, task); if (e) r.tasks.splice(Math.min(r.tasks.length, r.at + 4), 0, e); }
 		if (keeper.sound() && task.kind !== 'say' && task.kind !== 'hear') speak(T.answerOf(task));
@@ -136,6 +144,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		r.result = null;
 		r.picked = [];
 		r.draft = r.look = '';
+		r.latin = false;
 		r.peeked = new Set();
 		r.marked = null;
 		r.voice = quiet();
@@ -301,6 +310,8 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 				label(g, x, y, w0);
 				g.hit({ x, y, w: w0.length * kk, h: kk }, () => speak(task.words[0]?.w ?? id.slice(2).replace(/-/g, '')));
 				y += kk + 1;
+				const under = hg.part(g, x, y, w, y + 5, id, w0);
+				if (under > y) y = under + 1;
 				for (const l of wrap(lex.says(id), Math.floor(w / 2)).slice(0, 2)) { const p = pic(g); big(p, x * CW, y * CH, l, 2); p.ink(s.ink); label(g, x, y, l); y += 2; }
 				const more = lex.note(id) || (id[0] === 'e' ? t.says[id.slice(2)]?.line : '');
 				if (more) { y++; for (const l of wrap(more, w).slice(0, 4)) g.text(x, y++, l, s.dim); }
@@ -329,7 +340,13 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 				return;
 			}
 			case 'choose': {
-				if (task.to === 'en') { y = A.grand(g, lex, x, y + 1, w, task.word, 3); g.hit({ x, y: y - 3, w, h: 3 }, () => speak(task.word)); }
+				if (task.to === 'en' && !r.latin && hg.alone(task.word)) {
+					const from = y + 1;
+					y = hg.large(g, x, from, w, from + 9, task.word);
+					g.hit({ x, y: from, w, h: y - from }, () => speak(task.word));
+					k.tap(g, h, x, y, 'Show Latin', () => { r.latin = true; });
+					y += 1;
+				} else if (task.to === 'en') { y = A.grand(g, lex, x, y + 1, w, task.word, 3); g.hit({ x, y: y - 3, w, h: 3 }, () => speak(task.word)); y = hg.strip(g, x, y, w, y + 5, task.word); }
 				else y = prompt(g, x, y + 1, w, task.ask);
 				options(y + 2, task.options);
 				return;
@@ -445,6 +462,9 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			}
 			case 'read': {
 				y = A.sentence(g, lex, x, y + 1, w, task.line.eo, (v) => { r.look = r.look === v ? '' : v; if (r.look) for (const p of lex.read(v).pieces) if (p.k !== 'end') r.peeked.add(p.id); }, r.look);
+				// (above the tiles, or clear of the keyboard)
+				const under = hg.strip(g, x, y + 1, w, task.tiles ? bottom - tileRows(task.tiles, w) - 10 : 15, task.line.eo);
+				if (under > y + 1) y = under;
 				if (r.look) y = A.meanings(g, s, lex, x + 1, y + 1, w - 1, r.look);
 				else if (y < 10) g.text(x, y + 1, 'Tap a word you need help with.', s.dim);
 				y = Math.max(y + 1, 10);
@@ -516,6 +536,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 	/** A line to say: its beat, the model, a take of one's own, and the two one after the other. */
 	function aloud(g: Grid, h: Host, v: Voice, line: Line, x: number, y: number, w: number, bottom: number, _done: () => void) {
 		y = A.sentence(g, lex, x, y + 1, w, line.eo);
+		y = hg.strip(g, x, y, w, bottom - 14, line.eo);
 		for (const l of wrap(line.en, w)) g.text(x, y++, l, s.dim);
 		y++;
 		// the beat: every syllable, the stressed one in capitals and in the accent
@@ -586,6 +607,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		const eo = task.kind === 'write' && res.best ? res.best : T.answerOf(task), single = !eo.includes(' ');
 		if (single) { y = A.grand(g, lex, x, y + (words ? 1 : 0), w, eo, 2) + 1; }
 		else y = A.sentence(g, lex, x, y, w, eo, (v) => { r.look = r.look === v ? '' : v; speak(v); }, r.look);
+		y = hg.strip(g, x, y, w, bottom - 9, eo);
 		const en = task.kind === 'read' ? res.best : task.kind === 'write' || task.kind === 'gap' ? task.line.en : task.kind === 'form' ? `${task.who ? `${task.who.en}, ` : ''}${task.cue}: ${task.en}` : 'en' in task ? task.en : task.kind === 'choose' ? (task.to === 'en' ? task.right : task.ask) : lex.gloss(eo);
 		const tag = 'tags' in task && task.tags.length ? ` (${task.tags.join(', ')})` : '';
 		for (const l of wrap(en + tag, w).slice(0, 3)) g.text(x, y++, l, s.ink);

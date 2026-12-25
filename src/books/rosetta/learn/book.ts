@@ -18,6 +18,8 @@ import { fromCards, isAffix, NO_DAY, type Plan, state, streak, type Day, type Me
 import { begin, quiet, runner, type Keeper, type Run } from './run.ts';
 import * as T from './task.ts';
 import { reader } from './reader.ts';
+import { harang } from '../harang/page.ts';
+import { settings as harangSettings, setSettings as setHarang } from '../harang/learn.ts';
 import type { Tale } from '../eo/tales/types.ts';
 
 const COL = 'rosetta';
@@ -82,7 +84,11 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		sound: () => settings().sound,
 		told: (id, n) => host.store.put(COL, `${lang}:told`, { ...told(), [id]: Math.max(n, told()[id] ?? 0) })
 	};
-	const runs = runner(s, k, plan, keeper);
+	/** Harang, his own letters, beside the course (off until turned on). */
+	const hg = harang(s, k, plan, keeper);
+	let inHarang = false;
+	const toHarang = (tab: 'Drill' | 'Word' | 'Setup', word = '') => { hg.show(tab, word); inHarang = true; room = 'Today'; setting = false; part = ''; };
+	const runs = runner(s, k, plan, keeper, hg);
 
 	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: !!heard(lang), mic: canRecord() }, fresh: new Set(), used: new Map(), told: told() });
 
@@ -234,8 +240,9 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		}
 		if (newer && wide) y = legend(x, y, w);
 		const older = frame.older?.(h);
+		const lettering = hg.on() ? [{ label: 'Harang', tap: () => toHarang('Drill') }] : [];
 		const fy = Math.max(wide ? y + 1 : lower, Math.min(y + 1, bottom - 1));
-		if (fy <= bottom) k.row(g, h, { x, y: Math.min(fy, bottom - 1), w, h: 2 }, [{ label: 'Settings', tap: () => { setting = true; } }, ...(older ? [older] : [])]);
+		if (fy <= bottom) k.row(g, h, { x, y: Math.min(fy, bottom - 1), w, h: 2 }, [{ label: 'Settings', tap: () => { setting = true; } }, ...lettering, ...(older ? [older] : [])]);
 	}
 
 	function options(g: Grid, h: Host, x: number, y: number, w: number) {
@@ -246,6 +253,9 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		row('Say answers aloud', [['Yes', { sound: true }, now.sound], ['No', { sound: false }, !now.sound]]);
 		for (const l of wrap(`Voice: ${voiceNote(lang)}${/voice$/.test(voiceNote(lang)) ? '.' : ''}${!heard(lang) ? ' Add a Polish voice in the device settings: it reads Esperanto well.' : ''}`, w)) g.text(x, y++, l, s.dim);
 		y++;
+		const lettering = harangSettings(h.store).on;
+		g.text(x, y++, 'Harang letters (experiment)', s.ink);
+		y = k.row(g, h, { x, y, w, h: 2 }, [{ label: 'Off', on: !lettering, tap: () => setHarang(h.store, { on: false }) }, { label: 'On', on: lettering, tap: () => setHarang(h.store, { on: true }) }, { label: 'Set up', tap: () => toHarang('Setup') }]) + 1;
 		k.tap(g, h, x, y, 'Done', () => { setting = false; }, true);
 	}
 
@@ -378,7 +388,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	function explained(g: Grid, h: Host, r: Rect, look: string) {
 		const ws = wordsOf(look);
 		let y = r.y + 1;
-		if (h.typing() === null) { k.tap(g, h, r.x, y, 'Hear', () => speak(look)); y += 3; }
+		if (h.typing() === null) { const end = k.tap(g, h, r.x, y, 'Hear', () => speak(look)); if (hg.on() && ws.length === 1) k.tap(g, h, end + 1, y, 'In Harang', () => toHarang('Word', ws[0])); y += 3; }
 		if (ws.length === 1) {
 			const read = lex.read(ws[0]);
 			y = A.grand(g, lex, r.x, y, r.w, read.w, 2) + 1;
@@ -410,6 +420,8 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		A.parted(g, r.x, y, art, [{ m: art, k: 'root', id, en: '', sure: true }], kk);
 		g.hit({ x: r.x, y, w: r.w, h: kk }, () => speak(own[0]?.w ?? id.slice(2)));
 		y += kk + (kk > 1 ? 1 : 0);
+		const under = hg.part(g, r.x, y, r.w, y + 5, id, art);
+		if (under > y) y = under + 1;
 		for (const l of wrap(lex.says(id), r.w)) g.text(r.x, y++, l, s.ink);
 		const note = lex.note(id) || (id[0] === 'e' ? tongue.says[id.slice(2)]?.line : '');
 		if (note) for (const l of wrap(note, r.w).slice(0, 4)) g.text(r.x, y++, l, s.dim);
@@ -483,6 +495,8 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 
 	function draw(g: Grid, h: Host) {
 		host = h;
+		hg.use(h);
+		if (!run && hg.drilling()) { hg.run(g, h, (grid, at) => frame.open(grid, at, 64, false)); return; }
 		if (run) {
 			const { x, w } = frame.open(g, h, 64, false);
 			runs.draw(g, h, run, { x, y: 0, w, h: g.rows }, () => { run = null; frame.library(h); }, () => { if (run!.done || !run!.tally.n) run = null; else run!.done = true; }, ended);
@@ -490,8 +504,9 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		}
 		if (books.open()) { books.draw(g, h); return; }
 		const wide = g.cols >= 96, { x, w, y } = frame.open(g, h, wide ? 96 : 60, true), bottom = g.rows - 5;
-		dock(g, s, x, w, g.rows, (['Today', 'Path', ...(tales.length ? (['Read'] as const) : []), 'Drill', 'Words', 'Say'] as const).map((r) => ({ label: r, on: r === room, lead: r === 'Today', tap: () => { hush(); voice.stop?.(); voice = quiet(); if (h.typing() !== null) h.finish(false); if (room === r) { unit = -1; part = chart = ''; } room = r; setting = false; } })));
-		if (room === 'Today') today(g, h, x, y, w, bottom);
+		dock(g, s, x, w, g.rows, (['Today', 'Path', ...(tales.length ? (['Read'] as const) : []), 'Drill', 'Words', 'Say'] as const).map((r) => ({ label: r, on: r === room, lead: r === 'Today', tap: () => { hush(); voice.stop?.(); voice = quiet(); if (h.typing() !== null) h.finish(false); if (room === r) { unit = -1; part = chart = ''; } room = r; setting = inHarang = false; } })));
+		if (room === 'Today' && inHarang) hg.page(g, h, x, y, w, bottom, () => { inHarang = false; });
+		else if (room === 'Today') today(g, h, x, y, w, bottom);
 		else if (room === 'Path') {
 			if (wide) { if (unit < 0) unit = plan.current(keeper.memory()); const lw = 38; units(g, h, { x, y, w: lw, h: bottom - y + 1 }); unitPage(g, h, { x: x + lw + 4, y, w: w - lw - 4, h: bottom - y + 1 }, unit); }
 			else if (unit < 0) units(g, h, { x, y, w, h: bottom - y + 1 });
@@ -503,7 +518,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	}
 
 	/** What is being asked, and an answer to it: for the screenshot script. */
-	const asking = () => { if (books.open()) return books.asking(); const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, ok: run!.result?.ok, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
+	const asking = () => { if (hg.drilling()) return hg.asking(); if (books.open()) return books.asking(); const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, ok: run!.result?.ok, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
 
-	return { draw, asking, sitting: () => !!run || books.open(), leave: () => { books.leave(); hush(); voice.stop?.(); if (run?.done) run = null; } };
+	return { draw, asking, sitting: () => !!run || books.open() || hg.drilling(), leave: () => { books.leave(); hg.leave(); hush(); voice.stop?.(); if (run?.done) run = null; } };
 }
