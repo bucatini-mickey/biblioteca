@@ -192,7 +192,7 @@ export function single(t: string, design: Design): Setting {
 }
 /** A full stop, comma, question or exclamation after a word. */
 export function stop(s: Setting, mark: string, design: Design): Setting {
-	const base = design === 'bloko' ? 11 : 7.2;
+	const base = design === 'bloko' ? 17.6 : 7.2;
 	const shapes: Record<string, Line[]> = { '.': [[[1.6, base - 0.3], [2, base + 0.3]]], ',': [[[2.2, base - 0.4], [1.2, base + 1.2]]], '?': [[[1, base - 4], [2.6, base - 4], [2.6, base - 2], [1.6, base - 2], [1.6, base - 1.4]], [[1.4, base], [1.8, base + 0.4]]], '!': [[[1.8, base - 4], [1.8, base - 1.4]], [[1.6, base], [2, base + 0.4]]] };
 	const l = shapes[mark];
 	if (!l || s.down) return s;

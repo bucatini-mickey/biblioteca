@@ -18,8 +18,8 @@ export interface Keeps { today(): string; memory(): Memory }
 /** `frame` draws the course's head for a drill in hand, as a lesson does. */
 export type Open = (g: Grid, h: Host) => { x: number; w: number };
 
-type Tab = 'Drill' | 'Letters' | 'Word' | 'Compare' | 'Setup';
-const TABS: Tab[] = ['Drill', 'Letters', 'Word', 'Compare', 'Setup'];
+type Tab = 'Learn' | 'Letters' | 'Explore' | 'Compare' | 'Setup';
+const TABS: Tab[] = ['Learn', 'Letters', 'Explore', 'Compare', 'Setup'];
 interface Sitting { tasks: L.Task[]; at: number; script: Script; picked: number[]; draft: string; gave: string; ok: boolean | null; right: number; asked: number; shown: number; done: boolean }
 
 /** Milliseconds an answer stands before Next may be tapped. */
@@ -27,7 +27,7 @@ export const PACE = { settle: 350 };
 
 export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper: Keeps) {
 	const lex = plan.lex, tongue = lex.t;
-	let tab: Tab = 'Drill', word = '', view: Design | '' = '', picked = '', sit: Sitting | null = null, host!: Host;
+	let tab: Tab = 'Learn', word = '', view: Design | '' = '', picked = '', sit: Sitting | null = null, host!: Host;
 
 	const cfg = () => L.settings(host.store);
 	const change = (c: Partial<L.Settings>) => L.setSettings(host.store, c);
@@ -67,7 +67,7 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		/** The words under a lesson's Latin, where there is room. */
 		strip(g: Grid, x: number, y: number, w: number, end: number, text: string): number {
 			const c = cfg();
-			return c.on ? write(g, x, y, w, end, text, c) : y;
+			return c.on ? write(g, x, y, w, end, text, c, [3, 2.5, 2, 1.5]) : y;
 		},
 		/** Whether this word is to be asked in Harang alone: wanted, and every letter of it introduced. */
 		alone: (w: string) => { const c = cfg(); return c.on && c.first && L.readable(host.store, plan, c, w); },
@@ -76,7 +76,7 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			const c = cfg();
 			if (!c.on) return y;
 			const m = text.replace(/-/g, ''), k_ = id.startsWith('p:') ? 'pre' : id.startsWith('s:') || id.startsWith('t:-') ? 'suf' : id.startsWith('e:') ? 'end' : 'root';
-			const st = set([{ m, k: k_, ink: A.inkOf(id) }], c), size = [3, 2.5, 2].find((q) => { const box_ = cells(st, q); return box_.w <= w && y + box_.h <= end; });
+			const st = set([{ m, k: k_, ink: A.inkOf(id) }], c), size = [4, 3, 2.5, 2].find((q) => { const box_ = cells(st, q); return box_.w <= w && y + box_.h <= end; });
 			if (!size) return y;
 			paint(g, x, y, st, c.design, size, () => A.inkOf(id));
 			tag(g, x, y, `harang:${m}`);
@@ -111,7 +111,9 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		const p = pic(g), px = x * CW + 2, py = y * CH, pw = w * CW - 4, ph = ht * CH - 2;
 		p.rect(px, py, pw, 1); p.rect(px, py + ph - 1, pw, 1); p.rect(px, py, 1, ph); p.rect(px + pw - 1, py, 1, ph);
 		p.ink(s.rule);
-		paint(g, x + 1, y, st, d, size, () => ink);
+		// (in the middle of its frame, to the pixel)
+		const dy = Math.max(0, (ph - st.h * size) / 2 - 1) / size;
+		paint(g, x + 1, y, { ...st, strokes: st.strokes.map((q) => ({ part: q.part, line: q.line.map(([a, b]): [number, number] => [a, b + dy]) })) }, d, size, () => ink);
 		if (tap) g.hit({ x, y, w, h: ht }, () => { tap(); host.redraw(); });
 		return { w, h: ht };
 	}
@@ -208,48 +210,71 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			}
 			case 'read': {
 				heading('Read it. Which word is it?');
-				shownWord(task.w, 9);
-				const top = Math.max(y + 1, bottom - task.options.length * 3);
+				// one under another where there is room for the word and four of them, else two by two
+				const two = bottom - y < 4 * 3 + 5, down = two ? 2 * 3 : 4 * 3;
+				shownWord(task.w, Math.max(2, Math.min(9, bottom - y - down - 1)));
+				const top = Math.max(y, bottom - 1 - down), half = two ? Math.floor(w / 2) : w;
 				task.options.forEach((o, i) => {
-					button(g, s, x, top + i * 3, o.padEnd(w - 2));
-					g.hit({ x, y: top + i * 3, w, h: 2 }, () => { check(o); h.redraw(); });
-					label(g, x, top + i * 3, `option:${o}`);
+					const bx = x + (two ? (i % 2) * half : 0), by = top + (two ? Math.floor(i / 2) : i) * 3;
+					button(g, s, bx, by, o.padEnd(half - (two ? 4 : 2)));
+					g.hit({ x: bx, y: by, w: half - 1, h: 2 }, () => { check(o); h.redraw(); });
+					label(g, bx, by, `option:${o}`);
 				});
+				foot([{ label: "Don't know", tap: () => check('') }]);
 				keys(task.options);
 				return;
 			}
 			case 'find': {
+				const short = g.rows < 34;
 				heading('Find this word in Harang');
-				latin(task.w, 3);
+				latin(task.w, short ? 2 : 3);
 				g.text(x, y, task.en.slice(0, w), s.dim);
-				y += 2;
-				const room = Math.floor((bottom - y + 1) / task.options.length);
-				const size = [3, 2.5, 2, 1.5, 1.2].find((q) => task.options.every((o) => { const c = cells(setting(o, sc), q); return c.w <= w - 3 && c.h < room; })) ?? 1.2;
-				task.options.forEach((o, i) => {
-					const st = setting(o, sc), ht = cells(st, size).h + 1;
-					g.text(x, y + Math.floor((ht - 1) / 2), `${i + 1}`, s.dim);
-					put(g, x + 3, y, st, o, sc, size, s.ink);
-					label(g, x, y, `option:${o}`);
-					g.hit({ x, y, w, h: ht }, () => { check(o); h.redraw(); });
-					y += ht + 1;
+				y += short ? 1 : 2;
+				// (never smaller than 1.5: below that two words can be drawn alike)
+				const sizes = [3, 2.5, 2, 1.5], n = task.options.length;
+				const fits = (across: number) => sizes.find((q) => {
+					const cs = task.options.map((o) => cells(setting(o, sc), q)), tall = Math.max(...cs.map((c) => c.h));
+					return cs.every((c) => c.w <= Math.floor(w / across) - 3) && Math.ceil(n / across) * (tall + 1) <= bottom - y;
 				});
+				const one = fits(1), across = one ? 1 : 2, size = one ?? fits(2) ?? 1.5;
+				const tall = Math.max(...task.options.map((o) => cells(setting(o, sc), size).h)), half = Math.floor(w / across);
+				task.options.forEach((o, i) => {
+					const st = setting(o, sc), ht = tall + 1, bx = x + (i % across) * half, by = y + Math.floor(i / across) * ht;
+					g.text(bx, by + Math.floor((tall - 1) / 2), `${i + 1}`, s.dim);
+					put(g, bx + 3, by, st, o, sc, size, s.ink);
+					label(g, bx, by, `option:${o}`);
+					g.hit({ x: bx, y: by, w: half - 1, h: tall }, () => { check(o); h.redraw(); });
+				});
+				foot([{ label: "Don't know", tap: () => check('') }]);
 				keys(task.options);
 				return;
 			}
 			case 'spell': {
+				const short = g.rows < 34;
+				if (short) y -= 1;
 				heading('Write it in Harang');
-				latin(task.w, 3);
+				latin(task.w, short ? 1 : 3);
 				g.text(x, y, task.en.slice(0, w), s.dim);
-				y += 2;
+				y += short ? 1 : 2;
+				// the largest tiles that leave every one of them above the buttons; failing that, fewer spare ones
+				const need = L.lettersOf(plan, task.w, sc);
+				let size = 2.5, shown = task.tiles.map((_, i) => i);
+				const layout = () => { const b = boxSize(d, size), across = Math.max(1, Math.floor((w + 1) / (b.w + 1))), lines = Math.max(1, Math.ceil(need.length / across)); return { b, across, lines, rows: lines * b.h + 1 + Math.ceil(shown.length / across) * b.h }; };
+				for (const q of [2.5, 2, 1.5]) { size = q; if (y + layout().rows <= bottom) break; }
+				while (y + layout().rows > bottom) {
+					const spare = [...shown].reverse().find((i) => !need.includes(task.tiles[i]) && !r.picked.includes(i));
+					if (spare === undefined) break;
+					shown = shown.filter((i) => i !== spare);
+				}
+				const { b, across, lines } = layout(), gap = y + layout().rows + lines + 2 <= bottom ? 1 : 0;
 				// what has been written so far: letter by letter, as it will be read
-				const b = boxSize(d, 2.5), across = Math.floor((w + 1) / (b.w + 1));
 				const made = r.picked.map((i) => task.tiles[i]);
-				made.forEach((t, i) => paint(g, x + (i % across) * (b.w + 1) + 1, y + Math.floor(i / across) * b.h, single(t, d), d, 2.5, () => s.accent));
-				rule(g, s, x, y + b.h * Math.max(1, Math.ceil(made.length / across)), w);
-				y += b.h * Math.max(1, Math.ceil(made.length / across)) + 2;
-				task.tiles.forEach((t, i) => {
-					const bx = x + (i % across) * (b.w + 1), by = y + Math.floor(i / across) * (b.h + 1);
-					box(g, bx, by, t, d, 2.5, r.picked.includes(i) ? s.rule : s.ink, r.picked.includes(i) ? null : () => r.picked.push(i));
+				made.forEach((t, i) => paint(g, x + (i % across) * (b.w + 1) + 1, y + Math.floor(i / across) * b.h, single(t, d), d, size, () => s.accent));
+				rule(g, s, x, y + b.h * lines, w);
+				y += b.h * lines + 1 + gap;
+				shown.forEach((i, n) => {
+					const t = task.tiles[i], bx = x + (n % across) * (b.w + 1), by = y + Math.floor(n / across) * (b.h + gap);
+					box(g, bx, by, t, d, size, r.picked.includes(i) ? s.rule : s.ink, r.picked.includes(i) ? null : () => r.picked.push(i));
 					if (!r.picked.includes(i)) label(g, bx, by, `tile:${t}`);
 				});
 				foot([...(r.picked.length ? [{ label: 'Check', on: true, tap: () => check(spelling(r, task)) }, { label: 'Undo', tap: () => { r.picked.pop(); } }] : []), { label: "Don't know", tap: () => check('') }]);
@@ -257,8 +282,11 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 				return;
 			}
 			case 'type': {
-				heading('Read it, then type it in Latin letters');
-				shownWord(task.w, 6);
+				const short = g.rows < 26;
+				if (short) y -= 1;
+				heading('Read it, type it in Latin');
+				shownWord(task.w, short ? 3 : 6);
+				if (short) y -= 1;
 				const live = h.typing(), text = tongue.typed(live ?? r.draft), p = pic(g);
 				p.rect(x * CW, y * CH - 6, w * CW, 1); p.rect(x * CW, (y + 1) * CH + 5, w * CW, 1); p.rect(x * CW, y * CH - 6, 1, CH + 12); p.rect((x + w) * CW - 1, y * CH - 6, 1, CH + 12);
 				p.ink(live !== null ? s.accent : s.rule);
@@ -310,10 +338,10 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 	}
 
 	/** The drill in hand, on a page of its own. */
-	function run(g: Grid, h: Host, frame: Open) {
+	function run(g: Grid, h: Host, frame: Open, library: () => void) {
 		const r = sit!, { x, w } = frame(g, h), bottom = g.rows - 3;
 		const leave = () => { if (h.typing() !== null) h.finish(false); sit = null; };
-		corner(g, s, x, 1, () => { leave(); h.go('shelf'); }, { label: r.done ? '< Back' : '< Stop', tap: () => { leave(); h.redraw(); } });
+		corner(g, s, x, 1, () => { leave(); library(); }, { label: r.done ? '< Back' : '< Stop', tap: () => { leave(); h.redraw(); } });
 		if (r.done) {
 			g.text(x, 4, 'Done', s.accent);
 			gauges(g, s, x, 5, w, [{ n: r.right, label: `of ${r.asked}`, ink: s.good }, { n: L.known(h.store, plan, r.script).length, label: 'letters met' }]);
@@ -359,7 +387,7 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		list.slice(from * per, Math.max(to, from + 1) * per).forEach((t, i) => {
 			const bx = x + (i % across) * cw, by_ = top + Math.floor(i / across) * ch, met = !!L.letter(h.store, d, t);
 			g.text(bx + 1, by_, t, t === picked ? s.accent : s.ink);
-			box(g, bx, by_ + 1, t, d, 3, met ? s.ink : s.dim, () => { picked = t; }, t === picked);
+			box(g, bx, by_ + 1, t, d, 3, met ? s.ink : s.rule, () => { picked = t; }, t === picked);
 			label(g, bx, by_ + 1, `letter:${t}`);
 		});
 		if (picked && list.includes(picked)) wrap(`${picked}: ${HINT[d](picked)}`, w).slice(0, 2).forEach((l, i) => g.text(x, bottom - 1 + i, l, s.ink));
@@ -390,8 +418,9 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		y++;
 		const downward = DESIGNS.find((d) => d.id === sc.design)!.downward;
 		const parts = partsOf(wd);
-		if (!downward) {
-			// Latin-rooted letters are read across only: each part on a row of its own, then the whole
+		const column = set(parts, sc, true), tallest = [3, 2.5, 2, 1.5, 1.2].find((q) => cells(column, q).h <= bottom - y - 3 && cells(column, q).w <= Math.floor(w / 3));
+		if (!downward || !tallest) {
+			// read across (Latin-rooted letters always; the others when a column will not fit): each part on a row of its own, then the whole
 			parts.forEach((p, i) => {
 				const st = set([p], sc), size = fit(st, w - 9, 6, [3, 2, 1.5]) ?? 1.5, c_ = cells(st, size);
 				if (y + c_.h > bottom) return;
@@ -404,7 +433,7 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 			return;
 		}
 		// down the page, Latin beside each part; and across, as a lesson shows it
-		const st = set(parts, sc, true), size = [3, 2.5, 2, 1.5, 1.2].find((q) => cells(st, q).h <= bottom - y - 3 && cells(st, q).w <= Math.floor(w / 3)) ?? 1.2;
+		const st = column, size = tallest;
 		const c_ = cells(st, size);
 		put(g, x, y, st, wd, sc, size);
 		const at = x + Math.max(c_.w + 2, 8);
@@ -439,26 +468,32 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		}
 	}
 
-	function setup(g: Grid, h: Host, x: number, y: number, w: number) {
-		const c = cfg();
-		const row = (title: string, list: [string, Partial<L.Settings>, boolean][]) => { g.text(x, y++, title, s.ink); y = k.row(g, h, { x, y, w, h: 2 }, list.map(([l, q, on]) => ({ label: l, on, tap: () => change(q) }))) + 1; };
+	function setup(g: Grid, h: Host, x: number, y: number, w: number, bottom: number) {
+		const c = cfg(), tight = bottom - y < 16;
+		/** A choice under its title; on a short wide page, beside it. */
+		const row = (title: string, list: [string, Partial<L.Settings>, boolean][]) => {
+			const beside = tight && w >= 50, at = beside ? x + 26 : x;
+			g.text(x, y, title.slice(0, beside ? 25 : w), s.ink);
+			if (!beside) y++;
+			y = k.row(g, h, { x: at, y, w: x + w - at, h: 2 }, list.map(([l, q, on]) => ({ label: l, on, tap: () => change(q) }))) + (tight ? 0 : 1);
+		};
 		row('Harang in the lessons', [['Off', { on: false }, !c.on], ['On', { on: true }, c.on]]);
 		row('Letters', DESIGNS.map((d) => [d.name, { design: d.id }, c.design === d.id]));
 		if (c.design === 'bloko') row('Common pairs (st, pr, aj)', [['Apart', { pairs: false }, !c.pairs], ['Joined', { pairs: true }, c.pairs]]);
 		row('A word to be understood', [['Both', { first: false }, !c.first], ['Harang first', { first: true }, c.first]]);
-		for (const l of wrap(`Each design keeps its own count of letters met, so switching loses nothing. Your Esperanto progress is never changed by the Harang drill.`, w)) g.text(x, y++, l, s.dim);
+		for (const l of wrap(`Each design keeps its own count of letters met, so switching loses nothing. Your Esperanto progress is never changed by the Harang drill.`, w)) { if (y > bottom) break; g.text(x, y++, l, s.dim); }
 	}
 
 	/** The Harang pages, under the course's head. `back` leads to Today. */
 	function page(g: Grid, h: Host, x: number, y: number, w: number, bottom: number, back: () => void) {
 		const on = cfg().on;
 		y = k.row(g, h, { x, y, w, h: 2 }, [{ label: '< Today', tap: () => { if (h.typing() !== null) h.finish(false); back(); } }, ...(on ? TABS : (['Setup'] as Tab[])).map((q) => ({ label: q, on: q === tab, tap: () => { if (h.typing() !== null) h.finish(false); tab = q; } }))]) + 1;
-		if (!on) { setup(g, h, x, y, w); return; }
-		if (tab === 'Drill') drillTab(g, h, x, y, w, bottom);
+		if (!on) { setup(g, h, x, y, w, bottom); return; }
+		if (tab === 'Learn') drillTab(g, h, x, y, w, bottom);
 		else if (tab === 'Letters') letters(g, h, x, y, w, bottom);
-		else if (tab === 'Word') explore(g, h, x, y, w, bottom);
+		else if (tab === 'Explore') explore(g, h, x, y, w, bottom);
 		else if (tab === 'Compare') compare(g, h, x, y, w, bottom);
-		else setup(g, h, x, y, w);
+		else setup(g, h, x, y, w, bottom);
 	}
 
 	return {
@@ -467,7 +502,7 @@ export function harang(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		use(h: Host) { host = h; },
 		page, run,
 		drilling: () => !!sit,
-		show(t: 'Drill' | 'Word' | 'Setup', w = '') { tab = t; if (w) { word = w.toLowerCase(); view = ''; } },
+		show(t: 'Learn' | 'Explore' | 'Setup', w = '') { tab = t; if (w) { word = w.toLowerCase(); view = ''; } },
 		/** Leaving the course: a finished drill is put away. */
 		leave() { if (sit?.done) sit = null; },
 		/** For the screenshot script and the tests. */

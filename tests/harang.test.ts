@@ -11,7 +11,7 @@ import { COURSE } from '../src/books/rosetta/eo/course.ts';
 import { rosettaBook } from '../src/books/rosetta/page.ts';
 import { Grid } from '../src/core/pterm.ts';
 import { find, forget } from '../src/core/widgets.ts';
-import { Store, memoryLocal } from '../src/store/store.ts';
+import { COUNTED, Store, memoryLocal, merge } from '../src/store/store.ts';
 import type { Host } from '../src/shell/book.ts';
 
 const plan = new Plan(ESPERANTO, COURSE);
@@ -98,19 +98,25 @@ async function screen(cols = 48, rows = 49) {
 
 test('harang: off until turned on, and then a whole drill can be done at phone and laptop sizes', async () => {
 	PACE.settle = 0;
-	for (const [cols, rows] of [[45, 49], [36, 36], [120, 40]]) for (const sc of EVERY) {
+	for (const [cols, rows] of [[45, 49], [36, 36], [120, 40], [80, 25], [64, 24], [36, 28]]) for (const sc of EVERY) {
 		const t = await screen(cols, rows);
+		// (with the first unit met: on the shortest pages a new device has no room for Settings at all, Harang or not)
+		t.store.putAll('rosetta', Object.fromEntries(plan.stages[0].ids.map((id) => [`eo:${id}`, [3, 5, '2026-01-09', '2026-01-20', 2, 0]])));
 		t.tap('Esperanto');
 		assert.equal(t.has('Harang'), false, 'no sign of it while off');
-		t.tap('Settings');
-		t.tap('Set up');
-		t.tap('On');
-		t.tap(DESIGNS.find((d) => d.id === sc.design)!.name);
-		if (sc.design === 'bloko') t.tap(sc.pairs ? 'Joined' : 'Apart');
-		t.tap('Drill');
-		t.tap('Drill');
-		t.tap('Today');
-		t.tap('Today');
+		// (the shortest pages have no room for Settings, Harang or not: switched on in the store there)
+		if (t.has('Settings')) {
+			t.tap('Settings');
+			t.tap('Harang letters');
+			t.tap('On');
+			t.tap(DESIGNS.find((d) => d.id === sc.design)!.name);
+			if (sc.design === 'bloko') t.tap(sc.pairs ? 'Joined' : 'Apart');
+		} else {
+			L.setSettings(t.store, { on: true, ...sc });
+			t.tap('Harang');
+		}
+		t.tap('Learn');
+		t.tap('< Today');
 		t.tap('Harang');
 		t.tap('Meet the first letters');
 		let n = 0;
@@ -118,6 +124,12 @@ test('harang: off until turned on, and then a whole drill can be done at phone a
 			const q = t.asking();
 			if (!q) break;
 			const task = q.task as L.Task;
+			// every answer that can be given is on the page, clear of the buttons at its foot
+			const wanted = 'options' in task ? task.options.map((o) => `option:${o}`) : task.kind === 'spell' ? L.lettersOf(plan, task.w, sc).map((c) => `tile:${c}`) : [];
+			for (const label of wanted) {
+				const at = find(t.draw(), label);
+				assert.ok(at && at.y + 1 < (task.kind === 'pick' || task.kind === 'name' ? rows - 1 : rows - 3) && t.g.hitAt(at.x, at.y + 1), `${sc.design} ${cols}x${rows} ${task.kind}: ${label} at ${at?.y}\n${t.g.toText()}`);
+			}
 			if (task.kind === 'meet') { t.tap('Next'); continue; }
 			if (task.kind === 'type') { t.type(task.w); t.tap('Check'); }
 			else if (task.kind === 'spell') { for (const c of L.lettersOf(plan, task.w, sc)) t.tap(`tile:${c}`); t.tap('Check'); }
@@ -127,7 +139,7 @@ test('harang: off until turned on, and then a whole drill can be done at phone a
 		}
 		assert.ok(n > 10 && n < 80, `${n} questions`);
 		t.tap('Done');
-		for (const tab of ['Letters', 'Word', 'Compare', 'Setup', 'Drill']) { t.tap(tab); assert.ok(t.g.cells.some((c) => c.ch !== ' ')); }
+		for (const tab of ['Letters', 'Explore', 'Compare', 'Setup', 'Learn']) { t.tap(tab); assert.ok(t.g.cells.some((c) => c.ch !== ' ')); }
 	}
 });
 
@@ -159,4 +171,15 @@ test('harang: a lesson word asked in Harang alone and lost costs nothing until i
 		t.tap('Next');
 	}
 	assert.equal(asked, 1, 'a word to be understood came up');
+});
+
+test('harang: a letter at the top comes round again, and a new device does not wipe a letter\'s history', async () => {
+	const store = await fresh();
+	let today = day;
+	for (let n = 0; n < 9; n++) { L.mark(store, 'vocho', 'a', true, today); today = L.letter(store, 'vocho', 'a')![1]; }
+	assert.equal(L.letter(store, 'vocho', 'a')![0], 5);
+	L.mark(store, 'vocho', 'a', true, today);
+	assert.ok(L.letter(store, 'vocho', 'a')![1] > today, 'still moves on');
+	const long = { at: 1, value: [5, '2026-02-20', 40, 3] }, begun = { at: 9, value: [0, day, 0, 0] };
+	assert.deepEqual(merge({ 'eo:harang:l:vocho:a': long }, { 'eo:harang:l:vocho:a': begun }, COUNTED.rosetta)['eo:harang:l:vocho:a'].value, long.value);
 });

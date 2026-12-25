@@ -40,7 +40,7 @@ export function mark(store: Store, design: Design, t: string, ok: boolean, today
 	const [level, due, right, wrong] = letter(store, design, t) ?? [0, today, 0, 0];
 	const up = due <= today ? Math.min(5, level + 1) : level;
 	const next = ok ? up : Math.max(0, level - 2);
-	store.put(COL, key(design, t), [next, ok && up === level ? due : later(today, GAPS[next]), right + +ok, wrong + +!ok] satisfies Letter);
+	store.put(COL, key(design, t), [next, ok && up === level && due > today ? due : later(today, GAPS[next]), right + +ok, wrong + +!ok] satisfies Letter);
 }
 
 /** The letters of a word, part by part, leaving out what has none (a hyphen, a figure, a foreign letter). */

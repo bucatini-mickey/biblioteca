@@ -19,7 +19,6 @@ import { begin, quiet, runner, type Keeper, type Run } from './run.ts';
 import * as T from './task.ts';
 import { reader } from './reader.ts';
 import { harang } from '../harang/page.ts';
-import { settings as harangSettings, setSettings as setHarang } from '../harang/learn.ts';
 import type { Tale } from '../eo/tales/types.ts';
 
 const COL = 'rosetta';
@@ -87,7 +86,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	/** Harang, his own letters, beside the course (off until turned on). */
 	const hg = harang(s, k, plan, keeper);
 	let inHarang = false;
-	const toHarang = (tab: 'Drill' | 'Word' | 'Setup', word = '') => { hg.show(tab, word); inHarang = true; room = 'Today'; setting = false; part = ''; };
+	const toHarang = (tab: 'Learn' | 'Explore' | 'Setup', word = '') => { hg.show(tab, word); inHarang = true; room = 'Today'; setting = false; part = ''; };
 	const runs = runner(s, k, plan, keeper, hg);
 
 	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: !!heard(lang), mic: canRecord() }, fresh: new Set(), used: new Map(), told: told() });
@@ -240,9 +239,10 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		}
 		if (newer && wide) y = legend(x, y, w);
 		const older = frame.older?.(h);
-		const lettering = hg.on() ? [{ label: 'Harang', tap: () => toHarang('Drill') }] : [];
+		const lettering = hg.on() ? [{ label: 'Harang', tap: () => toHarang('Learn') }] : [];
 		const fy = Math.max(wide ? y + 1 : lower, Math.min(y + 1, bottom - 1));
-		if (fy <= bottom) k.row(g, h, { x, y: Math.min(fy, bottom - 1), w, h: 2 }, [{ label: 'Settings', tap: () => { setting = true; } }, ...lettering, ...(older ? [older] : [])]);
+		// (with Harang on, the way to it is kept on the page even where there is no room to spare)
+		if (fy <= bottom || lettering.length) k.row(g, h, { x, y: Math.min(fy, bottom - 1), w, h: 2 }, [{ label: 'Settings', tap: () => { setting = true; } }, ...lettering, ...(older ? [older] : [])]);
 	}
 
 	function options(g: Grid, h: Host, x: number, y: number, w: number) {
@@ -253,10 +253,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		row('Say answers aloud', [['Yes', { sound: true }, now.sound], ['No', { sound: false }, !now.sound]]);
 		for (const l of wrap(`Voice: ${voiceNote(lang)}${/voice$/.test(voiceNote(lang)) ? '.' : ''}${!heard(lang) ? ' Add a Polish voice in the device settings: it reads Esperanto well.' : ''}`, w)) g.text(x, y++, l, s.dim);
 		y++;
-		const lettering = harangSettings(h.store).on;
-		g.text(x, y++, 'Harang letters (experiment)', s.ink);
-		y = k.row(g, h, { x, y, w, h: 2 }, [{ label: 'Off', on: !lettering, tap: () => setHarang(h.store, { on: false }) }, { label: 'On', on: lettering, tap: () => setHarang(h.store, { on: true }) }, { label: 'Set up', tap: () => toHarang('Setup') }]) + 1;
-		k.tap(g, h, x, y, 'Done', () => { setting = false; }, true);
+		k.row(g, h, { x, y, w, h: 2 }, [{ label: 'Done', on: true, tap: () => { setting = false; } }, { label: 'Harang letters', tap: () => toHarang('Setup') }]);
 	}
 
 	// ---------------------------------------------------------------- Path
@@ -388,7 +385,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	function explained(g: Grid, h: Host, r: Rect, look: string) {
 		const ws = wordsOf(look);
 		let y = r.y + 1;
-		if (h.typing() === null) { const end = k.tap(g, h, r.x, y, 'Hear', () => speak(look)); if (hg.on() && ws.length === 1) k.tap(g, h, end + 1, y, 'In Harang', () => toHarang('Word', ws[0])); y += 3; }
+		if (h.typing() === null) { const end = k.tap(g, h, r.x, y, 'Hear', () => speak(look)); if (hg.on() && ws.length === 1) k.tap(g, h, end + 1, y, 'In Harang', () => toHarang('Explore', ws[0])); y += 3; }
 		if (ws.length === 1) {
 			const read = lex.read(ws[0]);
 			y = A.grand(g, lex, r.x, y, r.w, read.w, 2) + 1;
@@ -496,7 +493,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	function draw(g: Grid, h: Host) {
 		host = h;
 		hg.use(h);
-		if (!run && hg.drilling()) { hg.run(g, h, (grid, at) => frame.open(grid, at, 64, false)); return; }
+		if (!run && hg.drilling()) { hg.run(g, h, (grid, at) => frame.open(grid, at, 64, false), () => frame.library(h)); return; }
 		if (run) {
 			const { x, w } = frame.open(g, h, 64, false);
 			runs.draw(g, h, run, { x, y: 0, w, h: g.rows }, () => { run = null; frame.library(h); }, () => { if (run!.done || !run!.tally.n) run = null; else run!.done = true; }, ended);

@@ -346,7 +346,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 					g.hit({ x, y: from, w, h: y - from }, () => speak(task.word));
 					k.tap(g, h, x, y, 'Show Latin', () => { r.latin = true; });
 					y += 1;
-				} else if (task.to === 'en') { y = A.grand(g, lex, x, y + 1, w, task.word, 3); g.hit({ x, y: y - 3, w, h: 3 }, () => speak(task.word)); y = hg.strip(g, x, y, w, y + 5, task.word); }
+				} else if (task.to === 'en') { y = A.grand(g, lex, x, y + 1, w, task.word, 3); g.hit({ x, y: y - 3, w, h: 3 }, () => speak(task.word)); y = hg.strip(g, x, y, w, y + 6, task.word); }
 				else y = prompt(g, x, y + 1, w, task.ask);
 				options(y + 2, task.options);
 				return;
@@ -607,7 +607,7 @@ export function runner(s: Dialect, k: ReturnType<typeof kit>, plan: Plan, keeper
 		const eo = task.kind === 'write' && res.best ? res.best : T.answerOf(task), single = !eo.includes(' ');
 		if (single) { y = A.grand(g, lex, x, y + (words ? 1 : 0), w, eo, 2) + 1; }
 		else y = A.sentence(g, lex, x, y, w, eo, (v) => { r.look = r.look === v ? '' : v; speak(v); }, r.look);
-		y = hg.strip(g, x, y, w, bottom - 9, eo);
+		y = hg.strip(g, x, y, w, Math.min(y + 8, bottom - 9), eo);
 		const en = task.kind === 'read' ? res.best : task.kind === 'write' || task.kind === 'gap' ? task.line.en : task.kind === 'form' ? `${task.who ? `${task.who.en}, ` : ''}${task.cue}: ${task.en}` : 'en' in task ? task.en : task.kind === 'choose' ? (task.to === 'en' ? task.right : task.ask) : lex.gloss(eo);
 		const tag = 'tags' in task && task.tags.length ? ` (${task.tags.join(', ')})` : '';
 		for (const l of wrap(en + tag, w).slice(0, 3)) g.text(x, y++, l, s.ink);

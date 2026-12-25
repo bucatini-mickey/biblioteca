@@ -28,10 +28,11 @@ export type Count = (id: string, value: unknown) => number | undefined;
 /**
  * Records that are a history and not a choice: of two copies the one with more behind it wins, not the later. (A new
  * phone, begun on before its first sync, would else put a day's work over a year's.) A learnt part is
- * [stability, difficulty, last, due, times asked, lapses]; a day's record counts its answers.
+ * [stability, difficulty, last, due, times asked, lapses]; a day's record counts its answers; a Harang letter
+ * is [level, due, times right, times wrong].
  */
 export const COUNTED: Record<string, Count> = {
-	rosetta: (id, v) => (/^\w+:[rpset]:/.test(id) && Array.isArray(v) ? (v[4] as number) : /^\w+:day:/.test(id) ? (v as { n?: number } | undefined)?.n : undefined)
+	rosetta: (id, v) => (/^\w+:[rpset]:/.test(id) && Array.isArray(v) ? (v[4] as number) : /^\w+:harang:l:/.test(id) && Array.isArray(v) ? (v[2] as number) + (v[3] as number) : /^\w+:day:/.test(id) ? (v as { n?: number } | undefined)?.n : undefined)
 };
 
 /** Join two copies record by record: the later change wins; the same instant is settled the same way on every device. */
