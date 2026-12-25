@@ -94,6 +94,8 @@ async function sitting(seen, most = 45) {
 		if (!wrong && after?.shown && q.kind !== 'apart' && !after.ok) { problems.push(`${q.kind} was called wrong: ${JSON.stringify(q.task).slice(0, 220)}`); await save(`refused-${n}`); }
 		const key = `told-${q.kind}${wrong ? '-wrong' : ''}`;
 		if (!seen.has(key)) { seen.add(key); await save(key); }
+		// (Next waits a moment, so that a double tap on Check does not skip the answer)
+		await sleep(350);
 		await tap('Next');
 	}
 	return most;
