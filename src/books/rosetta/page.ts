@@ -21,6 +21,7 @@ import { COURSE } from './eo/course.ts';
 import { ESPERANTO } from './eo/tongue.ts';
 import { Plan } from './learn/plan.ts';
 import { progress, school } from './learn/book.ts';
+import { TALES } from './eo/tales/index.ts';
 
 export type Open = (page: string) => void;
 
@@ -403,7 +404,7 @@ export function rosettaBook(): Book & { asking(): unknown } {
 		library(h) { at = ''; h.go('shelf'); },
 		older: (h) => (h.store.get<C.Lessons>('lessons', 'eo') ? { label: 'Old cards', tap: () => { at = 'esperanto-cards'; } } : null),
 		today: (h) => dayOf(h.today())
-	}));
+	}, TALES));
 
 	const morseAt = (h: Host) => h.store.get<M.Progress>('rosetta', 'morse') ?? M.fresh;
 

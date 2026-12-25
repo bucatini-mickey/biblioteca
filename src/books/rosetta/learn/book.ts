@@ -17,6 +17,8 @@ import { wordsOf } from './morph.ts';
 import { fromCards, isAffix, NO_DAY, type Plan, state, streak, type Day, type Memory } from './plan.ts';
 import { begin, quiet, runner, type Keeper, type Run } from './run.ts';
 import * as T from './task.ts';
+import { reader } from './reader.ts';
+import type { Tale } from '../eo/tales/types.ts';
 
 const COL = 'rosetta';
 export interface Settings { /** new parts in a sitting */ fresh: number; /** questions in a sitting */ size: number; sound: boolean }
@@ -54,7 +56,7 @@ export interface Frame {
 	today(h: Host): string;
 }
 
-type Room = 'Today' | 'Path' | 'Drill' | 'Words' | 'Say';
+type Room = 'Today' | 'Path' | 'Read' | 'Drill' | 'Words' | 'Say';
 const DRILLS: { id: T.Drill; name: string; what: string }[] = [
 	{ id: 'verbs', name: 'Verb endings', what: '-as -is -os -us -u -i' },
 	{ id: 'nouns', name: 'Noun endings', what: '-o -a -e, plural -j, object -n' },
@@ -63,7 +65,7 @@ const DRILLS: { id: T.Drill; name: string; what: string }[] = [
 	{ id: 'weak', name: 'Weak spots', what: 'the parts you lose most' }
 ];
 
-export function school(s: Dialect, plan: Plan, frame: Frame) {
+export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = []) {
 	const lex = plan.lex, tongue = lex.t, k = kit(s), lang = tongue.lang;
 	let room: Room = 'Today', unit = -1, part = '', run: Run | null = null, chart: '' | 'verbs' | 'table' | 'nouns' | 'affixes' = '', setting = false, leafOf: 'Read' | 'Parts' | 'Words' | 'Lines' = 'Read';
 	let sort: 'roots' | 'affixes' | 'endings' | 'table' = 'roots', asked = '', line = -1, voice = quiet();
@@ -100,6 +102,8 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 	}
 	const sit = (n?: number) => start('Today', (m) => T.sitting(m, { size: settings().size, fresh: settings().fresh, unit: n }));
 	const speak = (text: string) => void say(lang, text);
+	/** The reading room: stories and dialogues, read, heard, said and asked about. */
+	const books = reader(s, plan, tales, { k, keeper, runs, frame, practise: (title, make) => start(title, make) });
 
 	// ---------------------------------------------------------------- small drawings
 
@@ -184,6 +188,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		y += 2;
 		for (const l of wrap(st.unit.aim, lw).slice(0, 2)) g.text(x, y++, l, s.dim);
 		y++;
+		y = books.nudge(g, h, x, y, lw);
 		if (!met) {
 			for (const l of wrap('Know some already? Open Path, pick the unit you have reached, and choose Start here.', lw)) g.text(x, y++, l, s.ink);
 			y = k.tap(g, h, x, y + 1, 'Choose where to start', () => { room = 'Path'; }) && y + 4;
@@ -272,6 +277,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 		y++;
 		y = k.row(g, h, { x: r.x, y, w: r.w, h: 2 }, [
 			{ label: at.met === at.total ? 'Practise' : at.met ? 'Go on' : 'Learn', on: true, tap: () => { if (at.met === at.total) start(st.unit.title, (q) => T.trial(q, n, settings().size)); else sit(n); } },
+			...(books.of(st.unit.id) ? [{ label: 'Story', tap: () => books.take(books.of(st.unit.id)!) }] : []),
 			...(at.met < at.total ? [{ label: 'Test me', tap: () => start(st.unit.title, (q) => T.trial(q, n), n) }] : []),
 			...(before ? [{ label: 'Start here', tap: () => { carry(); keeper.keep(plan.take(Array.from({ length: n }, (_, i) => i), keeper.memory(), keeper.today())); room = 'Today'; unit = -1; } }] : [])
 		]);
@@ -482,20 +488,22 @@ export function school(s: Dialect, plan: Plan, frame: Frame) {
 			runs.draw(g, h, run, { x, y: 0, w, h: g.rows }, () => { run = null; frame.library(h); }, () => { if (run!.done || !run!.tally.n) run = null; else run!.done = true; }, ended);
 			return;
 		}
+		if (books.open()) { books.draw(g, h); return; }
 		const wide = g.cols >= 96, { x, w, y } = frame.open(g, h, wide ? 96 : 60, true), bottom = g.rows - 5;
-		dock(g, s, x, w, g.rows, (['Today', 'Path', 'Drill', 'Words', 'Say'] as const).map((r) => ({ label: r, on: r === room, lead: r === 'Today', tap: () => { hush(); voice.stop?.(); voice = quiet(); if (h.typing() !== null) h.finish(false); if (room === r) { unit = -1; part = chart = ''; } room = r; setting = false; } })));
+		dock(g, s, x, w, g.rows, (['Today', 'Path', ...(tales.length ? (['Read'] as const) : []), 'Drill', 'Words', 'Say'] as const).map((r) => ({ label: r, on: r === room, lead: r === 'Today', tap: () => { hush(); voice.stop?.(); voice = quiet(); if (h.typing() !== null) h.finish(false); if (room === r) { unit = -1; part = chart = ''; } room = r; setting = false; } })));
 		if (room === 'Today') today(g, h, x, y, w, bottom);
 		else if (room === 'Path') {
 			if (wide) { if (unit < 0) unit = plan.current(keeper.memory()); const lw = 38; units(g, h, { x, y, w: lw, h: bottom - y + 1 }); unitPage(g, h, { x: x + lw + 4, y, w: w - lw - 4, h: bottom - y + 1 }, unit); }
 			else if (unit < 0) units(g, h, { x, y, w, h: bottom - y + 1 });
 			else { k.tap(g, h, x, y, '< Units', () => { unit = -1; }); unitPage(g, h, { x, y: y + 2, w, h: bottom - y - 1 }, unit); }
-		} else if (room === 'Drill') drills(g, h, x, y, wide ? 60 : w, bottom);
+		} else if (room === 'Read') books.list(g, h, x, y, w, bottom);
+		else if (room === 'Drill') drills(g, h, x, y, wide ? 60 : w, bottom);
 		else if (room === 'Words') words(g, h, x, y, w, bottom);
 		else aloud(g, h, x, y, Math.min(w, 60), bottom);
 	}
 
 	/** What is being asked, and an answer to it: for the screenshot script. */
-	const asking = () => { const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, ok: run!.result?.ok, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
+	const asking = () => { if (books.open()) return books.asking(); const q = run && !run.done ? run.tasks[run.at] : null; return q && { kind: q.kind, shown: !!run!.result, ok: run!.result?.ok, task: q, answer: T.answerOf(q), at: run!.at, of: run!.tasks.length }; };
 
-	return { draw, asking, sitting: () => !!run, leave: () => { hush(); voice.stop?.(); if (run?.done) run = null; } };
+	return { draw, asking, sitting: () => !!run || books.open(), leave: () => { books.leave(); hush(); voice.stop?.(); if (run?.done) run = null; } };
 }
