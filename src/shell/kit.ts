@@ -36,7 +36,9 @@ export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, ite
 	rule(g, s, x, end - 3, w);
 	const y = end - 2;
 	// the room left over is shared evenly, so a long name never crowds its neighbour
-	const spare = Math.max(0, w - items.reduce((a, it) => a + it.label.length + 2, 0)) / items.length;
+	const letters = items.reduce((a, it) => a + it.label.length, 0);
+	if (letters + 2 * items.length > w) { tightDock(g, s, x, y, w, end, items, letters); return; }
+	const spare = (w - letters - 2 * items.length) / items.length;
 	let across = x;
 	items.forEach((it, i) => {
 		const n = it.label.length + 2, from = Math.round(across), at = Math.round(across + spare / 2);
@@ -48,6 +50,25 @@ export function dock(g: Grid, s: Dialect, x: number, w: number, end: number, ite
 		name(g, at, y, it.label);
 		g.hit({ x: from, y: end - 3, w: to - from, h: 3 }, it.tap);
 	});
+}
+
+/** The same where the names only just fit: a cell between them, and half a cell of colour round the one that is open. */
+function tightDock(g: Grid, s: Dialect, x: number, y: number, w: number, end: number, items: (Way & { on?: boolean; lead?: boolean })[], letters: number) {
+	const gap = (w - letters) / Math.max(1, items.length - 1);
+	let across = x;
+	for (const it of items) {
+		const at = Math.round(across), n = it.label.length;
+		if (it.on) {
+			const p = pic(g);
+			p.rect(at * CW - 4, y * CH, 4, CH);
+			p.rect((at + n) * CW, y * CH, 4, CH);
+			p.ink(s.accent);
+		}
+		g.text(at, y, it.label, it.on ? (s.dark ? 0 : 5) : it.lead ? s.accent : s.ink, it.on ? s.accent : s.ground);
+		name(g, at, y, it.label);
+		g.hit({ x: Math.round(across - gap / 2), y: end - 3, w: Math.round(n + gap), h: 3 }, it.tap);
+		across += n + gap;
+	}
 }
 
 export interface Gauge { n: string | number; label: string; ink?: number; tap?: () => void }
