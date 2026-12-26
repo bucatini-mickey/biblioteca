@@ -149,7 +149,8 @@ for (const [width, h] of sizes) {
 	await tap('x', true);
 	await tap('hund');
 	await save('part');
-	await tap('Say');
+	await tap('Talk');
+	await tap('Say a line');
 	await save('say');
 	await tap('Record yourself');
 	await sleep(1800);

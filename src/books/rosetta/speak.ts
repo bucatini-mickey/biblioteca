@@ -7,6 +7,8 @@
  * in romaji, is turned into kana so a Japanese voice reads it as Japanese.
  */
 
+import * as Clips from './clips.ts';
+
 export type Lang = 'cy' | 'es' | 'la' | 'eo' | 'ja' | 'nah' | 'ko';
 interface Way { tags: string[]; spell?: (t: string) => string; as: string }
 const NAMES: Record<Lang, string> = { cy: 'Welsh', es: 'Spanish', la: 'Latin', eo: 'Esperanto', ja: 'Japanese', nah: 'Nahuatl', ko: 'Korean' };
@@ -192,6 +194,7 @@ export function heard(lang: Lang): { way: Way; voice: Voice } | null {
 
 /** A line for under the card: which voice reads it. */
 export function voiceNote(lang: Lang): string {
+	if (Clips.hasPack(lang)) return `Recorded ${NAMES[lang]} voice`;
 	if (!synth() && !phone()) return 'This device cannot speak.';
 	const h = heard(lang);
 	if (!h) return `No ${NAMES[lang]} voice on this device yet.`;
@@ -203,10 +206,15 @@ let turn = 0;
 const ends = new Map<string, () => void>();
 
 /** Stop talking. */
-export function hush() { turn++; synth()?.cancel(); phone()?.hush(); for (const f of ends.values()) f(); ends.clear(); }
+export function hush() { turn++; Clips.stop(); synth()?.cancel(); phone()?.hush(); for (const f of ends.values()) f(); ends.clear(); }
 
-/** Say a word or phrase. Settles when it has been said, with how long that took in seconds. */
+/** Whether this text can be heard here, recorded or read. */
+export const canSay = (lang: Lang, text: string) => !!Clips.clip(lang, text) || !!heard(lang);
+
+/** Say a word or phrase (the recording of it, if there is one). Settles when it has been said, with how long that took in seconds. */
 export function say(lang: Lang, text: string, slow = false): Promise<number> {
+	const recorded = Clips.clip(lang, text);
+	if (recorded) { hush(); return Clips.play(recorded, slow ? 0.7 : 1); }
 	const h = heard(lang);
 	if (!h) return Promise.resolve(0);
 	hush();

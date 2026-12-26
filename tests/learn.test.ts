@@ -254,7 +254,7 @@ test('the course on the page: a first sitting is kept part by part, and every ro
 	assert.equal(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!)!.wait, 0);
 	b.day.now = new Date(2026, 0, 7, 9);
 	assert.ok(standing(b.h, COURSES.find((c) => c.id === 'esperanto')!)!.wait! >= 4);
-	for (const room of ['Path', 'Drill', 'Words', 'Say', 'Today']) { b.tap(room); for (const [c, r] of [[36, 28], [45, 50], [80, 25], [160, 50]]) b.draw(c, r); }
+	for (const room of ['Path', 'Drill', 'Words', 'Talk', 'Say a line', 'Today']) { b.tap(room); for (const [c, r] of [[36, 28], [45, 50], [80, 25], [160, 50]]) b.draw(c, r); }
 });
 
 test('the older cards stay, and what they taught is carried over', async () => {

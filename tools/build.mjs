@@ -1,7 +1,7 @@
 // node tools/build.mjs            the published app into dist/app
 //                                 and the owner's preview into dist/preview.html
 // esbuild comes from this folder's node_modules, or (until `npm install` is run here) is borrowed from Grimoire's.
-import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync, existsSync, cpSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,9 +21,11 @@ const js = app.outputFiles[0].text;
 const out = join(root, 'dist/app');
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'app.js'), js);
+// Rosetta's recordings (tools/make-voice.py), fetched when a course that has them is opened
+if (existsSync(join(root, 'voice'))) for (const to of [out, join(root, 'dist')]) cpSync(join(root, 'voice'), join(to, 'voice'), { recursive: true });
 writeFileSync(join(out, 'index.html'), `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://api.github.com; img-src 'self'; style-src 'unsafe-inline'; manifest-src 'self'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self' https://api.github.com; media-src blob:; img-src 'self'; style-src 'unsafe-inline'; manifest-src 'self'; worker-src 'self'">
 <meta name="theme-color" content="#17100a"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><title>Library</title></head>
 <body style="margin:0;background:#17100a"><script src="app.js"></script></body></html>
 `);
