@@ -1,7 +1,8 @@
-/** What the Library gives a book, and what a book is. A book writes cells and keeps data; nothing else. */
+/** What the Library gives a book, and what a book is. A book draws its page (in cells, or as a sheet of real type) and keeps data; nothing else. */
 import type { Grid } from '../core/pterm.ts';
 import type { Store } from '../store/store.ts';
 import type { Dialect } from '../core/widgets.ts';
+import type { Sheet } from './leaf.ts';
 
 export interface Host {
 	store: Store;
@@ -9,6 +10,8 @@ export interface Host {
 	/** Open another page: 'shelf', or a book's id. */
 	go(page: string): void;
 	redraw(): void;
+	/** Put a page of real type back to its top. */
+	top?(): void;
 	/** Take typing (call from a tap). While it is open `typing()` is what has been typed. */
 	/** `exact`: what is typed is to be left alone (no correcting of a language the keyboard does not know). */
 	ask(initial: string, done: (v: string | null) => void, exact?: boolean): void;
@@ -29,7 +32,10 @@ export interface Book {
 	title: string;
 	/** The dialect on screen now (a book may have more than one). */
 	dialect(): Dialect;
-	draw(g: Grid, host: Host): void;
+	/** The book drawn in cells... */
+	draw?(g: Grid, host: Host): void;
+	/** ...or set in real type. `wide` is a laptop's window. */
+	sheet?(host: Host, wide: boolean): Sheet;
 	/** The fewest cells it can do with on a wide screen now (columns, rows): fewer cells, larger letters. */
 	cells?(): [number, number] | null;
 }

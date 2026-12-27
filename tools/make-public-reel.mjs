@@ -41,7 +41,7 @@ for (const m of db.prepare('SELECT id, rt_min, rt_max FROM mood').all()) {
 out.recs = recs;
 const records = Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { at, value: v }]));
 
-const built = await esbuild.build({ entryPoints: ['src/public-reel.ts'], bundle: true, format: 'iife', target: 'es2022', minify: true, write: false, charset: 'utf8', absWorkingDir: root, define: { REEL: JSON.stringify(records) } });
+const built = await esbuild.build({ entryPoints: ['src/public-reel.ts'], bundle: true, format: 'iife', target: 'es2022', minify: true, write: false, charset: 'utf8', absWorkingDir: root, loader: { '.woff2': 'empty' }, define: { REEL: JSON.stringify(records) } });
 const js = built.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const dir = join(root, 'dist/reel-public');
 mkdirSync(dir, { recursive: true });

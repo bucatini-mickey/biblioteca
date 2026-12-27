@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Grid } from '../src/core/pterm.ts';
-import { find, forget } from '../src/core/widgets.ts';
+import { forget } from '../src/core/widgets.ts';
+import { all, pressed, words, type Node_ } from '../src/core/sheet.ts';
 import { Store, memoryLocal } from '../src/store/store.ts';
 import * as M from '../src/books/rosetta/morse.ts';
 import * as H from '../src/books/hours/model.ts';
@@ -9,7 +10,10 @@ import * as C from '../src/books/rosetta/cards.ts';
 import { hours } from '../src/books/hours/page.ts';
 import { forrester } from '../src/books/forrester/page.ts';
 import { rosettaBook } from '../src/books/rosetta/page.ts';
-import type { Host } from '../src/shell/book.ts';
+import { larder } from '../src/books/larder/page.ts';
+import { dispatch, type Snapshot } from '../src/books/dispatch/page.ts';
+import { notes } from '../src/books/notes/page.ts';
+import type { Book, Host } from '../src/shell/book.ts';
 
 test('morse: letters read back, and nine in ten of twenty brings another', () => {
 	for (const [letter, marks] of Object.entries(M.CODE)) assert.equal(M.decode(marks), letter);
@@ -46,18 +50,108 @@ test('cards: new words by the day, and a known word comes back later', () => {
 	assert.equal(C.waiting(words, deck, '2026-01-02')[0].id, 'w1');
 });
 
-test('the new books draw on an empty device at phone and laptop sizes', async () => {
+/** A device with nothing on it but what is put there, and a way to read and press a book's page. */
+async function device(at = new Date(2026, 11, 9, 13, 5)) {
 	const store = new Store(memoryLocal());
-	await store.open(['chores', 'sittings', 'routine', 'fungi', 'trees', 'guide', 'rosetta']);
-	const h: Host = { store, today: () => new Date(), go() {}, redraw() {}, ask() {}, typing: () => null, finish() {} };
-	for (const book of [hours(), forrester(), rosettaBook()]) {
-		for (const [cols, rows] of [[36, 36], [36, 28], [45, 50], [80, 25]]) {
-			const g = new Grid();
-			g.resize(cols, rows);
-			forget(g);
-			book.draw(g, h);
-			assert.ok(g.cells.some((c) => c.ch !== ' '), `${book.id} at ${cols} x ${rows}`);
-			if (book.id !== 'rosetta') assert.ok(find(g, '< Library'), `${book.id} has a way back at ${cols} x ${rows}`);
-		}
+	await store.open(['chores', 'sittings', 'routine', 'fungi', 'trees', 'guide', 'rosetta', 'forage', 'calendar', 'dispatch', 'dispatchout', 'notes', 'pantry', 'shopping', 'recipes']);
+	const h: Host = { store, today: () => at, go() {}, redraw() {}, ask() {}, typing: () => null, finish() {} };
+	const page = (b: Book, wide = false): Node_ => {
+		const body = b.sheet!(h, wide).body;
+		// every picture is drawn, as a screen would draw it
+		for (const n of all(body, (x) => !!x.picture)) n.picture!.draw({ set() {} });
+		return body;
+	};
+	const write = (b: Book, text: string, which = 0) => (all(page(b), (n) => n.tag === 'textarea')[which].props.onInput as (ev: unknown) => void)({ target: { value: text } });
+	return { store, h, page, write, tap: (b: Book, label: string) => pressed(page(b), label), says: (b: Book) => words(page(b)) };
+}
+
+test('the books draw on an empty device, on a phone and a laptop', async () => {
+	const d = await device();
+	for (const book of [hours(), forrester(), larder(), dispatch(), notes()]) for (const wide of [false, true]) assert.match(words(d.page(book, wide)), /Library/, `${book.id} has a way back`);
+	for (const [cols, rows] of [[36, 36], [36, 28], [45, 50], [80, 25]]) {
+		const g = new Grid(), book = rosettaBook();
+		g.resize(cols, rows);
+		forget(g);
+		book.draw!(g, d.h);
+		assert.ok(g.cells.some((c) => c.ch !== ' '), `rosetta at ${cols} x ${rows}`);
 	}
+});
+
+const snap = { weights: { alpha: 9, beta: 4 }, projects: { alpha: 'Alpha and Omega', beta: 'Beta' }, usage: { week: 40, five: 5 }, next: '2026-12-09T20:07', items: [
+	{ id: 'q1', type: 'decide', project: 'alpha', date: '1 Dec', text: 'Which way?', options: ['Left', 'Right'], default: 'Right' },
+	{ id: 'q2', type: 'decide', project: 'beta', date: '2 Dec', text: 'Go on?' }
+], tasks: [{ id: 't1', project: 'alpha', title: 'Dig', status: 'queued', model: 'small', priority: 'P2' }] } as unknown as Snapshot;
+
+test('the Dispatch: answers, put off, work queued and old work dropped', async () => {
+	const d = await device(), b = dispatch();
+	d.store.put('dispatch', 'now', snap);
+	assert.match(d.says(b), /2 things need your answer/);
+	d.tap(b, 'Decide');
+	assert.match(d.says(b), /Which way\?/);
+	// what happens if it is left is already chosen
+	d.tap(b, 'Answer, next');
+	assert.match(d.says(b), /Go on\?/);
+	d.write(b, 'Not yet');
+	d.tap(b, 'Answer');
+	assert.match(d.says(b), /Nothing waits on you/);
+	d.tap(b, '+ Add');
+	d.write(b, 'Mend the roof');
+	d.tap(b, 'Alpha');
+	d.tap(b, 'Urgent');
+	d.tap(b, 'Queue it');
+	d.tap(b, 'Tidy');
+	d.tap(b, 'Drop');
+	d.tap(b, 'Send 1 change');
+	const sent = Object.values(d.store.all<{ kind: string; item?: string; text?: string; project?: string; priority?: string; choices?: { id: string; action: string }[] }>('dispatchout'));
+	// requests made in one millisecond must not be written over each other
+	assert.equal(sent.length, 4);
+	assert.deepEqual(sent.filter((o) => o.kind === 'answer').map((o) => [o.item, o.text]).sort(), [['q1', 'Right'], ['q2', 'Not yet']]);
+	const task = sent.find((o) => o.kind === 'task')!;
+	assert.deepEqual([task.text, task.project, task.priority], ['Mend the roof', 'alpha', 'P0']);
+	assert.deepEqual(sent.find((o) => o.kind === 'tidy')!.choices!.map((c) => [c.id, c.action]), [['t1', 'drop']]);
+});
+
+test('the Horarium: several chores at once, struck, and a part of the practice', async () => {
+	const d = await device(), b = hours();
+	d.tap(b, 'Add to Vespers');
+	d.write(b, 'Sweep\n\nWash up');
+	d.tap(b, 'Add 2');
+	d.tap(b, 'Done: Sweep');
+	assert.deepEqual(H.chores(d.store, '2026-12-09').map(([, c]) => [c.what, c.hour, c.struck]), [['Sweep', 2, true], ['Wash up', 2, false]]);
+	assert.match(d.says(b), /Now, until three/);
+	d.tap(b, 'Sit');
+	d.tap(b, 'Done: Core');
+	assert.deepEqual(H.sat(d.store, '2026-12-09'), ['core']);
+	d.tap(b, 'Core');
+	assert.match(d.says(b), /1 of/);
+});
+
+test('Taccuino: a note is written, found and changed; one from the queue is changed here', async () => {
+	const d = await device(), b = notes();
+	d.store.put('dispatch', 'now', { ...snap, notes: { alpha: [{ n: 1, date: '3 Dec', text: 'From the queue' }] } });
+	d.tap(b, 'Write a note');
+	d.write(b, 'A thought');
+	d.tap(b, 'Beta');
+	d.tap(b, 'Keep it');
+	assert.match(d.says(b), /A thought/);
+	d.tap(b, 'From the queue');
+	d.tap(b, 'Edit');
+	d.write(b, 'Mended here');
+	d.tap(b, 'Keep it');
+	assert.match(d.says(b), /Mended here/);
+	assert.doesNotMatch(d.says(b), /From the queue/);
+});
+
+test('Sylva: never without its warning, and look-alikes stand on the first page', async () => {
+	const d = await device(), b = forrester();
+	d.store.put('fungi', 'chanterelle', { group: 'table', name: 'Chanterelle', latin: 'C. cibarius', months: [12], features: { underside: { text: 'Not true gills.' } }, lookalikes: [{ name: 'Webcap', level: 'deadly', how_to_tell: 'True gills.' }] });
+	d.tap(b, 'Chanterelle');
+	for (const turn of ['In the woods', 'At home']) {
+		assert.match(d.says(b), /Webcap Deadly True gills/);
+		assert.match(d.says(b), /Eat nothing on this book's word/);
+		d.tap(b, turn);
+	}
+	d.tap(b, 'Log a find');
+	d.tap(b, 'Found today');
+	assert.deepEqual(d.store.get<{ found: string[] }>('forage', 'chanterelle')!.found, ['2026-12-09']);
 });

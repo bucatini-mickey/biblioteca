@@ -14,6 +14,9 @@ import { shelf, shelfDialect, studying, studyPage, ledger, caseDialect, FLAMES, 
 import { chooseLook } from './looks.ts';
 import { corner } from './kit.ts';
 import type { Book, Host } from './book.ts';
+import { patch } from '../core/sheet.ts';
+import { BASE } from './leaf.ts';
+import { TYPE } from './type.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
 /** Volumes on the shelf that are apps of their own, and where they live. */
@@ -47,8 +50,25 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	const book = () => books.find((b) => b.id === page);
 
 	let term: TileTerm | undefined;
+	let element: HTMLElement;
 	let flame = 0;
-	const redraw = () => term?.draw();
+	// a book set in real type is a page of elements over the grid, which sleeps meanwhile
+	const sheet = document.createElement('div'), css = document.createElement('style');
+	let at = '';
+	const redraw = () => {
+		if (!term) return;
+		const b = book(), made = b?.sheet?.(host, innerWidth >= 800);
+		term.asleep = !!made;
+		element.style.display = made ? 'none' : 'block';
+		sheet.hidden = !made;
+		if (!made) { at = ''; term.draw(); return; }
+		const text = TYPE + BASE + made.css;
+		if (css.textContent !== text) css.textContent = text;
+		document.body.style.background = made.ground;
+		patch(sheet, [made.body]);
+		const here = `${page}/${made.at}`;
+		if (here !== at) { at = here; for (const p of sheet.querySelectorAll('.page')) p.scrollTop = 0; }
+	};
 	const go = (p: string) => {
 		if (term?.editing) term.endEntry(false);
 		if (only) { redraw(); return; }
@@ -61,6 +81,7 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	};
 	const host: Host = {
 		store, go, redraw,
+		top: () => { for (const p of sheet.querySelectorAll('.page')) p.scrollTop = 0; },
 		today: () => new Date(),
 		open: (url) => { if (/^https:\/\/(boxd\.it|letterboxd\.com)\//.test(url)) window.open(url, '_blank', 'noopener'); },
 		ask: (initial, done, exact) => term!.startEntry(initial, 20000, done, false, exact),
@@ -268,11 +289,13 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		const light = !connected ? 'out' : sync.state === 'offline' || sync.state === 'key' ? 'low' : 'lit';
 		if (page === 'shelf') shelf(g, go, { label: 'Keys and data', note: shut() ? 'locked' : sync.state === 'off' ? '' : SAYS[sync.state], tap: () => go('keys'), act, light }, flame);
 		else if (page === 'keys') keys(g);
-		else if (b) b.draw(g, host);
+		else if (b?.draw) b.draw(g, host);
 		else unwritten(g, page);
 	};
 
-	const element = document.body.appendChild(document.createElement('div'));
+	document.head.appendChild(css);
+	element = document.body.appendChild(document.createElement('div'));
+	document.body.appendChild(sheet).hidden = true;
 	term = new TileTerm(element, () => {
 		const dpr = devicePixelRatio || 1;
 		const wide = innerWidth >= 800;
@@ -283,7 +306,8 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 		const scale = Math.max(1, Math.min(Math.floor((innerWidth * dpr) / (across * CW)), Math.floor((innerHeight * dpr) / (down * CH))));
 		return { set: { cw: CW, ch: CH, palette: (book()?.dialect() ?? (page === 'shelf' ? shelfDialect(wide ? 76 : 0) : studying() ? caseDialect() : s)).palette }, scale };
 	}, draw);
-	term.draw();
+	redraw();
+	addEventListener('resize', () => { if (term?.asleep) redraw(); });
 
 	// the lamp's flame stirs now and then, unless the device asks for stillness or nobody is looking
 	const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -313,6 +337,13 @@ export async function start(books: Book[], seed?: (store: Store) => void, previe
 	return {
 		/** Where a word or button is on the screen, for the screenshot script. */
 		where(label: string) {
+			if (term!.asleep) {
+				const all = [...sheet.querySelectorAll('button, a, label, h1, h2')], said = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim();
+				const it = all.find((e) => said(e) === label) ?? all.find((e) => said(e).includes(label));
+				it?.scrollIntoView({ block: 'nearest' });
+				const b = it?.getBoundingClientRect();
+				return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null;
+			}
 			const at = find(term!, label);
 			return at && term!.point(at.x, at.y);
 		}

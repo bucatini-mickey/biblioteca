@@ -41,6 +41,7 @@ void start(books, (store) => {
 			{ start: at(1, '11:00'), end: at(1, '12:00'), title: 'Dentist', allDay: false }
 		] });
 	}
+	if (RECIPES) void store.absorb('recipes', RECIPES);
 	if (Object.keys(store.raw('pantry')).length) return;
 	const today = new Date();
 	[['Water the plants', 0], ['Descale the kettle', 1], ['Sort photo backup', 1], ['Book bike service', 2], ['Return books', 2]]
@@ -49,5 +50,4 @@ void start(books, (store) => {
 	for (const food of ['4 chickpeas', '3 rice', '5 eggs', '2 tins tomatoes', '3 onions', '2 flour', '1 cheese', '2 pasta']) addFood(store, food, today);
 	set(store, 'eggs', { expires: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) }, today);
 	wantFood(store, '1 tofu');
-	if (RECIPES) void store.absorb('recipes', RECIPES);
 }, true).then((app) => Object.assign(window, { library: app, rosetta: language }));

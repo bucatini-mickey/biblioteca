@@ -1,7 +1,6 @@
 /**
  * Taccuino (once the Commonplace): the notebook the queue's projects keep, after the commonplace books people kept for
- * centuries (a chapter to each subject, things copied in as they came). Laid paper, iron-gall ink, a red
- * margin ruled twice and faint blue lines under the writing.
+ * centuries. One stream of everything written, newest first, with an index tab down the edge for each chapter.
  *
  * Chapters: Harang (the script of our own), one for each project the Dispatch knows, and Loose leaves.
  * A project's notes come two ways: those already in its brief on Rosemary (copied by tools/make-dispatch.mjs,
@@ -9,14 +8,11 @@
  * queue keeps the edit here, in its place; "To the queue" sends a note to Rosemary through the Dispatch's
  * outbox, as the Dispatch's own Add note does.
  */
-import { Grid, type Rect } from '../../core/pterm.ts';
-import { Plate } from '../../core/tiles.ts';
-import { big, name, pic, wrap, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { choice, el, press, type Kid } from '../../core/sheet.ts';
+import type { Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, kit } from '../../shell/kit.ts';
+import { draft, type Sheet } from '../../shell/leaf.ts';
 import type { Snapshot } from '../dispatch/page.ts';
-import { frame } from '../scene.ts';
-import { banner } from '../banner.ts';
 
 export const LAID: Dialect = {
 	// 0 iron-gall ink, 1 sepia, 2 faded ink, 3 pale rule, 4 laid paper, 5 fresh paper, 6 margin red, 7 old red,
@@ -37,196 +33,146 @@ export function keep(h: Host, chapter: string, text: string, sent?: string) {
 	h.store.put('notes', `n${Date.now().toString(36)}`, { chapter, text, made: new Date().toISOString(), ...(sent ? { sent } : {}) } satisfies Note);
 }
 
+const CSS = `
+.notes{background:#fbfaf6;color:#22212b;--dim:#5b596b;--hd:#3b3a5a;--line:#dedbd0}
+.notes h1,.notes .text,.notes textarea,.notes .write{font-family:Newsreader,Georgia,serif}
+.notes .head{background:var(--hd);color:#f5f2ff;flex:none;padding-bottom:16px}
+.notes .head .back{color:#d5d2ea}
+.notes h1{font-size:46px;font-weight:500;line-height:1;letter-spacing:-.02em;width:100%;max-width:560px;margin:0 auto!important;padding:2px 20px 0!important}
+.notes h1.long{font-size:34px}
+.notes .find{width:calc(100% - 40px);max-width:520px;margin:12px auto 0!important;display:block;min-height:46px;padding:0 14px;border:0;border-radius:6px;background:#fffef9;color:#22212b;font-size:17px}
+.notes .book{flex:1;min-height:0;display:flex;width:100%;max-width:560px;margin:0 auto}
+.notes .in{padding:2px 20px 24px;margin:0;max-width:none}
+.notes .index{flex:none;width:46px;display:flex;flex-direction:column;gap:4px;padding:0 0 4px;overflow-y:auto;scrollbar-width:none}
+.notes .index button{flex:1 0 auto;min-height:44px;width:46px;padding:10px 0;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;border-radius:6px 0 0 6px;font-size:14px;font-weight:600;line-height:1}
+.notes .index button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hd)}
+.notes .leaf{border-bottom:1px solid var(--line)}
+.notes .leaf button{width:100%;padding:16px 0 18px}
+.notes .meta{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:600;margin-bottom:5px}
+.notes .meta span{font-weight:400;color:var(--dim);white-space:nowrap}
+.notes .text{font-size:20px;line-height:1.38;text-wrap:pretty;white-space:pre-wrap}
+.notes .leaf .text{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.notes .leaf .text.first{font-size:27px;font-weight:500;line-height:1.22}.notes .leaf .text.first.long{font-size:22px;line-height:1.3}
+.notes .dim{color:var(--dim)}.notes .small{font-size:14px}
+.notes .barwrap{flex:none;border-top:1px solid var(--line);background:#fbfaf6}
+.notes .write{flex:1;min-height:52px;border:1.5px solid var(--hd);border-radius:6px;background:#fff;color:var(--dim);font-size:20px;padding:0 16px}
+.notes .big{background:var(--hd);color:#f5f2ff;border-radius:6px}.notes .big:disabled{opacity:.45}
+.notes .line,.notes .chip{border:1px solid #8f8ca3;border-radius:6px;padding:0 14px;font-weight:500;font-size:15px;text-align:center}
+.notes .chip[aria-pressed=true]{background:var(--hd);border-color:var(--hd);color:#f5f2ff}
+.notes textarea{height:240px;padding:14px 16px;border:1.5px solid var(--hd);border-radius:6px;background:#fff;font-size:22px;line-height:1.4;margin:16px 0 20px}
+@media (min-width:800px){.notes .book{max-width:760px}.notes h1,.notes .top{max-width:760px}.notes .bar{max-width:760px}.notes .find{max-width:720px}.notes .index,.notes .index button{width:150px}.notes .index button{flex:none;writing-mode:horizontal-tb;justify-content:flex-start;padding:0 14px}.notes .in{padding-right:48px}}
+`;
+/** The index tabs' colours, taken in turn: a tab, and a name written on the page. */
+const TABS = ['#7a2f3b', '#80520f', '#2f5d62', '#4a5a86', '#6b3f73', '#a14a22', '#4b5b2f', '#5b4a3c'];
+
 export function notes(): Book {
-	const k = kit(s);
 	let chapter = '';
 	let open = '';
-	let typing: { label: string; send: (text: string) => void } | null = null;
+	/** writing: a new note, or the leaf being changed; and for which chapter */
+	let writing: { leaf: Leaf | null; chapter: string } | null = null;
+	let seek: string | null = null;
 
 	const snapOf = (h: Host) => h.store.get<Snapshot & { notes?: Record<string, { n: number; date: string; text: string }[]> }>('dispatch', 'now');
 	const mine = (h: Host) => h.store.all<Note>('notes');
 	const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+	const go = (h: Host, change: () => void) => () => { change(); h.redraw(); };
 
-	function chapters(h: Host): { id: string; title: string; sub: string }[] {
-		const snap = snapOf(h);
-		const projects = Object.keys({ ...(snap?.projects ?? {}), ...(snap?.weights ?? {}) });
-		return [
-			{ id: HARANG, title: 'Harang', sub: 'a script of our own' },
-			...projects.map((p) => ({ id: p, title: snap?.projects?.[p] ?? p, sub: '' })),
-			{ id: LOOSE, title: 'Loose leaves', sub: 'anything else' }
-		];
+	interface Chapter { id: string; title: string; tab: string; color: string }
+	function chapters(h: Host): Chapter[] {
+		const snap = snapOf(h), projects = Object.keys({ ...(snap?.projects ?? {}), ...(snap?.weights ?? {}) });
+		const all = [...projects.map((p) => ({ id: p, title: (snap?.projects?.[p] ?? p[0].toUpperCase() + p.slice(1)).split(/[,:(]/)[0].trim() })), { id: HARANG, title: 'Harang' }, { id: LOOSE, title: 'Loose leaves' }];
+		return all.map((c, i) => ({ ...c, tab: c.id === LOOSE ? 'Loose' : c.title.split(' and ')[0], color: TABS[i % TABS.length] }));
 	}
 
-	/** Every note in a chapter, newest first: the queue's, less those edited here, then those written here. */
+	/** Every note in a chapter, newest first: the queue's, less those edited here, and those written here. */
 	function leaves(h: Host, ch: string): Leaf[] {
 		const own = Object.entries(mine(h)).filter(([, n]) => n.chapter === ch);
 		const replaced = new Set(own.map(([, n]) => n.replaces).filter(Boolean));
 		const theirs = (snapOf(h)?.notes?.[ch] ?? []).map((q) => ({ key: `q:${ch}:${q.n}`, chapter: ch, text: q.text, date: q.date.split(',')[0], mine: false }));
 		const texts = new Set(theirs.map((t) => t.text.trim()));
-		return [
-			...theirs.filter((t) => !replaced.has(t.key)).reverse(),
+		const list: Leaf[] = [
 			// a note sent to the queue and since filed there is shown once, as the queue's
-			...own.filter(([, n]) => !(n.sent && texts.has(n.text.trim()))).map(([key, n]) => ({ key, chapter: ch, text: n.text, date: day(n.edited ?? n.made), mine: true, sent: n.sent }))
-				.sort((a, b) => b.key.localeCompare(a.key))
+			...own.filter(([, n]) => !(n.sent && texts.has(n.text.trim()))).map(([key, n]) => ({ key, chapter: ch, text: n.text, date: day(n.edited ?? n.made), mine: true, sent: n.sent })).sort((a, b) => b.key.localeCompare(a.key)),
+			...theirs.filter((t) => !replaced.has(t.key)).reverse()
 		];
-	}
-
-	function ask(h: Host, label: string, initial: string, done: (text: string) => void) {
-		typing = { label, send: done };
-		h.ask(initial, (v) => { const t = typing; typing = null; if (v && v.trim() && t) t.send(v.trim()); });
-	}
-
-	/** Faint blue lines under each row and the red margin, ruled before the writing goes on. */
-	function rules(g: Grid, r: Rect) {
-		const p = new Plate(g, CW, CH, { x: r.x - 3, y: r.y, w: r.w + 3, h: r.h });
-		for (let y = r.y; y < r.y + r.h; y++) for (let px = r.x * CW; px < (r.x + r.w) * CW; px += 1) if (px % 3 !== 2) p.set(px, y * CH + 15, 8);
-		const mx = (r.x - 2) * CW + 2;
-		for (let py = r.y * CH; py < (r.y + r.h) * CH; py++) { p.set(mx, py, 6); p.set(mx + 2, py, 6); }
-		p.paint();
+		return list.sort((a, b) => when(h, b) - when(h, a));
 	}
 
 	/** When a leaf was written, as a time (the queue's dates carry no year: the latest such date not ahead). */
 	function when(h: Host, l: Leaf): number {
-		const now = h.today(), d = l.date.split(',')[0].trim();
+		const now = h.today(), d = l.date.trim();
 		if (!d) return 0;
 		let t = Date.parse(`${d} ${now.getFullYear()}`);
 		if (t > now.getTime() + 864e5) t = Date.parse(`${d} ${now.getFullYear() - 1}`);
 		return Number.isNaN(t) ? 0 : t;
 	}
-	/** The chapter written in last: a wide screen opens on it, so its right page is never bare. */
-	function latest(h: Host): string {
-		let best = '', at = -1;
-		for (const c of chapters(h)) for (const l of leaves(h, c.id)) { const t = when(h, l); if (t > at) { at = t; best = c.id; } }
-		return best;
+
+	function stream(h: Host, list: Leaf[], all: Chapter[]): Kid {
+		const found = seek?.trim().toLowerCase(), shown = found ? list.filter((l) => l.text.toLowerCase().includes(found)) : list;
+		if (!shown.length) return el('p', { class: 'dim', style: 'padding:20px 0' }, found ? 'No note says that.' : chapter === HARANG ? 'A script of our own, as Esperanto is a language: rules, sketches and trials go here.' : 'Nothing written here yet.');
+		return el('ol', null, shown.map((l, i) => {
+			const c = all.find((x) => x.id === l.chapter)!;
+			return el('li', { class: 'leaf', key: l.key }, press('', go(h, () => { open = l.key; seek = null; chapter = chapter && l.chapter; }), null,
+				el('div', { class: 'meta', style: `color:${c.color}` }, c.title, el('span', null, l.date || 'No date')),
+				el('div', { class: i || found ? 'text' : l.text.length > 120 ? 'text first long' : 'text first' }, l.text)));
+		}));
 	}
 
-	function contents(g: Grid, h: Host, r: Rect) {
-		const list = chapters(h);
-		const [from, to] = k.pager(g, h, r, 'contents', list.length, 2);
-		list.slice(from, to).forEach((c, i) => {
-			const y = r.y + i * 2, all = leaves(h, c.id), n = all.length, last = all[0];
-			g.text(r.x, y, c.title.slice(0, r.w - 4), c.id === chapter ? s.accent : c.id === HARANG ? 10 : s.ink);
-			name(g, r.x, y, c.title);
-			if (n) g.text(r.x + r.w - 3, y, String(n).padStart(3), s.dim);
-			// under the title, the newest note's first words and its date; else what the chapter is for
-			if (last) {
-				const date = last.date.split(',')[0].trim(), room = r.w - 1 - (date ? date.length + 1 : 0);
-				g.text(r.x + 1, y + 1, last.text.replace(/\s+/g, ' ').slice(0, room), s.dim);
-				if (date) g.text(r.x + r.w - date.length, y + 1, date, s.dim);
-			} else if (c.sub) g.text(r.x + 1, y + 1, c.sub.slice(0, r.w - 1), s.dim);
-			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => { chapter = c.id; open = ''; k.turn('leaves'); h.redraw(); });
-		});
-	}
-
-	function leavesPage(g: Grid, h: Host, r: Rect) {
-		const c = chapters(h).find((x) => x.id === chapter);
-		if (!c) { chapter = ''; return; }
-		let y = r.y;
-		g.text(r.x, y++, c.title.slice(0, r.w), c.id === HARANG ? 10 : s.accent);
-		if (c.id === HARANG) for (const l of wrap('A script of our own, as Esperanto is a language: rules, sketches and trials go here.', r.w)) g.text(r.x, y++, l, s.dim);
-		y++;
-		k.tap(g, h, r.x, y, 'Add note', () => ask(h, `A note in ${c.title}`, '', (t) => keep(h, c.id, t)), true);
-		y += 3;
-		const all = leaves(h, c.id);
-		if (!all.length) return void g.text(r.x, y, 'Nothing written here yet.', s.dim);
-		const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-		const [from, to] = k.pager(g, h, body, 'leaves', all.length, 4);
-		all.slice(from, to).forEach((l, i) => {
-			const ly = y + i * 4;
-			g.text(r.x, ly, `${l.date || 'undated'}${l.mine ? '' : ', from the queue'}`.slice(0, r.w), s.dim);
-			wrap(l.text.replace(/\n/g, ' '), r.w).slice(0, 2).forEach((t, j) => g.text(r.x, ly + 1 + j, t, s.ink));
-			g.hit({ x: r.x, y: ly, w: r.w, h: 3 }, () => { open = l.key; k.turn('leaf'); h.redraw(); });
-		});
-	}
-
-	function leafPage(g: Grid, h: Host, r: Rect) {
-		const l = leaves(h, chapter).find((x) => x.key === open);
-		if (!l) { open = ''; return; }
-		const project = chapter !== HARANG && chapter !== LOOSE;
+	function leaf(h: Host, l: Leaf, c: Chapter): Kid[] {
 		const own = l.mine ? mine(h)[l.key] : undefined;
-		const items = [
-			{ label: 'Edit', tap: () => ask(h, 'Edit the note', l.text, (t) => {
-				if (own) h.store.put('notes', l.key, { ...own, text: t, edited: new Date().toISOString() });
-				else h.store.put('notes', `n${Date.now().toString(36)}`, { chapter, text: t, made: new Date().toISOString(), replaces: l.key } satisfies Note);
-			}) },
-			...(own ? [{ label: 'Remove', tap: () => { h.store.remove('notes', l.key); open = ''; } }] : []),
-			...(project && own && !own.sent ? [{ label: 'To the queue', tap: () => {
-				const now = new Date().toISOString();
-				h.store.put('dispatchout', `r${Date.now().toString(36)}`, { kind: 'note', project: chapter, text: own.text, created: now, status: 'new' });
-				h.store.put('notes', l.key, { ...own, sent: now });
-			} }] : [])
+		return [
+			el('div', { class: 'meta', style: `color:${c.color};padding-top:18px` }, c.title, el('span', null, `${l.date || 'No date'}${l.mine ? (own?.sent ? ', sent to the queue' : '') : ', from the queue'}`)),
+			el('p', { class: 'text' }, l.text),
+			el('div', { class: 'row', style: 'margin-top:24px' },
+				press('line', go(h, () => { writing = { leaf: l, chapter: l.chapter }; draft.set(`note-${l.key}`, draft.get(`note-${l.key}`) || l.text); }), null, 'Edit'),
+				l.chapter !== HARANG && l.chapter !== LOOSE && own && !own.sent ? press('line', go(h, () => {
+					const now = new Date().toISOString();
+					h.store.put('dispatchout', `r${Date.now().toString(36)}`, { kind: 'note', project: l.chapter, text: own.text, created: now, status: 'new' });
+					h.store.put('notes', l.key, { ...own, sent: now });
+				}), null, 'To the queue') : null,
+				own ? press('line', go(h, () => { h.store.remove('notes', l.key); open = ''; }), null, 'Remove') : null)
 		];
-		const tall = items.length > 2 && r.w < 34 ? 4 : 2;
-		k.row(g, h, { x: r.x, y: r.y + r.h - tall, w: r.w, h: tall }, items);
-		k.flow(g, h, { ...r, h: r.h - tall - 1 }, 'leaf', [
-			{ text: `${l.date || 'undated'}${l.mine ? (own?.sent ? ', sent to the queue' : '') : ', from the queue'}`, ink: s.dim },
-			...l.text.split('\n').map((text, i) => ({ text, gap: i === 0 }))
-		]);
 	}
 
-	/**
-	 * A silk ribbon marker hanging from the head of the page, its tail cut in a swallow's fork, and a hedera
-	 * (the ivy-leaf fleuron printers set between sections) after the title.
-	 */
-	function ornaments(g: Grid, leafAt: number, ribbonAt: number, rows: number) {
-		const p = new Plate(g, CW, CH);
-		const rx = ribbonAt * CW, end = rows * CH;
-		for (let py = 0; py < end; py++) for (let i = 0; i < 6; i++) {
-			const fork = py > end - 7 && Math.abs(i - 2.5) < (py - (end - 7)) * 0.5;
-			if (!fork) p.set(rx + i, py, i === 0 ? 7 : i === 5 ? 7 : py % 9 === 4 && i > 1 && i < 4 ? 7 : 6);
-		}
-		// the hedera: a heart-shaped leaf on a curled stalk
-		const lx = leafAt * CW, ly = 3 * CH + 8;
-		for (let j = -7; j <= 7; j++) for (let i = -8; i <= 8; i++) {
-			const heart = Math.pow(i / 7, 2) + Math.pow((j + 2) / 6 - Math.sqrt(Math.abs(i / 7)) * 0.6, 2) <= 1;
-			if (heart && !(i === 0 && j > -3)) p.set(lx + i, ly + j, 6);
-		}
-		for (let t = 0; t < 10; t++) p.set(lx - 9 - t * 0.8, ly + 6 - Math.sin(t / 3) * 3, 7);
-		p.paint();
+	function write(h: Host, all: Chapter[]): Sheet {
+		const w = writing!, id = w.leaf ? `note-${w.leaf.key}` : 'note', text = draft.get(id);
+		const done = () => {
+			const said = draft.get(id).trim(), l = w.leaf, own = l?.mine ? mine(h)[l.key] : undefined;
+			if (!said) return;
+			if (own) h.store.put('notes', l!.key, { ...own, text: said, edited: new Date().toISOString() });
+			else if (l) { h.store.put('notes', `n${Date.now().toString(36)}`, { chapter: l.chapter, text: said, made: new Date().toISOString(), replaces: l.key } satisfies Note); open = ''; }
+			else keep(h, w.chapter || LOOSE, said);
+			draft.set(id, '');
+			writing = null;
+			h.redraw();
+		};
+		return { css: CSS, ground: '#3b3a5a', at: 'write', body: el('div', { class: 'sheet notes', key: 'write' },
+			el('div', { class: 'head' }, el('header', { class: 'top' }, press('back', go(h, () => { if (w.leaf) draft.set(id, ''); writing = null; }), null, el('span', { class: 'chev' }), w.leaf ? 'Cancel' : 'Back')), el('h1', { class: 'long' }, w.leaf ? 'Edit the note' : 'Write a note')),
+			el('div', { class: 'page' }, el('div', { class: 'in', style: 'max-width:560px;margin:0 auto' }, el('textarea', { 'aria-label': 'The note', value: text, onInput: (ev) => { const was = !!draft.get(id).trim(), now = (ev.target as HTMLTextAreaElement).value; draft.set(id, now); if (was !== !!now.trim()) h.redraw(); } }),
+				w.leaf ? null : el('div', { class: 'row' }, all.map((c) => choice(c.id === LOOSE ? 'Loose leaf' : c.tab, (w.chapter || LOOSE) === c.id, go(h, () => { w.chapter = c.id; })))))),
+			el('div', { class: 'barwrap' }, el('div', { class: 'bar' }, press('big', done, { disabled: !text.trim() }, 'Keep it')))) };
 	}
 
-	function draw(g: Grid, h: Host) {
-		g.clear(s.ink, s.ground);
-		const wide = g.cols >= 76;
-		const w = Math.min(wide ? 92 : 52, g.cols - 6), x = Math.floor((g.cols - w) / 2) + 1;
-		const back = open ? () => { open = ''; } : chapter && !wide ? () => { chapter = ''; } : null;
-		corner(g, s, x, 1, () => { chapter = open = ''; h.go('shelf'); }, back ? { label: '< Back', tap: back } : undefined);
-		const p = pic(g);
-		big(p, x * CW, 3 * CH, 'Taccuino', 2);
-		p.ink(s.ink);
-		name(g, x, 3, 'Taccuino');
-		frame(g, { x: x - 3, y: 0, w: w + 5, h: g.rows }, s.rule);
-		// the open agenda across the head of the page, then the ribbon lying over it
-		const top = banner(g, s, 'commonplace', x - 2, 6, w + 3, g.rows >= 44 ? 3 : 2) + 1;
-		ornaments(g, x + 18, x + w - 2, wide ? g.rows - 3 : 0);
-		const bottom = g.rows - 2;
-		if (typing) {
-			g.text(x, top, typing.label, s.accent);
-			const lines = wrap(`${h.typing() ?? ''}_`, Math.min(w, 52));
-			lines.slice(-8).forEach((l, i) => g.text(x, top + 2 + i, l, s.ink));
-			const ty = top + 3 + Math.min(8, lines.length);
-			const end = k.tap(g, h, x, ty, 'Keep', () => h.finish(true), true);
-			k.tap(g, h, end + 1, ty, 'Cancel', () => h.finish(false));
-			return;
-		}
-		if (wide) {
-			// the contents always open on the left, the chapter or the note on the right
-			const left = { x, y: top, w: 30, h: bottom - top }, right = { x: x + 36, y: top, w: w - 36, h: bottom - top };
-			rules(g, { ...right, h: right.h - 1 });
-			// with nothing chosen, the chapter written in last lies open
-			if (!chapter) chapter = latest(h);
-			contents(g, h, left);
-			if (open) leafPage(g, h, right);
-			else if (chapter) leavesPage(g, h, right);
-			else g.text(right.x, right.y, 'Open a chapter.', s.dim);
-		} else {
-			const body = { x, y: top, w, h: bottom - top };
-			rules(g, { ...body, h: body.h - 1 });
-			if (open) leafPage(g, h, body);
-			else if (chapter) leavesPage(g, h, body);
-			else contents(g, h, body);
-		}
+	function page(h: Host, wide: boolean): Sheet {
+		const all = chapters(h);
+		if (writing) return write(h, all);
+		const every = all.flatMap((c) => leaves(h, c.id)).sort((a, b) => when(h, b) - when(h, a));
+		const here = all.find((c) => c.id === chapter), list = here ? every.filter((l) => l.chapter === chapter) : every, one = every.find((l) => l.key === open);
+		const back = one ? go(h, () => { open = ''; }) : null, has = new Set(every.map((l) => l.chapter));
+		const tab = (label: string, on: boolean, color: string, ink: string, tap: () => void) => press('', tap, { 'aria-pressed': on ? 'true' : 'false', style: `background:${color};color:${ink}` }, label);
+		return { css: CSS, ground: '#3b3a5a', at: [chapter, open].join('/'), body: el('div', { class: 'sheet notes', key: 'notes' },
+			el('div', { class: 'head' },
+				el('header', { class: 'top' }, press('back', back ?? (() => { chapter = open = ''; seek = null; h.go('shelf'); }), null, el('span', { class: 'chev', 'aria-hidden': 'true' }), back ? 'Back' : 'Library'),
+					one ? null : el('div', { class: 'right' }, press('', go(h, () => { seek = seek === null ? '' : null; }), null, seek === null ? 'Search' : 'Done'))),
+				el('h1', { class: here && here.title.length > 12 ? 'long' : undefined }, here ? here.title : 'Taccuino'),
+				seek !== null && !one ? el('input', { type: 'text', class: 'find', 'aria-label': 'Search the notes', placeholder: 'Words in a note', value: seek, onInput: (ev) => { seek = (ev.target as HTMLInputElement).value; h.redraw(); } }) : null),
+			el('div', { class: 'book' },
+				el('div', { class: 'page' }, el('div', { class: 'in' }, one ? leaf(h, one, all.find((c) => c.id === one.chapter)!) : stream(h, list, all))),
+				el('nav', { class: 'index', 'aria-label': 'Chapters' }, tab('All', !chapter, '#e4e1ee', '#22212b', go(h, () => { chapter = open = ''; })),
+					// on a phone only chapters with something in them; a laptop has room for all
+					all.filter((c) => wide || has.has(c.id) || c.id === HARANG || c.id === chapter).map((c) => tab(wide ? c.title : c.tab, chapter === c.id, c.color, '#fffaf5', go(h, () => { chapter = c.id; open = ''; }))))),
+			one ? null : el('div', { class: 'barwrap' }, el('div', { class: 'bar' }, press('write', go(h, () => { writing = { leaf: null, chapter }; }), null, draft.get('note') ? `${draft.get('note').slice(0, 30)}…` : 'Write a note')))) };
 	}
 
-	return { id: 'notes', title: 'Taccuino', dialect: () => s, draw };
+	return { id: 'notes', title: 'Taccuino', dialect: () => s, sheet: page };
 }

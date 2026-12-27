@@ -67,12 +67,19 @@ To draw in the Atelier: a 96x24 banner (`bubbles` is the placeholder), with the 
 
 ## In the app
 
-The books draw on a grid of pixel cells, so a look comes in as its colours and its banner; the web fonts stay on the canvas (the app keeps its own lettering).
+Five books are set in real type, as pages of elements over the grid (`src/core/sheet.ts` makes the page, `src/shell/leaf.ts` holds what they share); the pictures stay pixel art, set among the words. The typefaces are in `src/type`, all under the Open Font License, and are served with the app. The shelf, the Film Atlas and Rosetta still draw in cells.
+
+| Book | Look | Type |
+|---|---|---|
+| The Dispatch | Sumi: washi paper, one black ink, vermilion counts; a raked garden whose stones are the projects that wait most | Shippori Mincho, Inter |
+| Cellarium | Ledger: a kitchen account book, sage and copper; the jar shelf over the pantry | Fraunces, Inter |
+| Sylva | Herbarium: ruled plates on rag paper; "In the woods" a dark field card in large plain letters | IM Fell DW Pica, Crimson Pro; Schibsted Grotesk |
+| Horarium | Ordo: the present hour across the page in rubric red; Sit by night | Bodoni Moda, Inter |
+| Taccuino | Index tabs: one stream of notes, a coloured tab for each chapter | Newsreader, Inter |
 
 - Each book's palette is retuned to its look: light pages everywhere now (Cellarium, Sylva, Reel and Rosetta were dark). The Horarium's Sit leaf keeps its night.
 - `node tools/design/make-banners.mjs` writes `src/books/banners.ts` from the final looks; `src/books/banner.ts` draws one at the largest whole size that fits, dithered between the two nearest inks.
-- Where the banner goes: Dispatch (in place of the ink-wash mountains), Taccuino (in place of the marbled endpaper), Reel (Worm's Head is the home's banner until the credit under it is tapped; then the old turn of film scenes), Rosetta (the speech bubbles in place of the stone on the hall).
-- Kept as they were, because they show real data or are drawn in more detail than the banner: the Cellarium's pantry shelf, Sylva's forest floor and plates, the Horarium's windows. `dispatch/wash.ts` and `notes/marble.ts` are no longer drawn.
+- Where the banner goes: the Cellarium's pantry (the jar shelf), Reel (Worm's Head is the home's banner until the credit under it is tapped; then the old turn of film scenes), Rosetta (the speech bubbles in place of the stone on the hall).
 - One style definition: `make-banners.mjs` also writes `src/books/style.ts` (page, ink, secondary ink, accent, cloth, gilt and binding for each book). The shelf binds each of these books in its cloth (gold gilt in the case's own gold, cream and silver as they are; the Horarium's morocco with a grain), and `tests/style.test.ts` fails if a book's palette drifts from it. To change a look: edit it in the canvas generator, run `make-banners.mjs`, then match the book's palette until the test passes.
 - Grimoire, Broadside and Torpor have no final look yet, so their spines still follow the tansu's painting.
 

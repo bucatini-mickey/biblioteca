@@ -140,6 +140,8 @@ export class TileTerm extends Grid {
 	private cell = { w: 8, h: 16 };
 	private view: () => { set: TileSet; scale: number };
 	private onDraw: (g: TileTerm) => void;
+	/** While a page of real type covers the grid, the grid is not drawn. */
+	asleep = false;
 	private done: ((v: string | null) => void) | null = null;
 	/** What is being typed; `editing` says whether anything is. */
 	entry = '';
@@ -260,6 +262,7 @@ export class TileTerm extends Grid {
 	}
 
 	draw() {
+		if (this.asleep) return;
 		const { set, scale } = this.view();
 		const dpr = devicePixelRatio || 1;
 		const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);

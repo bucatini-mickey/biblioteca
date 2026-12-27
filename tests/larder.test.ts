@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, memoryLocal } from '../src/store/store.ts';
-import { Grid } from '../src/core/pterm.ts';
-import { find, forget } from '../src/core/widgets.ts';
+import { all, pressed, words } from '../src/core/sheet.ts';
 import * as M from '../src/books/larder/model.ts';
 import { larder } from '../src/books/larder/page.ts';
 import type { Host } from '../src/shell/book.ts';
@@ -54,40 +53,40 @@ test('best-before as typed', () => {
 	assert.equal(M.parseWhen('soon', today), null);
 });
 
-test('the pages, drawn and tapped with no screen', async () => {
+test('several things put away at once: read line by line first, and undone together', async () => {
 	const s = await kitchen();
-	const book = larder();
-	let typed: string | null = null, then: ((v: string | null) => void) | null = null;
-	const host: Host = {
-		store: s, today: () => today, go: () => {}, redraw: () => {},
-		ask: (v, done) => { typed = v; then = done; },
-		typing: () => typed,
-		finish: (ok) => { const v = typed; typed = null; then?.(ok ? v : null); }
-	};
-	for (const [cols, rows] of [[36, 36], [36, 28], [80, 25]]) {
-		const g = new Grid();
-		const draw = () => { g.resize(cols, rows); forget(g); book.draw(g, host); };
-		const press = (label: string) => {
-			const at = find(g, label);
-			assert.ok(at, `no "${label}" at ${cols} x ${rows}:\n${g.toText()}`);
-			g.hitAt(at.x, at.y)!();
-			draw();
-		};
-		draw();
+	M.addFood(s, '2 rice', today);
+	const text = '3 rice\n6 eggs, best before Friday\n\nout of rice';
+	const read = M.readLines(s, text, today);
+	assert.deepEqual(read.map((r) => r.name), ['Rice', 'Eggs', 'Rice']);
+	assert.match(read[1].after, /Best before Friday/);
+	assert.match(read[2].after, /none left/i);
+	assert.equal(M.pantry(s).rice.qty, 2); // reading changes nothing
+	const told = M.tellLines(s, text, today);
+	assert.equal(M.pantry(s).eggs.qty, 6);
+	assert.ok(!(M.pantry(s).rice?.qty > 0));
+	told.undo();
+	assert.equal(M.pantry(s).rice.qty, 2);
+	assert.equal(M.pantry(s).eggs, undefined);
+});
+
+test('the pages, read and pressed with no screen', async () => {
+	const s = await kitchen(), book = larder();
+	const host: Host = { store: s, today: () => today, go() {}, redraw() {}, ask() {}, typing: () => null, finish() {} };
+	for (const wide of [false, true]) {
+		const page = () => book.sheet!(host, wide).body, press = (label: string) => pressed(page(), label), says = () => words(page());
 		press('Pantry');
-		press('Tell the larder');
-		typed = '3 rice';
-		draw();
-		assert.match(g.toText(), /3 rice_/);
-		press('Save');
-		assert.match(g.toText(), /Rice/);
+		press('Add what came in');
+		(all(page(), (n) => n.tag === 'textarea')[0].props.onInput as (ev: unknown) => void)({ target: { value: '3 rice\n1 tin beans' } });
+		press('Put away 2 things');
+		assert.match(says(), /Rice/);
 		press('Cook');
-		assert.match(g.toText(), /Ready now \(1\)[\s\S]*Plain rice/);
+		assert.match(says(), /Ready now 1 Plain rice/);
 		press('Egg rice');
-		press('Shop for it');
+		press('Add to Shop');
 		assert.ok(M.shopping(s).eggs);
-		press('Shop 1');
-		press('got');
+		press('Shop');
+		press('Got Eggs');
 		assert.deepEqual(M.shopping(s), {});
 		press('Pantry');
 		press('Rice');
