@@ -10,7 +10,7 @@ import { dock, gauges, kit } from '../../../shell/kit.ts';
 import type { Store } from '../../../store/store.ts';
 import type { Deck, Lessons } from '../cards.ts';
 import { canRecord } from '../mic.ts';
-import { heard, hush, say, voiceNote } from '../speak.ts';
+import { canHear, hush, say, voiceNote } from '../speak.ts';
 import * as A from './anatomy.ts';
 import { between, later, type Mem } from './fsrs.ts';
 import { wordsOf } from './morph.ts';
@@ -86,7 +86,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 	};
 	const runs = runner(s, k, plan, keeper);
 
-	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: !!heard(lang), mic: canRecord() }, fresh: new Set(), used: new Map(), told: told() });
+	const maker = (): T.Maker => ({ plan, memory: keeper.memory(), today: keeper.today(), rng: T.seeded(Date.now()), can: { voice: canHear(lang), mic: canRecord() }, fresh: new Set(), used: new Map(), told: told() });
 
 	/** The words of the old cards count: their roots come in as already met, due when their cards were. */
 	function carry() {
@@ -252,7 +252,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		row('New parts in a sitting', [2, 4, 6, 8].map((n) => [`${n}`, { fresh: n }, now.fresh === n]));
 		row('Length', ([['Short', 12], ['Usual', 20], ['Long', 32]] as const).map(([l, n]) => [l, { size: n }, now.size === n]));
 		row('Say answers aloud', [['Yes', { sound: true }, now.sound], ['No', { sound: false }, !now.sound]]);
-		for (const l of wrap(`Voice: ${voiceNote(lang)}${/voice$/.test(voiceNote(lang)) ? '.' : ''}${!heard(lang) ? ' Add a Polish voice in the device settings: it reads Esperanto well.' : ''}`, w)) g.text(x, y++, l, s.dim);
+		for (const l of wrap(`Voice: ${voiceNote(lang)}${/voice$/.test(voiceNote(lang)) ? '.' : ''}${!canHear(lang) ? ' Add a Polish voice in the device settings: it reads Esperanto well.' : ''}`, w)) g.text(x, y++, l, s.dim);
 		y++;
 		k.tap(g, h, x, y, 'Done', () => { setting = false; }, true);
 	}
@@ -447,7 +447,7 @@ export function school(s: Dialect, plan: Plan, frame: Frame, tales: Tale[] = [])
 		if (line < list.length - 1) k.tap(g, h, x + w - 5, y, ' > ', () => move(1));
 		h.keys?.((key) => { if (key === 'ArrowLeft' && line > 0) move(-1); else if (key === 'ArrowRight' && line < list.length - 1) move(1); else if (key === 'Enter' || key === ' ') speak(l.eo); else return false; return true; });
 		runs.aloud(g, h, voice, l, x, y + 2, w, bottom - 2, () => {});
-		const note = heard(lang) ? `${voiceNote(lang)}. Your takes are not kept.` : `${voiceNote(lang)} A Polish voice reads Esperanto well: add one in the device settings.`;
+		const note = canHear(lang) ? `${voiceNote(lang)}. Your takes are not kept.` : `${voiceNote(lang)} A Polish voice reads Esperanto well: add one in the device settings.`;
 		const ls = wrap(note, w);
 		ls.forEach((q, i) => g.text(x, bottom - ls.length + 1 + i, q, s.dim));
 	}

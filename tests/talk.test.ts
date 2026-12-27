@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { Grid } from '../src/core/pterm.ts';
 import { find, forget } from '../src/core/widgets.ts';
 import { Store, memoryLocal } from '../src/store/store.ts';
@@ -68,5 +69,16 @@ for (const [cols, rows] of [[36, 36], [36, 28], [45, 50], [100, 31]]) test(`talk
 		if (find(g, 'Hangeul')) tap('Esperanto');
 		if (find(g, 'Path') && random() < 0.5) tap('Talk');
 		if (i % 60 === 59) await settle();
+	}
+});
+
+test('recordings: the list, when it is there, has every line of Talk and the files hold what it says', { skip: !existsSync('voice/eo.json') }, () => {
+	const list = JSON.parse(readFileSync('voice/eo.json', 'utf8')) as { at: Record<string, [number, number, number]> };
+	for (const s of SCENES) for (const q of s.turns) for (const [eo] of 'them' in q ? [q.them] : [q.me, ...(q.or ? [q.or.me, q.or.them] : [])]) assert.ok(list.at[keyOf(eo)], eo);
+	const files = new Map<number, Buffer>();
+	for (const [text, [n, from, size]] of Object.entries(list.at)) {
+		if (!files.has(n)) files.set(n, readFileSync(`voice/eo-${String(n).padStart(2, '0')}.bin`));
+		assert.equal(files.get(n)!.toString('latin1', from, from + 4), 'OggS', text);
+		assert.ok(size > 300 && from + size <= files.get(n)!.length, text);
 	}
 });

@@ -208,13 +208,24 @@ const ends = new Map<string, () => void>();
 /** Stop talking. */
 export function hush() { turn++; Clips.stop(); synth()?.cancel(); phone()?.hush(); for (const f of ends.values()) f(); ends.clear(); }
 
+/** Whether a language can be heard here at all: from recordings, or in some voice of the device's. */
+export const canHear = (lang: Lang) => Clips.hasPack(lang) || !!heard(lang);
 /** Whether this text can be heard here, recorded or read. */
-export const canSay = (lang: Lang, text: string) => !!Clips.clip(lang, text) || !!heard(lang);
+export const canSay = (lang: Lang, text: string) => Clips.hasClip(lang, text) || !!heard(lang);
 
 /** Say a word or phrase (the recording of it, if there is one). Settles when it has been said, with how long that took in seconds. */
 export function say(lang: Lang, text: string, slow = false): Promise<number> {
-	const recorded = Clips.clip(lang, text);
-	if (recorded) { hush(); return Clips.play(recorded, slow ? 0.7 : 1); }
+	if (Clips.hasClip(lang, text)) {
+		hush();
+		const mine = turn;
+		// (something else may have been asked for while it was on its way)
+		return Clips.clip(lang, text).then((c) => (turn !== mine ? 0 : c ? Clips.play(c, slow ? 0.7 : 1) : read(lang, text, slow)));
+	}
+	return read(lang, text, slow);
+}
+
+/** The same in the device's own voice. */
+function read(lang: Lang, text: string, slow: boolean): Promise<number> {
 	const h = heard(lang);
 	if (!h) return Promise.resolve(0);
 	hush();

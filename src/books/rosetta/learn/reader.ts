@@ -8,7 +8,7 @@ import type { Grid, Rect } from '../../../core/pterm.ts';
 import { button, name as label, pic, rule, wrap, CW, CH, type Dialect } from '../../../core/widgets.ts';
 import type { Host } from '../../../shell/book.ts';
 import { corner, dock, gauges, type kit } from '../../../shell/kit.ts';
-import { heard, hush, say, voiceNote } from '../speak.ts';
+import { canHear, hush, say, voiceNote } from '../speak.ts';
 import * as A from './anatomy.ts';
 import { WORD, wordsOf, type Piece } from './morph.ts';
 import type { Frame } from './book.ts';
@@ -56,7 +56,7 @@ export function reader(s: Dialect, plan: Plan, tales: Tale[], { k, keeper, runs,
 		 line = w === 'Read' ? -1 : 0; look = ''; over = false; manner = 'lines'; shown = false;
 		if (w === 'Check') begin();
 	}
-	function begin() { asked = questions(open!, T.seeded(Date.now()), !!heard(lang)); at = right = 0; gave = null; counted = false; look = ''; }
+	function begin() { asked = questions(open!, T.seeded(Date.now()), canHear(lang)); at = right = 0; gave = null; counted = false; look = ''; }
 	function take(t: Told) { open = t; lookedUp = new Set(); english = whole = atEnd = false; k.turn('tale'); to('Read'); }
 	function close() { quieten(); open = null; }
 
@@ -305,7 +305,7 @@ export function reader(s: Dialect, plan: Plan, tales: Tale[], { k, keeper, runs,
 		y = k.row(g, h, { x: r.x, y, w: r.w, h: 2 }, [{ label: 'Show', on: shown && !whole, tap: () => { shown = !shown; } }, { label: 'Text', on: whole, tap: () => { whole = !whole; } }, { label: 'English', on: english, tap: () => { english = !english; } }]);
 		h.keys?.((key) => { if (key === ' ') { if (on) quieten(); else play(); } else if (key === 'ArrowRight') { if (step(t, 1)) play(); } else if (key === 'ArrowLeft') { if (step(t, -1)) play(); } else if (key === 'Enter') speak(l.eo); else return false; return true; });
 		if (look && y + 4 < end) { rule(g, s, r.x, y, r.w); anatomy(g, h, { x: r.x, y: y + 1, w: r.w, h: end - y - 1 }); return; }
-		const says = over ? 'Heard to the end. Now Speak: say it after the voice.' : heard(lang) ? 'Try it with the text hidden first. Show opens this line, Text all of them.' : `${voiceNote(lang)} A Polish voice reads Esperanto well: add one in the device settings.`;
+		const says = over ? 'Heard to the end. Now Speak: say it after the voice.' : canHear(lang) ? 'Try it with the text hidden first. Show opens this line, Text all of them.' : `${voiceNote(lang)} A Polish voice reads Esperanto well: add one in the device settings.`;
 		wrap(says, r.w).forEach((q, i) => { if (y + 1 + i < end) g.text(r.x, y + 1 + i, q, over ? s.good : s.dim); });
 	}
 
