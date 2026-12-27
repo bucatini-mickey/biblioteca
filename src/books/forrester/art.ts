@@ -1,14 +1,12 @@
 /**
- * art.ts - the Forrester's drawings, all at the grid's own pixel size: the wood (a tree, its fungus and the soil
- * between), and the bark down the page edges. Study drawings made by code, to be replaced by the owner's own.
+ * art.ts - what the Forrester's drawings share (their pigments, a bold edge, a tapering limb), and its two large
+ * trees, the birch and the oak. Study drawings made by code, to be replaced by the owner's own.
  */
 import type { Easel } from '../../core/sheet.ts';
-import { Grid, type Rect } from '../../core/pterm.ts';
-import { Plate } from '../../core/tiles.ts';
-import { pic, LAMP, CW, CH, type Dialect } from '../../core/widgets.ts';
+import { LAMP } from '../../core/widgets.ts';
 
-/* lamplight, with the inks a wood needs in the places this page does not use otherwise */
-export const FOREST: Dialect = { ...LAMP, palette: LAMP.palette.map((c, i) => (i === 12 ? '#b57c1c' : i === 13 ? '#6a9138' : i === 14 ? '#df3f22' : c)) };
+/** Lamplight, with the inks a wood needs in the places the lamp does not use otherwise. */
+export const PIGMENT: readonly string[] = LAMP.palette.map((c, i) => (i === 12 ? '#b57c1c' : i === 13 ? '#6a9138' : i === 14 ? '#df3f22' : c));
 export const I = { soot: 0, shadow: 1, tan: 2, buff: 3, cream: 4, white: 5, gold: 6, orange: 7, glint: 8, deepRed: 9, leafLight: 10, leafDark: 11, goldDark: 12, leaf: 13, scarlet: 14, brown: 15 };
 
 export const noise = (a: number, b: number) => ((Math.imul(a * 374761393 + b * 668265263 + 1013, 1274126177) >>> 0) % 1000) / 1000;
@@ -20,50 +18,6 @@ export function shape(p: Easel, x0: number, y0: number, x1: number, y1: number, 
 		if (inside(x, y)) p.set(x, y, ink(x, y));
 		else if (edge >= 0 && (inside(x - 2, y) || inside(x + 2, y) || inside(x, y - 2) || inside(x, y + 2) || inside(x - 1, y - 1) || inside(x + 1, y + 1) || inside(x - 1, y + 1) || inside(x + 1, y - 1))) p.set(x, y, edge);
 	}
-}
-
-/** The fly agaric, its foot at (x, y): about 64 wide and 72 tall. */
-function agaric(p: Easel, x: number, y: number) {
-	const capY = y - 48, rx = 31, ry = 23;
-	// the bulb at the foot, ringed with scales
-	shape(p, x - 12, y - 18, x + 12, y, (i, j) => ((i - x) / 12) ** 2 + ((j - (y - 9)) / 9) ** 2 <= 1, (i, j) => (i > x + 4 ? I.buff : I.cream));
-	for (const row of [y - 15, y - 11]) for (let i = x - 10; i <= x + 10; i++) if ((i + row) % 5 < 3) p.set(i, row, I.tan);
-	shape(p, x - 7, capY, x + 7, y - 14, (i, j) => j >= capY && j <= y - 14 && Math.abs(i - x) <= 5 + ((j - capY) / 34) * 2, (i, j) => (i > x + 2 ? I.buff : (i * 7 + j * 3) % 23 === 0 ? I.buff : I.cream));
-	// gills, fanning out from the stem
-	shape(p, x - 27, capY, x + 27, capY + 7, (i, j) => j >= capY && j <= capY + 7 - ((i - x) / 27) ** 2 * 7 && Math.abs(i - x) <= 27, (i, j) => (Math.round((i - x) / (1 + (j - capY) * 0.09)) % 3 === 0 ? I.tan : I.cream));
-	// the skirt on the stem
-	shape(p, x - 12, capY + 12, x + 12, capY + 22, (i, j) => { const t = j - (capY + 12); return t >= 0 && t <= 8 + ((i + 200) % 5 < 3 ? 2 : 0) - Math.abs(i - x) * 0.15 && Math.abs(i - x) <= 6 + Math.min(t, 7) * 0.9; }, (i, j) => (i > x + 3 || (i - x + 90) % 4 === 0 ? I.buff : I.cream));
-	// the cap, lit from the upper left
-	const dome = (i: number, j: number) => j <= capY + 1 && ((i - x) / rx) ** 2 + ((j - capY) / ry) ** 2 <= 1;
-	shape(p, x - rx, capY - ry, x + rx, capY + 1, dome, (i, j) => {
-		const light = -((i - x) / rx) * 0.6 - ((j - capY) / ry) * 0.9;
-		if (light > 0.98 && (i + j) % 2 === 0) return I.glint;
-		return light < 0.12 ? I.deepRed : light < 0.3 && (i + j) % 2 === 0 ? I.deepRed : I.scarlet;
-	});
-	// warts: the torn remains of the veil, smaller towards the edge
-	for (const [dx, dy, r] of [[-17, -11, 3], [-6, -18, 3], [7, -17, 2.4], [18, -10, 2.6], [-9, -7, 2.4], [4, -9, 3.2], [-24, -4, 1.8], [14, -3, 2], [25, -4, 1.4], [-2, -3, 1.6], [-14, -2, 1.4]]) {
-		for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) {
-			if (Math.hypot(i, j * 1.3) <= r + noise(i + dx, j + dy) - 0.5 && dome(x + dx + i, capY + dy + j)) p.set(x + dx + i, capY + dy + j, j > 0 ? I.buff : I.white);
-		}
-	}
-}
-
-/** The penny bun: a brown loaf of a cap with a pale rim, pores beneath, and a white net on a stout stem. */
-function pennyBun(p: Easel, x: number, y: number) {
-	const capY = y - 40, rx = 30, ry = 21;
-	const half = (j: number) => { const t = (j - capY) / 40; return 9 + Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.75) * 9; };
-	shape(p, x - 19, capY, x + 19, y, (i, j) => j >= capY && j <= y && Math.abs(i - x) <= half(j) - Math.max(0, j - y + 5) * 1.2, (i, j) => {
-		const net = j < capY + 24 && (((i - x) + j) % 7 === 0 || (((i - x) - j) % 7 + 7) % 7 === 0);
-		return net ? I.white : i > x + 7 ? I.tan : I.buff;
-	});
-	shape(p, x - 26, capY, x + 26, capY + 8, (i, j) => j >= capY && j <= capY + 8 - ((i - x) / 26) ** 2 * 7 && Math.abs(i - x) <= 26, (i, j) => (i % 3 === 0 && j % 3 === 0 ? I.tan : (i + j) % 7 === 0 ? I.gold : I.buff));
-	const dome = (i: number, j: number) => j <= capY + 1 && ((i - x) / rx) ** 2 + ((j - capY) / ry) ** 2 <= 1;
-	shape(p, x - rx, capY - ry, x + rx, capY + 1, dome, (i, j) => {
-		if (j >= capY - 1) return I.cream;
-		const light = -((i - x) / rx) * 0.6 - ((j - capY) / ry) * 0.9;
-		if (light > 0.95 && (i + j) % 3 === 0) return I.orange;
-		return light > 0.6 ? I.tan : light > 0.4 && (i + j) % 2 === 0 ? I.tan : I.brown;
-	});
 }
 
 /** A limb from one point to another, tapering, lit along its left side. */
@@ -87,7 +41,7 @@ function leaf(p: Easel, x: number, y: number, ink: number, oak: boolean) {
 }
 
 /** A silver birch: a slim white stem to the top, dark twigs that rise and then hang. */
-function birch(p: Easel, x: number, foot: number, h: number, wide: number) {
+export function birch(p: Easel, x: number, foot: number, h: number, wide: number) {
 	const rnd = seeded(23);
 	const stem = (t: number) => x + Math.sin(t * 4.2) * 5 * t;
 	const twigs: [number, number][] = [];
@@ -125,7 +79,7 @@ function birch(p: Easel, x: number, foot: number, h: number, wide: number) {
 }
 
 /** A pedunculate oak: a short furrowed bole, great crooked limbs, a broad dome of leaf in clumps. */
-function oak(p: Easel, x: number, foot: number, h: number, wide: number) {
+export function oak(p: Easel, x: number, foot: number, h: number, wide: number) {
 	const rnd = seeded(8);
 	const tips: [number, number][] = [];
 	const grow = (x1: number, y1: number, angle: number, len: number, w: number, depth: number) => {
@@ -168,58 +122,5 @@ function oak(p: Easel, x: number, foot: number, h: number, wide: number) {
 		p.set(x - Math.floor(w / 2) - 1, y, I.shadow);
 		p.set(x + Math.floor(w / 2) + 1, y, I.shadow);
 	}
-}
-
-/** The tree, its fungus, and the soil in section with the threads that join them. */
-export function scene(g: Grid, r: Rect, kind: 'birch' | 'oak') {
-	const left = r.x * CW, right = (r.x + r.w) * CW, bottom = (r.y + r.h) * CH, top = r.y * CH;
-	const width = right - left;
-	const soil = bottom - Math.round(r.h * CH * 0.2);
-	const p = new Plate(g, CW, CH, r);
-	const tx = left + Math.round(width * (kind === 'oak' ? 0.42 : 0.36)), mx = right - 40;
-	const rnd = seeded(3);
-	// crumbs of earth and stones
-	for (let y = soil + 3; y < bottom; y += 2) for (let x = left; x < right; x += 2) if (noise(x, y) > 0.9) p.set(x, y, noise(y, x) > 0.8 ? I.tan : I.shadow);
-	for (let x = left; x < right; x++) { p.set(x, soil, I.brown); p.set(x, soil + 1, I.brown); }
-	if (kind === 'oak') oak(p, tx, soil, soil - top - 4, width * 0.8);
-	else birch(p, tx, soil, (soil - top) * 0.88, width * 0.7);
-	for (let n = 0; n < 7; n++) {
-		let x = tx, y = soil + 1;
-		const lean = (n - 3) * (kind === 'oak' ? 17 : 12);
-		for (let step = 0; step < 4; step++) {
-			const nx = x + lean * (0.5 + rnd() * 0.6), ny = Math.min(bottom - 3, y + (bottom - soil) * (0.12 + rnd() * 0.12));
-			limb(p, x, y, nx, ny, Math.max(1, (kind === 'oak' ? 7 : 4) - step * 2), Math.max(1, (kind === 'oak' ? 5 : 3) - step * 2), I.brown, I.tan, I.brown);
-			x = nx; y = ny;
-		}
-	}
-	for (let n = 0; n < 10; n++) {
-		let x = mx, y = soil + 3;
-		const ax = tx - 30 + n * 11, ay = soil + 8 + ((bottom - soil - 12) * n) / 10;
-		for (let step = 1; step <= 40; step++) {
-			const t = step / 40;
-			const nx = mx + (ax - mx) * t + (rnd() - 0.5) * 2.5, ny = soil + 3 + (ay - soil - 3) * Math.sin(t * Math.PI * 0.5) + (rnd() - 0.5) * 1.5;
-			const m = Math.ceil(Math.hypot(nx - x, ny - y));
-			for (let s = 0; s < m; s++) p.set(x + ((nx - x) * s) / m, y + ((ny - y) * s) / m, I.buff);
-			x = nx; y = ny;
-		}
-	}
-	for (let x = left + 4; x < right; x += 5) for (let k = 0; k < noise(x, 1) * 7; k++) p.set(x + (k > 3 ? 1 : 0), soil - k, k > 3 ? I.leafLight : I.leaf);
-	if (kind === 'oak') pennyBun(p, mx, soil + 2);
-	else agaric(p, mx, soil + 2);
-	p.paint();
-}
-
-/** The page's edge is the bark of the tree on it. */
-export function bark(g: Grid, x: number, kind: 'birch' | 'oak') {
-	g.fill({ x, y: 0, w: 1, h: g.rows }, ' ', 0, kind === 'birch' ? 4 : 15);
-	const p = pic(g);
-	for (let y = 0; y < g.rows * CH; y++) {
-		if (kind === 'birch') {
-			if (noise(y >> 1, x) > 0.8) p.rect(x * CW + Math.floor(noise(x, y >> 1) * 4), y, 4, 1);
-		} else {
-			for (const f of [1, 5]) p.rect(x * CW + f + Math.round(1.6 * Math.sin(y / 11 + f * 2 + x)), y, 2, 1);
-		}
-	}
-	p.ink(0);
 }
 

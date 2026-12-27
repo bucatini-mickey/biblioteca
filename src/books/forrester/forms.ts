@@ -4,7 +4,6 @@
  * nothing is to be named by holding a find against them.
  */
 import type { Easel } from '../../core/sheet.ts';
-import { Plate } from '../../core/tiles.ts';
 import { I, shape, limb, noise } from './art.ts';
 
 type Inks = [light: number, mid: number, dark: number];

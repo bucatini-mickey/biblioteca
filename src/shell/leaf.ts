@@ -13,10 +13,11 @@ export const top = (back: string, tap: () => void, ...right: Kid[]) => el('heade
 export const foot = (items: { label: string; on: boolean; n?: number; tap: () => void }[]) =>
 	el('nav', { class: 'foot', 'aria-label': 'Sections' }, items.map((it) => press('tab', it.tap, it.on ? { 'aria-current': 'page' } : null, it.label, it.n ? el('span', { class: 'n' }, it.n) : null)));
 
-/** Something typed and not yet sent, kept on this device through a closed page or a restarted app. */
+/** Something typed and not yet sent, kept on this device through a closed page or a restarted app. Where the device keeps nothing (a private window), it lasts as long as the page. */
+const typed = new Map<string, string>();
 export const draft = {
-	get(id: string): string { try { return localStorage.getItem(`draft:${id}`) ?? ''; } catch { return ''; } },
-	set(id: string, text: string) { try { if (text) localStorage.setItem(`draft:${id}`, text); else localStorage.removeItem(`draft:${id}`); } catch { /* nowhere to keep it: it lasts as long as the page */ } }
+	get(id: string): string { let was = typed.get(id); if (was === undefined) { try { was = localStorage.getItem(`draft:${id}`) ?? ''; } catch { was = ''; } typed.set(id, was); } return was; },
+	set(id: string, text: string) { typed.set(id, text); try { if (text) localStorage.setItem(`draft:${id}`, text); else localStorage.removeItem(`draft:${id}`); } catch { /* held above */ } }
 };
 
 export const BASE = `

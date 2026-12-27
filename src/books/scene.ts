@@ -65,11 +65,3 @@ export function band(g: Grid, h: Host, key: string, sc: Scene, x0: number, y: nu
 	plate.paint();
 	return rows + 1;
 }
-
-/** A band across the top of a page rect (bleeding a cell into the frame's margin each side, as the Reel's do);
- * returns the rect left under it. Short pages get none. */
-export function under(g: Grid, h: Host, key: string, sc: Scene, r: Rect, rows = r.h >= 24 ? 3 : 2): Rect {
-	if (r.h < 14) return r;
-	const used = band(g, h, key, sc, r.x * CW - 8, r.y, r.w * CW + 16, rows);
-	return { ...r, y: r.y + used, h: r.h - used };
-}

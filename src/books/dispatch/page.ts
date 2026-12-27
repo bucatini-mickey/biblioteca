@@ -208,7 +208,11 @@ export function dispatch(): Book {
 	/** the Tidy row opened to read in full */
 	let look = '';
 
-	const send = (h: Host, o: Omit<Out, 'created' | 'status'>) => h.store.put('dispatchout', `r${Date.now().toString(36)}`, { ...o, created: new Date().toISOString(), status: 'new' });
+	const send = (h: Host, o: Omit<Out, 'created' | 'status'>) => {
+		let at = Date.now();
+		while (h.store.get('dispatchout', `r${at.toString(36)}`)) at++;
+		h.store.put('dispatchout', `r${at.toString(36)}`, { ...o, created: new Date().toISOString(), status: 'new' });
+	};
 	const outs = (h: Host) => Object.entries(h.store.all<Out>('dispatchout')).filter(([key]) => key.startsWith('r')).map(([, v]) => v);
 	function rack(h: Host, snap: Snapshot): Rack {
 		const mine = h.store.get<Rack>('dispatchout', 'rack');

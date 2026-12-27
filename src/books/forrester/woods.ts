@@ -5,7 +5,6 @@
  * what it is, its trees and the fungi to look for there.
  */
 import type { Easel } from '../../core/sheet.ts';
-import { Plate } from '../../core/tiles.ts';
 import { I, shape, limb, noise } from './art.ts';
 import { fungus } from './forms.ts';
 
