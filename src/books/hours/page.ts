@@ -1,23 +1,21 @@
 /**
- * The Horarium (the Book of Hours): chores and daily practice as one book with two leaves. Work is a western scribe's leaf
- * (black ink and red rubric on vellum, the day told by its hours, three windows that fill as each hour's
- * work is done); Sit is an eastern one by night (a koan, incense that burns down as the practice is done, and
- * the practice itself: each move drawn, timed, a small bell between moves and a gong at the end of a part). On a wide screen they lie side by side; on a phone a tab turns between.
+ * The Horarium (the Book of Hours): chores and daily practice as one book, in the look "Ordo": a liturgical calendar's
+ * great thin letters, the hour that is now set across the page in rubric red. Work is the day's chores under its
+ * three hours; Day the calendar's appointments under the canonical hours; Sit, by night, a koan, incense that burns
+ * down as the practice is done, and the practice itself: each move drawn, timed, a small bell between moves and a
+ * gong at the end of a part. On a wide screen Work lies beside the other two.
  */
-import { Grid, type Rect } from '../../core/pterm.ts';
-import { Plate } from '../../core/tiles.ts';
-import { pic, blackletter, name, wrap, CW, CH } from '../../core/widgets.ts';
+import { choice, el, picture, press, type Kid, type Node_ } from '../../core/sheet.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, gauges, kit, type Block } from '../../shell/kit.ts';
+import { draft, foot, type Sheet } from '../../shell/leaf.ts';
 import type { Appt } from './ics.ts';
-import { WEST, EAST, initial, lancet, quatrefoil, cloister, incense, moveSheet, RAVEN } from './art.ts';
+import { WEST, EAST, incense, moveSheet } from './art.ts';
 import { DRAWINGS, secondsAt } from './regimen.ts';
 import { strike, wake } from './gong.ts';
 import * as M from './model.ts';
-import { band, frame } from '../scene.ts';
-import { daySky, nightHills } from './sky.ts';
 
-const HOURS = [{ name: 'Lauds', when: 'morning' }, { name: 'Sext', when: 'midday' }, { name: 'Vespers', when: 'evening' }];
+/** The three hours chores are given to; `from` is when each becomes the hour that is now. */
+const HOURS = [{ name: 'Lauds', when: 'Morning', from: 0, now: 'Now, until noon' }, { name: 'Sext', when: 'Midday', from: 12, now: 'Now, until three' }, { name: 'Vespers', when: 'Evening', from: 15, now: 'Now, until night' }];
 const KOANS = [
 	{ lines: ['A monk asked Joshu to teach him.', 'Joshu asked: Have you eaten?', 'The monk said: I have.', 'Joshu said: Then wash your bowl.'], from: 'Gateless Gate, case 7' },
 	{ lines: ['Two monks argued about a flag.', 'One said the flag was moving.', 'One said the wind was moving.', 'Eno said: Your minds are moving.'], from: 'Gateless Gate, case 29' },
@@ -27,17 +25,72 @@ const KOANS = [
 
 /** The canonical hours a clock time falls in, so the day's appointments read as a horarium. */
 const HORARIUM: [string, number][] = [['Vigils', 0], ['Lauds', 6], ['Terce', 9], ['Sext', 12], ['None', 15], ['Vespers', 18], ['Compline', 21]];
-/** Days into the moon's month, for keeping the night scene a night. */
-const moonDays = (d: Date) => Math.floor(d.getTime() / 864e5);
 const hourOf = (hhmm: string) => { const h = Number(hhmm.slice(0, 2)); return [...HORARIUM].reverse().find(([, from]) => h >= from)![0]; };
 
+const CSS = `
+.hours{background:#f4f1ea;color:#14110f;--dim:#544d45;--red:#a81e17;--line:#cbc3b4;--ground:#f4f1ea;--hot:#a81e17}
+.hours.night,.hours .night{background:#14110f;color:#efe8da;--dim:#a79f92;--line:#3d3831;--ground:#14110f;--hot:#ff8a4a}
+.hours h1,.hours h2,.hours .num{font-family:'Bodoni Moda','Bodoni MT',Georgia,serif;font-weight:400;letter-spacing:-.035em;line-height:.95}
+.hours h1{font-size:64px}.hours h1.long{font-size:46px}
+.hours h2{font-size:78px}
+.hours .now h2{font-size:clamp(80px,31vw,130px);margin-left:-4px}
+.hours .now h2.short{font-size:clamp(96px,37vw,148px)}
+.hours .now h2.long{font-size:clamp(66px,24vw,104px)}
+.hours .top,.hours .dim{color:var(--dim)}.hours .small{font-size:14px}.hours .hot{color:var(--hot)}
+.hours .in{padding-top:0}
+.hours .hour{padding:16px 0 20px}
+.hours .hour .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.hours .hour .head button{font-size:15px;font-weight:500}
+.hours .past .head{color:#5f574d}
+.hours .now{background:var(--red);color:#fff6ea;margin:0 -20px;padding:18px 20px 14px;--line:#cf6a60}
+.hours .now .between{font-size:15px;font-weight:500}
+.hours .between{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.hours .jobs{margin-top:14px}
+.hours .job{display:grid;grid-template-columns:minmax(0,1fr) 56px;border-top:1px solid var(--line);min-height:52px;font-size:18px;font-weight:500;line-height:1.3}
+.hours .job>button{padding:8px 0}
+.hours .job.done>button:first-child{text-decoration:line-through;text-decoration-thickness:1px;font-weight:400}
+.hours .tick{display:flex;align-items:center;justify-content:flex-end}
+.hours .tick::after{content:'';width:22px;height:22px;border-radius:50%;border:2px solid currentColor}
+.hours .job.done .tick::after{background:currentColor}
+.hours .job .mins{display:block;font-size:14px;font-weight:400;color:var(--dim)}
+.hours .rule{font:italic 400 17px/1.3 'Bodoni Moda',Georgia,serif;color:var(--dim);margin-top:26px}
+.hours .koan{font:400 25px/1.28 'Bodoni Moda',Georgia,serif;margin:4px 0 8px}
+.hours .foot,.hours .barwrap{background:var(--ground);border-top:1px solid var(--line)}
+.hours .foot{color:var(--dim)}.hours .tab[aria-current]{color:var(--hot)}
+.hours .big{background:var(--red);color:#fff6ea}.hours .big:disabled{opacity:.45}
+.hours .line,.hours .chip{border:1px solid currentColor;padding:0 16px;font-weight:500;font-size:16px;text-align:center}
+.hours .chip{border-color:var(--dim)}
+.hours .chip[aria-pressed=true]{background:#14110f;color:#f4f1ea;border-color:#14110f}.hours .night .chip[aria-pressed=true],.hours.night .chip[aria-pressed=true]{background:#efe8da;color:#14110f;border-color:#efe8da}
+.hours textarea{height:170px;padding:14px 16px;border:1px solid var(--dim);background:#fffdf8;font-size:20px;line-height:1.5;margin:18px 0 20px}
+.hours .burn{display:flex;justify-content:space-between;align-items:flex-end;margin:8px 0 14px}
+.hours .burn .num{font-size:132px;margin-left:-6px;display:block}
+.hours .week{display:flex;justify-content:space-between;margin:26px 0 12px;text-align:center;font-size:14px;color:var(--dim)}
+.hours .week i{display:block;width:32px;height:32px;border-radius:50%;margin:0 auto 6px;-webkit-mask:radial-gradient(circle,transparent 11px,#000 12px);mask:radial-gradient(circle,transparent 11px,#000 12px)}
+.hours .week .today{color:var(--hot);font-weight:600}
+.hours .appt{display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px;align-items:baseline;border-top:1px solid var(--line);padding:12px 0;font-size:18px;font-weight:500}
+.hours .appt .num{font-size:22px;letter-spacing:0}.hours .appt.gone{color:var(--dim);font-weight:400}
+.hours .canon{font:400 32px/1 'Bodoni Moda',Georgia,serif;margin:22px 0 10px}
+.hours .next{font-size:21px;font-weight:500;line-height:1.3;margin-top:10px}
+.hours .drawn{display:flex;justify-content:center;align-items:center;height:160px;margin:14px 0;overflow:hidden}
+.hours .breath{width:150px;height:150px;border-radius:50%;border:1px solid var(--dim);display:grid;place-items:center}
+.hours .breath i{grid-area:1/1;width:148px;height:148px;border-radius:50%;background:#efe8da;transition:transform .22s linear}
+.hours .breath b{grid-area:1/1;color:#a81e17;mix-blend-mode:normal;font-weight:600}
+.hours .clock{display:flex;align-items:baseline;gap:14px}.hours .clock .num{font-size:92px;font-variant-numeric:tabular-nums}
+.hours .gauge{height:6px;background:var(--line);margin:8px 0 18px}.hours .gauge i{display:block;height:100%;background:var(--hot)}
+.hours .cues li{padding:9px 0;border-top:1px solid var(--line);font-size:17px;line-height:1.45}
+.hours .step{flex:0 0 56px;padding:0;font-size:22px}.hours .step:disabled{opacity:.3}
+.hours.two{flex-direction:row}.hours .half{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.hours.two .now h2,.hours.two .now h2.short{font-size:132px}.hours.two .now h2.long{font-size:104px}
+`;
+
 export function hours(): Book {
-	const west = kit(WEST), east = kit(EAST);
 	let leaf: 'work' | 'day' | 'sit' = 'work';
 	/** On a wide screen the right-hand leaf: the day's appointments or the practice. */
 	let right: 'day' | 'sit' = 'sit';
 	let picked = '';
 	let adding: number | null = null;
+	/** past hours whose finished work is opened to look at */
+	let shown: number[] = [];
 	let section = '';
 	let safety = false;
 	/** The move in view, and the running clock: a few seconds to get ready, then the move; its bell is already
@@ -77,347 +130,150 @@ export function hours(): Book {
 		}, breath ? 200 : 1000);
 	}
 
-	function add(h: Host, hour: number) {
-		adding = hour;
-		picked = '';
-		h.ask('', (v) => {
-			adding = null;
-			if (v !== null) M.addChore(h.store, v, hour, h.today());
-		});
+	const go = (h: Host, change: () => void) => () => { change(); h.redraw(); };
+	const nowHour = (h: Host) => { const t = h.today().getHours(); return t >= 15 ? 2 : t >= 12 ? 1 : 0; };
+
+	function work(h: Host): Kid[] {
+		const today = M.dayOf(h.today()), all = M.chores(h.store, today), now = nowHour(h);
+		const one = all.find(([id]) => id === picked);
+		if (one) {
+			const [id, c] = one;
+			return [
+				el('h1', { class: 'long', style: 'line-height:1.05;letter-spacing:-.02em;padding-bottom:4px' }, c.what), el('p', { class: 'dim', style: 'margin:10px 0 24px' }, c.struck ? 'Done today' : 'To do'),
+				press('big', go(h, () => { M.strike(h.store, id, today); picked = ''; }), { style: 'width:100%' }, c.struck ? 'Not done after all' : 'Done'),
+				el('p', { class: 'dim', style: 'margin:26px 0 8px' }, 'Hour'), el('div', { class: 'row' }, HOURS.map((x, i) => choice(x.name, c.hour === i, go(h, () => M.change(h.store, id, { hour: i }))))),
+				el('p', { class: 'dim', style: 'margin:22px 0 8px' }, 'How often'), el('div', { class: 'row' }, choice('Once', !c.daily, go(h, () => M.change(h.store, id, { daily: false }))), choice('Every day', !!c.daily, go(h, () => M.change(h.store, id, { daily: true })))),
+				press('hot', go(h, () => { h.store.remove('chores', id); picked = ''; }), { style: 'margin-top:28px;text-decoration:underline;text-underline-offset:3px' }, 'Remove')
+			];
+		}
+		return [
+			HOURS.map((hour, i) => {
+				const mine = all.filter(([, c]) => c.hour === i), left = mine.filter(([, c]) => !c.struck).length, is = i === now, past = i < now;
+				const add = press('', go(h, () => { adding = i; }), { 'aria-label': `Add to ${hour.name}` }, '+ Add');
+				// an hour gone by with all its work done is only its name, until it is pressed
+				const folded = past && !left && mine.length > 0 && !shown.includes(i);
+				return el('section', { class: is ? 'hour now' : past ? 'hour past' : 'hour', key: hour.name },
+					is ? el('div', { class: 'between' }, hour.now, el('span', null, left ? `${left} to do` : mine.length ? 'All done' : 'Nothing to do')) : null,
+					el('div', { class: 'head' }, el('h2', { class: hour.name.length > 6 ? 'long' : hour.name.length < 5 ? 'short' : undefined }, hour.name), is ? null : folded ? press('', go(h, () => { shown = [...shown, i]; }), null, `${mine.length} of ${mine.length} done`) : add),
+					mine.length && !folded ? el('ul', { class: 'jobs' }, mine.map(([id, c]) => el('li', { class: c.struck ? 'job done' : 'job', key: id },
+						press('', go(h, () => { picked = id; }), null, c.what), press('tick', go(h, () => M.strike(h.store, id, today)), { 'aria-label': `${c.struck ? 'Not done' : 'Done'}: ${c.what}` })))) : null,
+					is ? el('div', { style: 'border-top:1px solid var(--line);margin-top:14px;font-weight:500' }, add) : !mine.length ? el('p', { class: 'dim' }, hour.when) : null);
+			}),
+			// the Rule's chapter on the day's manual work opens with this line
+			el('p', { class: 'rule' }, 'Idleness is the enemy of the soul.', el('br', null), 'Rule of Benedict, 48')
+		];
 	}
 
-	function work(g: Grid, h: Host, r: Rect) {
-		const s = WEST, { x, w } = r;
-		const today = M.dayOf(h.today());
-		const all = M.chores(h.store, today);
-		const of = (i: number) => all.filter(([, c]) => c.hour === i);
-
-		if (adding !== null) {
-			// high on the page: a phone's keyboard covers the lower half
-			let y = r.y + 1;
-			g.text(x, y, `New work for ${HOURS[adding].name}`, s.accent);
-			y += 2;
-			for (const l of wrap(`${h.typing() ?? ''}_`, w)) g.text(x, y++, l, s.ink);
-			y++;
-			const end = west.tap(g, h, x, y, 'Save', () => h.finish(true), true);
-			west.tap(g, h, end + 1, y, 'Cancel', () => h.finish(false));
-			return;
-		}
-
-		const chosen = all.find(([id]) => id === picked);
-		if (chosen) {
-			const [id, c] = chosen;
-			let y = r.y + 1;
-			for (const l of wrap(c.what, w)) g.text(x, y++, l, s.ink);
-			g.text(x, y++, `${HOURS[c.hour].name}${c.daily ? ', every day' : ''}`, s.dim);
-			y++;
-			west.row(g, h, { x, y, w, h: 6 }, [
-				{ label: c.struck ? 'Not done' : 'Done', on: true, tap: () => { M.strike(h.store, id, today); picked = ''; } },
-				{ label: 'Later hour', tap: () => M.change(h.store, id, { hour: (c.hour + 1) % 3 }) },
-				{ label: c.daily ? 'Just once' : 'Every day', tap: () => M.change(h.store, id, { daily: !c.daily }) },
-				{ label: 'Remove', tap: () => { h.store.remove('chores', id); picked = ''; } }
-			]);
-			return;
-		}
-
-		const tall = r.h >= 26;
-		let y = r.y;
-		// the windows take what room the day's work leaves
-		const needed = 3 * (tall ? 3 : 2) + Math.max(3, all.length) * (tall ? 2 : 1) + 5;
-		const rows = Math.max(6, Math.min(18, r.h - needed - 2)), each = Math.floor(w / 3);
-		const glass = new Plate(g, CW, CH);
-		const W = Math.min(64, each * CW - 10);
-		HOURS.forEach((_, i) => {
-			const left = Math.round((x + (w - each * 3) / 2 + each * i) * CW + (each * CW - W) / 2);
-			const mine = of(i);
-			// an hour with nothing to do is a window already lit
-			const share = mine.length ? mine.filter(([, c]) => c.struck).length / mine.length : 1;
-			lancet(glass, left, y * CH, W, rows * CH - 4, share, [[8, 6, 8, 7], [7, 7, 6, 4], [7, 8, 7, 4]][i], i);
-			if (i) quatrefoil(glass, Math.round((x + (w - each * 3) / 2 + each * i) * CW), y * CH + 13, 5, [6, 8][i - 1]);
-		});
-		glass.paint();
-		HOURS.forEach((hour, i) => g.text(Math.round(x + (w - each * 3) / 2 + each * i + (each - hour.name.length) / 2), y + rows, hour.name, s.accent));
-		y += rows + 2;
-
-		// each hour's work, as many lines as there is room for, shared between the three
-		const lines = r.y + r.h - y - 3 * (tall ? 3 : 2);
-		const step = tall && all.length * 2 <= lines ? 2 : 1;
-		const room = Math.max(1, Math.floor(lines / step));
-		let left = room;
-		HOURS.forEach((hour, i) => {
-			const mine = of(i);
-			const fits = Math.min(mine.length, Math.max(1, left - (2 - i)));
-			left -= fits;
-			if (tall) {
-				initial(g, x, y, hour.name[0]);
-				g.text(x + 4, y, hour.name, s.accent);
-				g.text(x + 4, y + 1, hour.when, s.dim);
-			} else g.text(x, y, hour.name, s.accent);
-			west.tap(g, h, x + w - 3, y, '+', () => add(h, i));
-			name(g, x + w - 3, y, `add ${hour.name}`);
-			y += tall ? 2 : 1;
-			// when some will not fit, the last line says how many
-			const shown = mine.length > fits ? fits - 1 : fits;
-			mine.slice(0, shown).forEach(([id, c]) => {
-				const box = new Plate(g, CW, CH);
-				const px = (x + 1) * CW - 2, py = y * CH + 2;
-				for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) if (a < 2 || b < 2 || a > 9 || b > 9) box.set(px + a, py + b, s.accent);
-				// struck through with the pen when the work is done
-				if (c.struck) for (let a = -2; a < 14; a++) { box.set(px + a, py + 13 - a, s.ink); box.set(px + a + 1, py + 13 - a, s.ink); }
-				box.paint();
-				name(g, x + 4, y, c.what);
-				g.text(x + 4, y, c.what.slice(0, w - 4), c.struck ? s.dim : s.ink);
-				g.hit({ x, y, w: 3, h: step }, () => { M.strike(h.store, id, today); h.redraw(); });
-				g.hit({ x: x + 3, y, w: w - 3, h: step }, () => { picked = id; h.redraw(); });
-				y += step;
-			});
-			if (mine.length > shown) { g.text(x + 4, y, `and ${mine.length - shown} more`, s.dim); y += step; }
-			if (!mine.length) { g.text(x + 4, y, 'nothing yet', s.dim); y += step; }
-			if (!tall || step === 1) y++;
-		});
-		// the Rule's chapter on the day's manual work opens with this line
-		const foot = r.y + r.h - 3;
-		if (foot >= y) {
-			g.text(x, foot, 'Idleness is the enemy', s.ink);
-			g.text(x, foot + 1, 'of the soul.', s.ink);
-			g.text(x, foot + 2, 'Rule of Benedict, 48', s.dim);
-			const bird = new Plate(g, CW, CH);
-			const bx = (x + w) * CW - RAVEN[0].length - 2, by = (foot + 3) * CH - RAVEN.length - 2;
-			RAVEN.forEach((row, j) => [...row].forEach((c, i) => {
-				if (c !== '.') bird.set(bx + i, by + j, c === 'k' ? 1 : c === 'g' ? 6 : 13); // sheen in soot grey, not paper
-			}));
-			bird.paint();
-		}
+	function addPage(h: Host): Node_ {
+		const hour = adding!, text = draft.get('chores'), lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+		return half([
+			el('h1', { class: 'long' }, 'What needs doing?'), el('p', { class: 'dim', style: 'margin-top:8px' }, 'One thing to a line.'),
+			el('textarea', { 'aria-label': 'What needs doing', value: text, onInput: (ev) => { draft.set('chores', (ev.target as HTMLTextAreaElement).value); h.redraw(); } }),
+			el('div', { class: 'row' }, HOURS.map((x, i) => choice(x.name, hour === i, go(h, () => { adding = i; }))))
+		], { back: go(h, () => { adding = null; }), bar: press('big', go(h, () => {
+			if (!lines.length) return;
+			lines.forEach((l, i) => M.addChore(h.store, l, hour, new Date(Date.now() + i)));
+			draft.set('chores', ''); adding = null;
+		}), { disabled: !lines.length }, lines.length > 1 ? `Add ${lines.length}` : 'Add') });
 	}
 
-	function practice(g: Grid, h: Host, r: Rect) {
-		const s = EAST, { x, w } = r;
-		const routine = M.routine();
-		const part = routine.sections.find((p) => p.id === section)!;
-		const stage = M.stage(h.store), n = part.exercises.length;
+	function practice(h: Host): Kid[] {
+		const routine = M.routine(), part = routine.sections.find((p) => p.id === section)!, stage = M.stage(h.store), n = part.exercises.length;
 		at = Math.max(0, Math.min(at, n - 1));
-		const move = part.exercises[at];
-		let y = r.y;
-		g.text(x, y, part.name, s.accent);
-		const count = `${at + 1} of ${n}`;
-		g.text(x + w - count.length, y++, count, s.dim);
-		y = east.row(g, h, { x, y: y + 1, w, h: 2 }, Object.keys(routine.stages).map((k) => ({ label: k, on: k === stage, tap: () => { halt(); M.setStage(h.store, k); } })));
-		g.text(x, y++, (routine.stages[stage] ?? '').slice(0, w), s.dim);
-		y++;
-		for (const l of wrap(move.name, w)) g.text(x, y++, l, s.ink);
-		g.text(x, y++, (move.dose?.[stage] ?? `${move.seconds} seconds`).slice(0, w), s.accent);
-		// the drawing, or for the breath a circle that swells for four and ebbs for six
-		const room = r.y + r.h - y - 4;
-		const rows = Math.max(4, Math.min(12, Math.floor(room * 0.5)));
-		const running = timer?.i === at ? timer : null, now = Date.now();
-		if (move.id === 'breath' && running && now >= running.begins) {
-			const t = ((now - running.begins) / 1000) % 10, inward = t < 4, f = inward ? t / 4 : 1 - (t - 4) / 6;
-			const p = pic(g), cx = (x + w / 2) * CW, cy = (y + rows / 2) * CH, R = (rows * CH) / 2 - 2, rr = R * (0.3 + 0.7 * (0.5 - 0.5 * Math.cos(Math.PI * f)));
-			for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = Math.hypot(i, j); if (d <= rr || Math.abs(d - R) < 0.8) p.dot(cx + i, cy + j); }
-			p.ink(s.ink);
-			const word = inward ? 'in' : 'out';
-			g.text(x + Math.floor((w - word.length) / 2), y + rows, word, s.accent);
-		} else {
-			const d = DRAWINGS[move.id] ?? DRAWINGS[move.id === 'breath' || move.id === 'meditate' ? 'sit' : ''];
-			if (d) moveSheet(g, x, y, w, rows, d, { near: s.ink, far: s.dim, floor: s.rule, prop: s.dim });
-		}
-		y += rows + 1;
-		// the clock: a few seconds to get ready, then the move counting down, and a bar filling under it
-		const secs = secondsAt(move.id, move.seconds, stage);
+		const move = part.exercises[at], running = timer?.i === at ? timer : null, now = Date.now(), secs = secondsAt(move.id, move.seconds, stage);
 		const ready = running && now < running.begins ? Math.ceil((running.begins - now) / 1000) : 0;
 		const left = running ? Math.max(0, Math.ceil((running.ends - Math.max(now, running.begins)) / 1000)) : secs;
-		const end = east.tap(g, h, x, y, running ? 'Stop' : rung === part.id && at === n - 1 ? 'Again' : 'Start', () => {
-			if (running) halt(); else { halt(); begin(h, at, 3); }
-		}, !running);
-		g.text(end + 1, y, ready ? `ready ${ready}` : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, running ? s.accent : s.dim);
-		const bx = end + 8, bw = x + w - bx;
-		if (bw > 4) {
-			const bar = pic(g), share = running && !ready ? 1 - left / secs : 0;
-			for (let i = 0; i < bw * CW; i++) { const on = i < share * bw * CW; for (let j = on ? 6 : 7; j <= (on ? 9 : 8); j++) bar.dot(bx * CW + i, y * CH + j); }
-			bar.ink(running ? s.accent : s.rule);
+		const d = DRAWINGS[move.id] ?? DRAWINGS[move.id === 'breath' || move.id === 'meditate' ? 'sit' : ''];
+		// the drawing, or for the breath a circle that swells for four and ebbs for six
+		let drawn: Kid = d ? picture(`${move.id}`, 344, 160, 1, EAST.palette, `How to do it: ${move.name}`, (p) => moveSheet(p, 344, 160, d, { near: 10, far: 11, floor: 13, prop: 11 })) : null;
+		if (move.id === 'breath' && running && !ready) {
+			const t = ((now - running.begins) / 1000) % 10, inward = t < 4, f = inward ? t / 4 : 1 - (t - 4) / 6;
+			drawn = el('div', { class: 'breath' }, el('i', { style: `transform:scale(${(0.3 + 0.7 * (0.5 - 0.5 * Math.cos(Math.PI * f))).toFixed(3)})` }), el('b', null, inward ? 'in' : 'out'));
 		}
-		y += 2;
-		if (rung === part.id && !running) g.text(x, y++, 'Part done. The gong.', s.accent);
-		const lines = move.cues.flatMap((c) => wrap(c, w));
-		lines.slice(0, Math.max(0, r.y + r.h - y - 2)).forEach((l) => g.text(x, y++, l, s.ink));
-		// along the foot: back and on through the moves, and the part's mark
-		const foot = r.y + r.h - 1;
-		if (at > 0) east.tap(g, h, x, foot, ' < ', () => { halt(); at--; });
-		if (at < n - 1) east.tap(g, h, x + 5, foot, ' > ', () => { halt(); at++; });
-		const today = M.dayOf(h.today());
-		const done = M.sat(h.store, today).includes(part.id), label = done ? 'Part done' : 'Mark part done';
-		east.tap(g, h, x + w - label.length - 2, foot, label, () => M.toggleSat(h.store, today, part.id), done);
+		const today = M.dayOf(h.today()), done = M.sat(h.store, today).includes(part.id);
+		return [
+			el('div', { class: 'between dim' }, part.name, el('span', null, `${at + 1} of ${n}`)),
+			el('h1', { class: 'long', style: 'margin:10px 0 8px;line-height:1' }, move.name), el('p', { class: 'hot', style: 'font-weight:500' }, move.dose?.[stage] ?? `${move.seconds} seconds`),
+			el('div', { class: 'drawn' }, drawn),
+			el('div', { class: 'clock', role: 'timer' }, el('span', { class: 'num' }, ready ? ready : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`), el('span', { class: 'dim' }, ready ? 'get ready' : rung === part.id && !running ? 'Part done. The gong.' : '')),
+			el('div', { class: 'gauge' }, el('i', { style: `width:${running && !ready ? Math.round((1 - left / secs) * 100) : 0}%` })),
+			el('ul', { class: 'cues' }, move.cues.map((c) => el('li', null, c))),
+			el('p', { class: 'dim', style: 'margin:22px 0 8px' }, 'Stage'), el('div', { class: 'row' }, Object.keys(routine.stages).map((k) => choice(k, k === stage, go(h, () => { halt(); M.setStage(h.store, k); })))), el('p', { class: 'dim small', style: 'margin-top:8px' }, routine.stages[stage] ?? ''),
+			el('div', { style: 'margin-top:20px' }, choice(done ? 'Part done' : 'Mark part done', done, go(h, () => M.toggleSat(h.store, today, part.id))))
+		];
+	}
+	function practiceBar(h: Host): Kid {
+		const n = M.routine().sections.find((p) => p.id === section)!.exercises.length, running = timer?.i === at;
+		return [
+			press('line step', go(h, () => { halt(); at--; }), { 'aria-label': 'The move before', disabled: at === 0 }, '‹'),
+			press('big', go(h, () => { if (running) halt(); else { halt(); begin(h, at, 3); } }), null, running ? 'Stop' : rung === section && at === n - 1 ? 'Again' : 'Start'),
+			press('line step', go(h, () => { halt(); at++; }), { 'aria-label': 'The next move', disabled: at >= n - 1 }, '›')
+		];
 	}
 
-	function before(g: Grid, h: Host, r: Rect) {
-		const s = EAST;
-		const routine = M.routine();
-		const blocks: Block[] = [{ text: 'Before you start', ink: s.accent }];
-		for (const [title, list] of Object.entries(routine.safety)) {
-			blocks.push({ text: title.replace(/_/g, ' '), ink: s.accent, gap: true });
-			for (const item of list) blocks.push({ text: typeof item === 'string' ? item : item.text });
-		}
-		east.flow(g, h, r, 'safety', blocks);
-	}
-
-	function sit(g: Grid, h: Host, r: Rect) {
-		const s = EAST, { x, w } = r;
-		if (section) return practice(g, h, r);
-		if (safety) return before(g, h, r);
-		let y = r.y;
-		if (r.h >= 30) y += band(g, h, `night-${Math.round(moonDays(h.today()))}`, nightHills(h.today()), (x - 1) * CW, y, (w + 2) * CW, 5);
-		const today = M.dayOf(h.today());
-		const koan = KOANS[Math.floor(h.today().getTime() / 86400000) % KOANS.length];
-		for (const line of koan.lines) g.text(x, y++, line.slice(0, w), s.ink);
-		g.text(x, y++, koan.from, s.dim);
-		y++;
+	function sit(h: Host): Kid[] {
+		if (section) return practice(h);
 		const routine = M.routine(h.store);
-		const steps = M.outline(routine);
-		const sat = M.sat(h.store, today);
-		const total = steps.reduce((a, t) => a + t.min, 0);
-		const done = steps.filter((t) => sat.includes(t.id)).reduce((a, t) => a + t.min, 0);
-		const height = Math.max(8, Math.min(r.y + r.h - y - 3, 13));
-		incense(g, { x, y, w: 10, h: height }, 1 - done / total);
-		let sy = y + Math.max(0, height - steps.length * 2 - 2);
-		for (const step of steps) {
-			const on = sat.includes(step.id);
-			const dot = pic(g);
-			for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const d = Math.hypot(i, j); if (d <= 5 && (on || d > 3.6)) dot.dot((x + 12) * CW + 4 + i, sy * CH + 8 + j); }
-			dot.ink(on ? s.accent : s.ink);
-			const label = step.name.slice(0, w - 19);
-			name(g, x + 14, sy, label);
-			g.text(x + 14, sy, label, on ? s.dim : s.ink);
-			g.text(x + w - 4, sy, `${step.min} m`, s.dim);
-			g.hit({ x: x + 11, y: sy, w: 3, h: 2 }, () => { M.toggleSat(h.store, today, step.id); h.redraw(); });
-			g.hit({ x: x + 14, y: sy, w: w - 14, h: 2 }, () => {
-				section = step.id; at = 0; rung = '';
-				h.redraw();
-			});
-			sy += 2;
-		}
-		g.text(x + 14, sy, `${done} of ${total} minutes`, s.accent);
-		// the week behind: a ring for each of the last seven days, closed as far as the practice went that day
-		const wy = Math.max(sy + 2, y + height + 1);
-		if (wy + 3 <= r.y + r.h - 2) {
-			const ring = new Plate(g, CW, CH), step = Math.min(6, Math.floor(w / 7));
-			for (let d = 6; d >= 0; d--) {
-				const day = new Date(h.today().getFullYear(), h.today().getMonth(), h.today().getDate() - d), said = M.sat(h.store, M.dayOf(day));
-				const share = steps.filter((t) => said.includes(t.id)).reduce((a, t) => a + t.min, 0) / total;
-				const cx = (x + (6 - d) * step + 1) * CW + 4, cy = wy * CH + 12;
-				for (let a = 0; a < 64; a++) {
-					const t = a / 64, ang = -Math.PI / 2 + t * 2 * Math.PI, on = t < share;
-					for (const rr of on ? [7, 8] : [8]) ring.set(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, on ? (d ? s.ink : s.accent) : s.rule);
-				}
-				g.text(x + (6 - d) * step + 1, wy + 2, 'SMTWTFS'[day.getDay()], d ? s.dim : s.accent);
-			}
-			ring.paint();
-		}
-		if (routine) east.tap(g, h, x, r.y + r.h - 1, 'Before you start', () => { safety = true; east.turn('safety'); });
+		if (safety) return [el('h1', { class: 'long' }, 'Before you start'), Object.entries(routine.safety).map(([title, list]) => [el('p', { class: 'hot', style: 'font-weight:600;margin:24px 0 8px' }, title[0].toUpperCase() + title.slice(1).replace(/_/g, ' ')), el('ul', { class: 'cues' }, list.map((item) => el('li', null, typeof item === 'string' ? item : item.text)))])];
+		const now = h.today(), today = M.dayOf(now), koan = KOANS[Math.floor(now.getTime() / 86400000) % KOANS.length];
+		const steps = M.outline(routine), sat = M.sat(h.store, today), total = steps.reduce((a, t) => a + t.min, 0), mins = (said: string[]) => steps.filter((t) => said.includes(t.id)).reduce((a, t) => a + t.min, 0), done = mins(sat);
+		return [
+			el('p', { class: 'koan' }, koan.lines.join(' ')), el('p', { class: 'dim small' }, koan.from),
+			el('div', { class: 'burn' }, el('p', null, el('span', { class: 'num' }, total - done), done >= total ? 'minutes left: all done' : done ? `minutes left of ${total}` : 'minutes in all'),
+				picture(`incense-${done}-${total}`, 90, 170, 1, EAST.palette, 'Incense in its bowl', (p) => incense(p, 90, 170, 1 - done / total))),
+			el('ul', null, steps.map((step) => el('li', { class: sat.includes(step.id) ? 'job done' : 'job', key: step.id },
+				press('', go(h, () => { section = step.id; at = 0; rung = ''; }), null, step.name, el('span', { class: 'mins' }, `${step.min} minutes`)),
+				press('tick', go(h, () => M.toggleSat(h.store, today, step.id)), { 'aria-label': `${sat.includes(step.id) ? 'Not done' : 'Done'}: ${step.name}` })))),
+			// the week behind: a ring for each of the last seven days, closed as far as the practice went that day
+			el('div', { class: 'week' }, [6, 5, 4, 3, 2, 1, 0].map((back) => {
+				const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back), share = Math.round((mins(M.sat(h.store, M.dayOf(day))) / total) * 100);
+				return el('div', { class: back ? undefined : 'today' }, el('i', { style: `background:conic-gradient(${back ? '#efe8da' : '#ff8a4a'} ${share}%,#3d3831 0)` }), el('span', { 'aria-label': `${day.toLocaleDateString('en-GB', { weekday: 'long' })}: ${share}%` }, 'SMTWTFS'[day.getDay()]));
+			})),
+			press('dim', go(h, () => { safety = true; }), { style: 'text-decoration:underline;text-underline-offset:3px' }, 'Before you start')
+		];
 	}
 
-	/** The day as a horarium: appointments under the hour they fall in, titles only, then tomorrow in brief. */
-	function day(g: Grid, h: Host, r: Rect) {
-		const s = WEST, { x, w } = r;
-		const cal = h.store.get<{ fetched: number; events: Appt[] }>('calendar', 'week');
-		const today = M.dayOf(h.today()), now = h.today();
-		const tomorrow = M.dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-		let y = r.y;
-		if (!cal) {
-			const lines = [
-				'No calendar yet.',
-				'',
-				'In Google Calendar on a computer: Settings, your calendar, "Secret address in iCal format". Copy it into the file calendar-url.txt in the Library data folder on Rosemary.',
-				'',
-				'Rosemary then copies the next two weeks here: times and titles only, nothing else.'
-			];
-			for (const l of lines.flatMap((t) => (t ? wrap(t, w) : ['']))) g.text(x, y++, l, l === 'No calendar yet.' ? s.accent : s.ink);
-			return;
-		}
-		const timed = (d: string) => cal.events.filter((e) => !e.allDay && e.start.slice(0, 10) === d).map((e) => Number(e.start.slice(11, 13)) + Number(e.start.slice(14, 16)) / 60);
-		if (r.h >= 22) {
-			const evs = timed(today);
-			y += band(g, h, `day-${now.getHours()}-${evs.join(',')}`, daySky(now, evs), (x - 1) * CW, y, (w + 2) * CW, r.h >= 30 ? 5 : 3) - 1;
-			// under the sky, each canonical hour's letter at the hour it begins; the present one in red
-			const cur = hourOf(`${String(now.getHours()).padStart(2, '0')}:00`);
-			for (const [hname, from] of HORARIUM) g.text(x + Math.round((from / 24) * (w + 1)), y, hname[0], hname === cur ? s.accent : s.dim);
-			y += 2;
-		}
+	/** The day as a horarium: what comes next large, the rest under the hours they fall in, titles only, then tomorrow. */
+	function day(h: Host): Kid[] {
+		const cal = h.store.get<{ fetched: number; events: Appt[] }>('calendar', 'week'), now = h.today(), today = M.dayOf(now);
+		if (!cal) return [
+			el('h1', null, 'Day'), el('p', { style: 'margin:16px 0' }, 'No calendar yet. In Google Calendar on a computer: Settings, your calendar, "Secret address in iCal format". Copy it into the file calendar-url.txt in the Library data folder on Rosemary.'),
+			el('p', { class: 'dim' }, 'Rosemary then copies the next two weeks here: times and titles only, nothing else.')
+		];
+		const tomorrow = M.dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 		const on = (d: string) => cal.events.filter((e) => e.start.slice(0, 10) <= d && e.end.slice(0, 10) >= d && !(e.end.slice(0, 10) === d && e.end.slice(11) === '00:00' && e.start.slice(0, 10) < d));
-		const mine = on(today), next = mine.find((e) => !e.allDay && e.end.slice(11) > `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` && e.start.slice(0, 10) === today);
-		gauges(g, s, x, y, w, [
-			{ n: mine.length, label: 'today' },
-			{ n: next ? next.start.slice(11) : '-', label: next ? 'next' : 'nothing left', ink: next ? s.accent : s.dim }
-		]);
-		y += 4;
-		const end = r.y + r.h - 4;
-		const room = Math.max(1, end - y);
-		const lines: [string, string, number][] = [];
-		for (const e of mine.filter((e) => e.allDay)) lines.push(['all day', e.title, s.ink]);
-		let hourShown = '';
-		for (const e of mine.filter((e) => !e.allDay)) {
-			const name_ = hourOf(e.start.slice(0, 10) < today ? '00:00' : e.start.slice(11));
-			if (name_ !== hourShown) { lines.push([name_, '', s.accent]); hourShown = name_; }
-			lines.push([e.start.slice(0, 10) < today ? '...' : e.start.slice(11), e.title, s.ink]);
-		}
-		if (!lines.length) lines.push(['', 'Nothing in the calendar today.', s.dim]);
-		const shown = lines.length > room ? lines.slice(0, room - 1) : lines;
-		for (const [left, text, ink] of shown) {
-			if (!text) { g.text(x, y++, left, ink); continue; }
-			g.text(x + 1, y, left, s.dim);
-			g.text(x + 9, y++, text.slice(0, w - 9), ink);
-		}
-		if (lines.length > shown.length) g.text(x + 9, y++, `and ${lines.length - shown.length} more`, s.dim);
-		const tom = on(tomorrow);
-		const foot = r.y + r.h - 3;
-		g.text(x, foot, `Tomorrow: ${tom.length ? tom.length + ' in the calendar' : 'clear'}`, s.accent);
-		if (tom[0]) g.text(x, foot + 1, `${tom[0].allDay ? 'all day' : tom[0].start.slice(11)} ${tom[0].title}`.slice(0, w), s.dim);
-		const age = Math.round((Date.now() - cal.fetched) / 3600000);
-		g.text(x, foot + 2, age < 1 ? 'copied within the hour' : `copied ${age} h ago`, s.dim);
+		const mine = on(today), timed = mine.filter((e) => !e.allDay), over = (e: Appt) => e.end.slice(0, 10) === today && e.end.slice(11) <= clock;
+		const next = timed.find((e) => !over(e) && e.start.slice(0, 10) === today), from = (e: Appt) => (e.start.slice(0, 10) < today ? '00:00' : e.start.slice(11));
+		const row = (left: string, e: Appt, gone = false) => el('li', { class: gone ? 'appt gone' : 'appt' }, el('span', { class: 'num' }, left), e.title);
+		const age = Math.round((Date.now() - cal.fetched) / 3600000), tom = on(tomorrow);
+		return [
+			el('section', { class: 'hour now' }, el('div', { class: 'between' }, next ? (next.start.slice(11) <= clock ? 'Now' : 'Next') : 'Today', el('span', null, mine.length ? `${mine.length} today` : '')),
+				el('h2', { class: 'short' }, next ? next.start.slice(11) : 'Clear'), el('p', { class: 'next' }, next ? next.title : timed.length ? 'Nothing left today.' : 'Nothing at a set time today.')),
+			mine.some((e) => e.allDay) ? el('ul', { style: 'margin-top:14px' }, mine.filter((e) => e.allDay).map((e) => row('all day', e))) : null,
+			HORARIUM.map(([name, at]) => [name, timed.filter((e) => hourOf(from(e)) === name)] as const).filter(([, list]) => list.length).map(([name, list]) => [el('p', { class: 'canon' }, name), el('ul', null, list.map((e) => row(e.start.slice(0, 10) < today ? 'since' : from(e), e, over(e))))]),
+			el('p', { class: 'canon' }, 'Tomorrow'), tom.length ? el('ul', null, tom.map((e) => row(e.allDay ? 'all day' : e.start.slice(0, 10) < tomorrow ? 'since' : e.start.slice(11), e))) : el('p', { class: 'dim' }, 'Clear.'),
+			el('p', { class: 'dim small', style: 'margin-top:20px' }, age < 1 ? 'Copied from the calendar within the hour.' : `Copied from the calendar ${age} h ago.`)
+		];
 	}
 
-	function head(g: Grid, h: Host, wide: boolean, x: number, w: number) {
-		const s = !wide && leaf === 'sit' ? EAST : WEST;
-		// one step back at a time, from whatever the page in view has open
-		const inWork = (wide || leaf === 'work') && picked;
-		const inSit = (wide || leaf === 'sit') && (section || safety);
-		const back = inWork ? { label: '< Back', tap: () => { picked = ''; } } : inSit ? { label: '< Back', tap: () => { section = ''; safety = false; halt(); } } : undefined;
-		corner(g, s, x, 1, () => { picked = section = ''; safety = false; halt(); h.go('shelf'); }, back);
-		blackletter(g, { x, y: 2, w }, 'Horarium', s.accent);
-		if (wide) return;
-		dock(g, s, x, w, g.rows, ([['Work', 'work'], ['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === leaf, tap: () => { leaf = key; } })));
+	/** One leaf: its way out, what is on it, and what is along its foot. */
+	function half(kids: Kid[], o: { back?: () => void; out?: () => void; right?: Kid; bar?: Kid; foot?: Kid; night?: boolean; key?: string }): Node_ {
+		return el('div', { class: o.night ? 'half night' : 'half', key: o.key, style: 'min-height:0' },
+			el('div', { class: 'page' }, el('header', { class: 'top' }, o.back || o.out ? press('back', (o.back ?? o.out)!, null, el('span', { class: 'chev', 'aria-hidden': 'true' }), o.back ? 'Back' : 'Library') : el('span', null), el('div', { class: 'right' }, o.right)), el('div', { class: 'in' }, kids)),
+			o.bar ? el('div', { class: 'barwrap' }, el('div', { class: 'bar' }, o.bar)) : null, o.foot);
 	}
 
-	return {
-		id: 'hours',
-		title: 'Horarium',
-		dialect: () => (leaf === 'sit' ? EAST : WEST),
-		draw(g: Grid, h: Host) {
-			const wide = g.cols >= 76;
-			if (!wide) {
-				const s = leaf === 'sit' ? EAST : WEST;
-				g.clear(s.ink, s.ground);
-				head(g, h, false, 1, g.cols - 2);
-				frame(g, { x: 0, y: 0, w: g.cols, h: g.rows }, s.rule);
-				if (leaf === 'work') {
-					cloister(g, 0, g.cols, 5, false);
-					work(g, h, { x: 2, y: 6, w: g.cols - 4, h: g.rows - 9 });
-				} else if (leaf === 'day') day(g, h, { x: 2, y: 5, w: g.cols - 4, h: g.rows - 8 });
-				else sit(g, h, { x: 2, y: 5, w: g.cols - 4, h: g.rows - 9 });
-				return;
-			}
-			const half = Math.floor(g.cols / 2);
-			g.clear(WEST.ink, WEST.ground);
-			const rs = right === 'sit' ? EAST : WEST;
-			g.fill({ x: half, y: 0, w: g.cols - half, h: g.rows }, ' ', rs.ink, rs.ground);
-			const w = Math.min(34, half - 4), x = Math.floor((half - w) / 2);
-			frame(g, { x: 0, y: 0, w: half, h: g.rows }, WEST.rule);
-			frame(g, { x: half, y: 0, w: g.cols - half, h: g.rows }, rs.rule);
-			head(g, h, true, x, w);
-			cloister(g, 0, half, 4, false);
-			work(g, h, { x, y: 5, w, h: g.rows - 5 });
-			if (right === 'sit') sit(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
-			else day(g, h, { x: half + x, y: 2, w, h: g.rows - 6 });
-			dock(g, rs, half + x, w, g.rows, ([['Day', 'day'], ['Sit', 'sit']] as const).map(([label, key]) => ({ label, on: key === right, tap: () => { right = key; } })));
-		}
-	};
+	function page(h: Host, wide: boolean): Sheet {
+		const date = el('span', { style: 'font-weight:500' }, h.today().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long' }));
+		const out = () => { picked = section = ''; safety = false; halt(); h.go('shelf'); };
+		const leave = section || safety ? go(h, () => { section = ''; safety = false; halt(); }) : undefined;
+		const made = (at_: string, night: boolean, kids: Kid): Sheet => ({ css: CSS, ground: night ? '#14110f' : '#f4f1ea', at: at_, body: el('div', { class: `sheet hours${night ? ' night' : ''}${wide ? ' two' : ''}`, key: 'hours' }, kids) });
+		const left = () => (adding !== null ? addPage(h) : half(work(h), { key: 'work', out, back: picked ? go(h, () => { picked = ''; }) : undefined, right: date, foot: wide ? null : tabs }));
+		const tabs = foot((wide ? (['day', 'sit'] as const) : (['work', 'day', 'sit'] as const)).map((key) => ({ label: key[0].toUpperCase() + key.slice(1), on: key === (wide ? right : leaf), tap: go(h, () => { if (wide) right = key as 'day' | 'sit'; else leaf = key; }) })));
+		const side = (which: 'day' | 'sit') => (which === 'day' ? half(day(h), { key: 'day', out: wide ? undefined : out, right: wide ? null : date, foot: tabs }) : half(sit(h), { key: 'sit', out: wide ? undefined : out, back: leave, right: wide || leave ? null : date, night: true, bar: section ? practiceBar(h) : null, foot: section && !wide ? null : tabs }));
+		const at_ = [wide ? right : leaf, picked, adding === null, section, section ? at : '', safety].join('/');
+		return wide ? made(at_, false, [left(), side(right)]) : leaf === 'work' ? made(at_, false, left()) : made(at_, leaf === 'sit', side(leaf));
+	}
+
+	return { id: 'hours', title: 'Horarium', dialect: () => (leaf === 'sit' ? EAST : WEST), sheet: page };
 }
