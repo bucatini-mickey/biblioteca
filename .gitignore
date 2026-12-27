@@ -9,3 +9,4 @@ dist/
 chooser/
 out/
 widgets/
+__pycache__/
