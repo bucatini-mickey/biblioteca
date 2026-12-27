@@ -4,6 +4,7 @@
  * the many stems of a hazel), small drawings for the lists, and the kinds of British woodland, each with
  * what it is, its trees and the fungi to look for there.
  */
+import type { Easel } from '../../core/sheet.ts';
 import { Plate } from '../../core/tiles.ts';
 import { I, shape, limb, noise } from './art.ts';
 import { fungus } from './forms.ts';
@@ -36,7 +37,7 @@ const HABIT: Record<string, { kind: Kind; crown: Inks; bark?: Inks; wide?: numbe
 };
 
 /** One tree as it stands, its foot on the ground line at the bottom of the box. */
-export function treeForm(p: Plate, left: number, top: number, w: number, h: number, id: string) {
+export function treeForm(p: Easel, left: number, top: number, w: number, h: number, id: string) {
 	const t = HABIT[id] ?? { kind: 'dome', crown: GREEN };
 	const bark = t.bark ?? BARK, crown = t.crown, seed = id.length * 7 + id.charCodeAt(0);
 	const foot = top + h - 2, x = left + w / 2;
@@ -108,18 +109,18 @@ export function treeForm(p: Plate, left: number, top: number, w: number, h: numb
  * A drawing made big and set down small: everything a drawing marks at (x, y) lands at the matching place in
  * a box `k` times smaller, so the list's little pictures are the large drawings in miniature.
  */
-function small(p: Plate, left: number, top: number, k: number): Plate {
-	return { set: (x: number, y: number, ink: number) => p.set(left + Math.floor((x - left) / k), top + Math.floor((y - top) / k), ink) } as unknown as Plate;
+function small(p: Easel, left: number, top: number, k: number): Easel {
+	return { set: (x: number, y: number, ink: number) => p.set(left + Math.floor((x - left) / k), top + Math.floor((y - top) / k), ink) };
 }
 /** The small picture for a list: a fungus's form or a tree's shape, in a box w by h pixels. */
-export function thumb(p: Plate, left: number, top: number, w: number, h: number, what: { fungus?: string; tree?: string }) {
+export function thumb(p: Easel, left: number, top: number, w: number, h: number, what: { fungus?: string; tree?: string }) {
 	const k = 3, q = small(p, left, top, k);
 	if (what.fungus) fungus(q, left, top, w * k, h * k, what.fungus);
 	else if (what.tree) treeForm(q, left, top, w * k, h * k, what.tree);
 }
 
 /** A grove: a wood's trees side by side, larger at the front, on one ground. */
-export function grove(p: Plate, left: number, top: number, w: number, h: number, ids: string[]) {
+export function grove(p: Easel, left: number, top: number, w: number, h: number, ids: string[]) {
 	const n = Math.max(1, ids.length), each = w / n;
 	ids.forEach((id, i) => {
 		const tall = h * (0.78 + 0.22 * noise(i, id.length));

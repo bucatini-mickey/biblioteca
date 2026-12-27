@@ -1,17 +1,14 @@
 /**
- * Cellarium (the Larder and Stove; the monastery's store-room, kept by the cellarer): the pantry, what can be cooked from it, the shopping list and the recipes. On a phone
- * one leaf; on a wide screen two, the second showing what the first points at.
+ * Cellarium (the Larder and Stove; the monastery's store-room, kept by the cellarer): the pantry, what can be cooked
+ * from it, the shopping list and the recipes, as a kitchen ledger. What came in is written down a line at a time and
+ * read back before it is put away. On a wide screen the second page shows what the first points at.
  */
-import { Grid, shade, type Rect } from '../../core/pterm.ts';
-import { blackletter, grain, heading, name, rule, wrap, type Dialect } from '../../core/widgets.ts';
-import { has } from '../../core/face.ts';
+import { choice, el, picture, press, type Kid } from '../../core/sheet.ts';
+import type { Dialect } from '../../core/widgets.ts';
 import type { Book, Host } from '../../shell/book.ts';
-import { corner, dock, gauges, kit } from '../../shell/kit.ts';
+import { draft, foot, type Sheet } from '../../shell/leaf.ts';
+import { bannerPixels } from '../banner.ts';
 import * as M from './model.ts';
-import { band, frame, under } from '../scene.ts';
-import { Plate } from '../../core/tiles.ts';
-import { CW, CH } from '../../core/widgets.ts';
-import { fullness, shelf, things } from './shelf.ts';
 
 /** A recipe's time, short: "1h 15m", "3½h+" (the + for a soak, a rest or a wait besides), "overnight". */
 export function short(time: string | undefined): string {
@@ -40,256 +37,213 @@ export const CELLAR: Dialect = {
 };
 const s = CELLAR;
 
+const CSS = `
+.larder{background:#faf5ea;color:#2b2118;--dim:#5f5040;--sage:#2f5a41;--copper:#9a4722;--line:#e2d5ba}
+.larder h1,.larder h2,.larder .num{font-family:Fraunces,Georgia,serif;font-weight:600}
+.larder h1{font-size:46px;line-height:1;letter-spacing:-.02em}
+.larder h1.long{font-size:34px;line-height:1.08}
+.larder h2{font-size:20px;display:flex;justify-content:space-between;align-items:baseline}
+.larder h2 span{font:400 14px Inter,system-ui,sans-serif;color:var(--dim)}
+.larder .top{color:var(--dim)}.larder .top .right{color:var(--sage)}
+.larder .dim{color:var(--dim)}.larder .copper{color:var(--copper)}.larder .sage{color:var(--sage)}.larder .small{font-size:14px}
+.larder .under{margin:8px 0 12px;color:var(--dim)}
+.larder .shelf{display:flex;justify-content:center;margin:0 -20px 20px;overflow:hidden}
+.larder section{margin-bottom:22px}
+.larder .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+.larder .it{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:46px;border-bottom:1px solid var(--line);line-height:1.25}
+.larder .it .q{color:var(--dim);font-size:14px;white-space:nowrap;text-align:right}
+.larder .it .num{font-size:24px;font-weight:500;line-height:1;white-space:nowrap}
+.larder .it .num small{font:400 14px Inter,system-ui,sans-serif;color:var(--dim);margin-left:4px}
+.larder .it .soon{display:block;font-size:14px;font-weight:500;color:var(--copper)}
+.larder .big{background:var(--sage);color:#fdf9ef;border-radius:6px}
+.larder .line,.larder .chip{border:1.5px solid var(--sage);color:var(--sage);border-radius:6px;padding:0 16px;font-weight:600;font-size:15px;text-align:center;background:none}
+.larder .line.warm{border-color:var(--copper);color:var(--copper)}
+.larder .chip{border:1px solid #b3a481;color:inherit;padding:0 13px;font-weight:500}
+.larder .chip[aria-pressed=true]{background:#2b2118;border-color:#2b2118;color:#faf5ea}
+.larder .chips{margin:18px 0 20px}
+.larder .barwrap,.larder .foot{background:#faf5ea;border-top:1px solid var(--line)}
+.larder .barwrap+.foot{border-top-color:transparent}
+.larder .foot{color:var(--dim)}.larder .tab[aria-current],.larder .tab .n{color:var(--sage)}.larder .tab{font-size:15px}
+.larder textarea,.larder input[type=text]{width:100%;padding:12px 16px;border:2px solid var(--sage);border-radius:6px;background:#fffdf7;font-family:Fraunces,Georgia,serif;font-size:21px;line-height:34px}
+.larder textarea{height:164px}
+.larder .read{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+.larder .read b{font-size:17px;font-weight:500}.larder .read .num{font-size:20px;font-weight:500}.larder .read .small{grid-column:1/-1;color:var(--dim)}
+.larder .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid;border-bottom:1px solid var(--line);margin:18px 0 16px}
+.larder .facts>div{padding:10px 8px 12px 14px;border-left:1px solid var(--line)}.larder .facts>div:first-child{padding-left:0;border:0}
+.larder .facts dt{font-size:13px;color:var(--dim)}.larder .facts dd{font-size:21px;font-weight:500;line-height:1.2;margin-top:2px}.larder .facts dd.long{font-size:16px}
+.larder .short,.larder .note{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:6px;background:#f1e3cd;margin-bottom:18px;font-size:15px;line-height:1.4}
+.larder .short strong{font-weight:600}.larder .short button,.larder .note button{flex:none}
+.larder .note{background:#e3e9d8}
+.larder .ing{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid var(--line);line-height:1.35}
+.larder .ing .num{text-align:right}.larder .ing small{display:block;font-size:14px;font-weight:500;color:var(--copper)}.larder .ing .whole{grid-column:1/-1}
+.larder .part{font-weight:600;color:var(--sage);padding:16px 0 4px}
+.larder .method li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px;line-height:1.5}
+.larder .method .num{font-size:24px;color:var(--sage);line-height:1.1}
+.larder .field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.larder .field .num{font-size:26px;font-weight:500;line-height:1.15}
+.larder .step{display:flex;gap:8px}.larder .step button{width:52px;padding:0;font-size:24px;line-height:1}
+.larder .bin{color:var(--copper);text-decoration:underline;text-underline-offset:3px}
+`;
+
+/** Amounts at the head of an ingredient's line ("2 tbsp oil"), to be set apart in their own column. */
+const MEASURE = /^((?:about |a |an )?[\d½¼¾⅓⅔][\d½¼¾⅓⅔.,/–-]*(?: ?[x×] ?\d+)?(?: ?(?:g|kg|ml|l|cm|tbsp|tsp|tins?|cloves?|cups?|packs?|slices?|sticks?|sprigs?|large|small|medium|bunch(?:es)?|handfuls?)(?![a-z])){0,2})\s+(.+)$/i;
+
 export function larder(): Book {
 	let tab: Tab = 'Pantry';
 	let open: { recipe?: string; item?: string } = {};
 	let kitchen = '';
-	const k = kit(s), { tap, pager } = k;
-	/** What is being typed for. */
-	let prompt: { label: string; hint: string } | null = null;
+	/** the page where several things are written down at once: come in, or to buy */
+	let writing: '' | 'came' | 'buy' = '';
+	/** cooking: the method alone, large */
+	let cooking = false;
 	let note: { text: string; undo?: () => void } | null = null;
+	/** the food in hand: what is being typed about it */
+	let typed = { qty: '', when: '' };
 
-	const look = (h: Host, what: typeof open) => { open = what; k.turn('detail'); note = null; h.redraw(); };
+	const look = (h: Host, what: typeof open) => { open = what; note = null; cooking = false; typed = { qty: '', when: '' }; h.redraw(); };
+	const go = (h: Host, change: () => void) => () => { change(); h.redraw(); };
+	const names = (keys: string[]) => keys.map((k) => M.L.displayName(k).toLowerCase()).join(', ');
+	const day = (iso: string) => new Date(`${iso}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
-	function ask(h: Host, label: string, hint: string, initial: string, done: (v: string) => string | void) {
-		prompt = { label, hint };
-		note = null;
-		h.ask(initial, (v) => {
-			prompt = null;
-			const complaint = v === null ? null : done(v);
-			if (complaint) note = { text: complaint };
-		});
+	/** What there is of a food now, how sure that is, and how soon it wants using. */
+	function state(it: M.Kept, now: Date) {
+		const est = M.estimate(it, now), left = M.L.daysLeft(it, now), runs = M.lasts(it, now);
+		const soon = est > 0 && ((left !== null && left <= 3) || (runs !== null && runs <= 3));
+		const when = est <= 0 ? '' : left !== null ? (left < 0 ? 'past its date' : left === 0 ? 'use today' : left <= 14 ? `${left} day${left === 1 ? '' : 's'} left` : '') : runs !== null && runs <= 14 ? `about ${runs} day${runs === 1 ? '' : 's'} left` : '';
+		return { est, soon, when, guess: est > 0 && (!!it.rough || est !== it.qty), amount: M.amount({ ...it, qty: est }) };
 	}
 
-	function nothing(g: Grid, r: Rect, text: string) {
-		wrap(text, r.w).forEach((l, i) => g.text(r.x, r.y + i, l, s.dim));
-	}
+	const shelf = () => { const px = bannerPixels('cellarium'), inks = [...new Set(px.flat().filter((c): c is string => !!c))]; return el('div', { class: 'shelf' }, picture('shelf', 96, 24, 4, inks, 'A shelf of jars, crocks, bottles and tins', (p) => px.forEach((r, y) => r.forEach((c, x) => { if (c) p.set(x, y, inks.indexOf(c)); })))); };
 
-	function pantry(g: Grid, h: Host, r: Rect) {
-		const items = M.stock(h.store);
-		tap(g, h, r.x, r.y + r.h - 1, 'Tell the larder', () => ask(h, 'Tell the larder', 'maybe half a can of coconut milk / out of eggs / bought 6 eggs, best before friday / used 200g flour', '', (v) => {
-			if (!v.trim()) return;
-			const told = M.tell(h.store, v, h.today());
-			if (!told.heard) return 'I could not find a food in that.';
-			note = { text: told.lines.join(' '), undo: told.undo };
-		}), true);
-		const list = { ...r, h: r.h - 2 };
-		if (!items.length) return nothing(g, list, 'Nothing in the pantry yet.');
-		const [from, to] = pager(g, h, list, 'pantry', items.length, 2);
-		items.slice(from, to).forEach(([key, it], i) => {
-			const y = r.y + i * 2, plus = r.x + r.w - 3, minus = plus - 4;
-			const est = M.estimate(it, h.today()), guess = it.rough || est !== it.qty;
-			const a = (guess && est > 0 ? '~' : '') + M.amount({ ...it, qty: est }), left = M.L.daysLeft(it, h.today()), runs = M.lasts(it, h.today());
-			const when = est <= 0 ? '' : left === null ? (runs !== null && runs <= 14 && est > 0 ? `~${runs} d` : '') : left < 0 ? 'past' : left === 0 ? 'today' : left <= 14 ? `${left} d` : it.expires!.slice(8) + '/' + it.expires!.slice(5, 7);
-			const nameW = minus - r.x - a.length - (when ? when.length + 1 : 0) - 2;
-			g.text(r.x, y, it.name.slice(0, nameW), it.qty > 0 ? s.ink : s.dim);
-			g.text(minus - 1 - a.length, y, a, it.qty > 0 ? s.ink : s.warn);
-			g.text(minus - 2 - a.length - when.length, y, when, (left ?? runs ?? 99) <= 3 ? s.warn : s.dim);
-			// how full it is, a hairline under the name
-			const gauge = new Plate(g, CW, CH), gw = Math.min(6, nameW) * CW, fill = Math.round(fullness(it, h.today()) * gw);
-			for (let i = 0; i < gw; i++) { gauge.set(r.x * CW + i, (y + 1) * CH + 1, i < fill ? ((left ?? runs ?? 99) <= 3 ? s.warn : s.good) : s.rule); if (i < fill) gauge.set(r.x * CW + i, (y + 1) * CH + 2, (left ?? runs ?? 99) <= 3 ? s.warn : s.good); }
-			gauge.paint();
-			g.hit({ x: r.x, y, w: minus - r.x, h: 2 }, () => look(h, { item: key }));
-			tap(g, h, minus, y, '-', () => M.nudge(h.store, key, -1, h.today()));
-			tap(g, h, plus, y, '+', () => M.nudge(h.store, key, 1, h.today()));
-		});
-	}
-
-	function cook(g: Grid, h: Host, r: Rect) {
-		const top = k.row(g, h, { ...r, h: 4 }, kitchens(M.recipes(h.store)).map(([label, id]) => ({ label, on: kitchen === id, tap: () => { kitchen = kitchen === id ? '' : id; k.turn('cook'); } })));
-		const list = { x: r.x, y: top, w: r.w, h: r.y + r.h - top };
-		const found = M.cookable(h.store, h.today()).filter((c) => !kitchen || c.r.ch === kitchen);
-		if (!found.length) return nothing(g, list, M.recipes(h.store).length ? 'Nothing within two ingredients of what you have.' : 'No recipes yet.');
-		// under two headings: what can be cooked now, and what wants one or two things more
-		const ready = found.filter((c) => !c.need.length), short_ = found.filter((c) => c.need.length);
-		const rows: ({ head: string; ink: number } | (typeof found)[number])[] = [
-			...(ready.length ? [{ head: `Ready now (${ready.length})`, ink: s.good }, ...ready] : []),
-			...(short_.length ? [{ head: `One or two short (${short_.length})`, ink: s.warn }, ...short_] : [])
+	function pantry(h: Host, full = true): Kid[] {
+		const now = h.today(), items = M.stock(h.store), said = items.map(([key, it]) => ({ key, it, ...state(it, now) }));
+		const inHand = said.filter((x) => x.est > 0), soon = inHand.filter((x) => x.soon), rest = inHand.filter((x) => !x.soon);
+		const groups: [string, typeof said][] = [['Use soon', soon], ['Tins and jars', rest.filter((x) => /^(tins|jars|bottles)$/.test(x.it.unit))], ['By weight', rest.filter((x) => /^(g|kg|ml|l)$/.test(x.it.unit))], ['Loose', rest.filter((x) => !/^(tins|jars|bottles|g|kg|ml|l)$/.test(x.it.unit))], ['Run out', said.filter((x) => x.est <= 0)]];
+		return [
+			full ? [el('h1', null, 'Pantry'), el('p', { class: 'under' }, `${inHand.length} thing${inHand.length === 1 ? '' : 's'} in. ${soon.length ? `${soon.length} to use soon.` : 'Nothing to use up this week.'}`), shelf()] : null,
+			!items.length ? el('p', { class: 'dim' }, 'Nothing in the pantry yet.') : null,
+			groups.filter(([, list]) => list.length).map(([title, list]) => el('section', { key: title }, el('h2', null, title, el('span', null, list.length)),
+				el('ul', { class: title === 'Tins and jars' ? 'pair' : undefined }, list.map(({ key, it, when, soon, guess, amount }) => {
+					const [n, ...unit] = amount.split(' ');
+					return el('li', { key }, press('it', () => look(h, { item: key }), null,
+						el('span', null, it.name, when && title !== 'Run out' ? el('span', { class: soon ? 'soon' : 'dim small', style: 'display:block' }, when) : null),
+						title === 'By weight' ? el('span', { class: 'num' }, guess ? '~' : '', n, el('small', null, unit.join(' '))) : title === 'Run out' ? null : el('span', { class: 'q' }, guess ? 'about ' : '', amount)));
+				}))))
 		];
-		const [from, to] = pager(g, h, list, 'cook', rows.length, 2);
-		rows.slice(from, to).forEach((row, i) => {
-			const y = list.y + i * 2;
-			if ('head' in row) { heading(g, s, r.x, y + 1, r.w, row.head); g.text(r.x, y + 1, row.head, row.ink); return; }
-			const { r: rec, need } = row, when = short(rec.time);
-			g.text(r.x, y, rec.title.slice(0, r.w - when.length - 1), s.ink);
-			g.text(r.x + r.w - when.length, y, when, s.dim);
-			const kitchen_ = CUISINE[rec.ch ?? 'other'] ?? rec.ch ?? '';
-			if (need.length) g.text(r.x + 1, y + 1, `no ${need.map((k) => M.L.displayName(k).toLowerCase()).join(', ')}`.slice(0, r.w - 1), s.warn);
-			else { g.text(r.x + 1, y + 1, kitchen_.slice(0, r.w - 1), s.dim); name(g, r.x + 1, y + 1, 'ready'); }
-			name(g, r.x, y, rec.title);
-			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => look(h, { recipe: rec.id }));
-		});
 	}
 
-	function shop(g: Grid, h: Host, r: Rect) {
-		const items = Object.entries(M.shopping(h.store)).sort((a, b) => a[1].name.localeCompare(b[1].name));
-		tap(g, h, r.x, r.y + r.h - 1, 'Add to list', () => ask(h, 'To buy', 'such as: 6 eggs', '', (v) => { if (v.trim() && !M.wantFood(h.store, v)) return 'Name something to buy.'; }), true);
-		const list = { ...r, h: r.h - 2 };
-		if (!items.length) return nothing(g, list, 'Nothing to buy.');
-		const [from, to] = pager(g, h, list, 'shop', items.length, 2);
-		items.slice(from, to).forEach(([key, w], i) => {
-			const y = r.y + i * 2;
-			g.text(r.x, y, w.name.slice(0, r.w - 20), s.ink);
-			g.text(r.x + r.w - 19, y, M.amount({ ...w, qty: w.qty }).slice(0, 11), s.dim);
-			tap(g, h, r.x + r.w - 5, y, 'got', () => M.got(h.store, key, h.today()));
-		});
+	const kitchenChips = (h: Host) => { const all = kitchens(M.recipes(h.store)); return all.length < 2 ? el('div', { style: 'height:16px' }) : el('div', { class: 'row chips' }, choice('All', !kitchen, go(h, () => { kitchen = ''; })), all.map(([label, id]) => choice(label, kitchen === id, go(h, () => { kitchen = kitchen === id ? '' : id; })))); };
+	const dish = (h: Host, rec: M.Recipe, under: Kid) => el('li', { key: rec.id }, press('it', () => look(h, { recipe: rec.id }), null, el('span', { style: 'padding:8px 0;font-size:17px;font-weight:500' }, rec.title, under), el('span', { class: 'q' }, short(rec.time))));
+
+	function cook(h: Host, full = true): Kid[] {
+		const found = M.cookable(h.store, h.today()).filter((c) => !kitchen || c.r.ch === kitchen), ready = found.filter((c) => !c.need.length), nearly = found.filter((c) => c.need.length);
+		return [
+			full ? [el('h1', null, 'Cook'), kitchenChips(h)] : null,
+			!found.length ? el('p', { class: 'dim' }, M.recipes(h.store).length ? 'Nothing within two ingredients of what you have.' : 'No recipes yet.') : null,
+			ready.length ? el('section', null, el('h2', null, 'Ready now', el('span', null, ready.length)), el('ul', null, ready.map((c) => dish(h, c.r, el('span', { class: 'dim small', style: 'display:block;font-weight:400' }, CUISINE[c.r.ch ?? 'other'] ?? c.r.ch))))) : null,
+			nearly.length ? el('section', null, el('h2', null, 'One or two short', el('span', null, nearly.length)), el('ul', null, nearly.map((c) => dish(h, c.r, el('span', { class: 'copper small', style: 'display:block;font-weight:400' }, `no ${names(c.need)}`))))) : null
+		];
 	}
 
-	function shelfOfRecipes(g: Grid, h: Host, r: Rect) {
+	function recipes(h: Host): Kid[] {
 		const all = M.recipes(h.store).filter((x) => !kitchen || x.ch === kitchen);
-		const top = k.row(g, h, { ...r, h: 4 }, kitchens(M.recipes(h.store)).map(([label, id]) => ({ label, on: kitchen === id, tap: () => { kitchen = kitchen === id ? '' : id; k.turn('recipes'); } })));
-		const list = { x: r.x, y: top, w: r.w, h: r.y + r.h - top };
-		if (!all.length) return nothing(g, list, 'No recipes yet.');
-		const [from, to] = pager(g, h, list, 'recipes', all.length, 2);
-		all.slice(from, to).forEach((rec, i) => {
-			const y = list.y + i * 2;
-			const when = short(rec.time);
-			g.text(r.x, y, rec.title.slice(0, r.w - when.length - 1), s.ink);
-			g.text(r.x + r.w - when.length, y, when, s.dim);
-			g.hit({ x: r.x, y, w: r.w, h: 2 }, () => look(h, { recipe: rec.id }));
-		});
+		return [el('h1', null, 'Recipes'), kitchenChips(h), all.length ? el('ul', null, all.map((r) => dish(h, r, null))) : el('p', { class: 'dim' }, 'No recipes yet.')];
 	}
 
-	function recipe(g: Grid, h: Host, r: Rect, id: string) {
+	function shop(h: Host): Kid[] {
+		const items = Object.entries(M.shopping(h.store)).sort((a, b) => a[1].name.localeCompare(b[1].name));
+		return [
+			el('h1', null, 'Shop'), el('p', { class: 'under' }, items.length ? 'Tap Got it, and it goes into the pantry.' : 'Nothing to buy.'),
+			el('ul', null, items.map(([key, w]) => el('li', { class: 'it', key, style: 'min-height:60px' }, el('span', { style: 'font-size:17px;font-weight:500' }, w.name, el('span', { class: 'dim small', style: 'display:block;font-weight:400' }, M.amount({ ...w }))),
+				press('line', go(h, () => M.got(h.store, key, h.today())), { 'aria-label': `Got ${w.name}` }, 'Got it'))))
+		];
+	}
+
+	/** Several things at once: a line each, and under them how each line is read. */
+	function write(h: Host): Kid[] {
+		const buy = writing === 'buy', id = `larder-${writing}`, text = draft.get(id);
+		const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+		const read = buy ? [] : M.readLines(h.store, text, h.today());
+		return [
+			el('h1', null, buy ? 'What to buy?' : 'What came in?'), el('label', { for: 'came', class: 'under', style: 'display:block' }, 'One thing to a line. Enter starts the next.'),
+			el('textarea', { id: 'came', key: id, value: text, autocapitalize: 'off', placeholder: buy ? '6 eggs\n2 tins tomatoes' : '6 eggs, best before Friday\nhalf a tin of coconut milk\nout of nduja', onInput: (ev) => { draft.set(id, (ev.target as HTMLTextAreaElement).value); h.redraw(); } }),
+			!buy && lines.length ? [el('h2', { style: 'margin:24px 0 2px' }, 'Read as'), el('ul', null, read.map((r) => el('li', { class: 'read' }, el('b', { class: r.name ? undefined : 'copper' }, r.name || r.line), el('span', { class: 'num' }, r.change), el('span', { class: 'small' }, r.name ? r.after : 'No food found in this line; it will be left out.'))))] : null
+		];
+	}
+	function writeBar(h: Host): Kid {
+		const buy = writing === 'buy', id = `larder-${writing}`, text = draft.get(id), lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+		const n = buy ? lines.length : M.readLines(h.store, text, h.today()).filter((r) => r.name).length;
+		return press('big', () => {
+			if (!n) return;
+			if (buy) { const lost = lines.filter((l) => !M.wantFood(h.store, l)); draft.set(id, lost.join('\n')); note = { text: lost.length ? `Not understood, so not added: ${lost.join('; ')}.` : `${n} on the list.` }; if (lost.length < lines.length) writing = ''; }
+			else { const told = M.tellLines(h.store, text, h.today()); draft.set(id, told.left.join('\n')); note = { text: told.lines.join(' ') + (told.left.length ? ` Left out: ${told.left.join('; ')}.` : ''), undo: () => { told.undo(); draft.set(id, text); } }; writing = ''; }
+			h.redraw(); h.top?.();
+		}, { disabled: !n, style: n ? undefined : 'opacity:.45' }, buy ? (n > 1 ? `Add ${n} to the list` : 'Add to the list') : n > 1 ? `Put away ${n} things` : 'Put it away');
+	}
+
+	function recipe(h: Host, id: string): Kid[] {
 		const rec = M.recipes(h.store).find((x) => x.id === id);
-		if (!rec) return look(h, {});
-		const need = M.missing(M.pantry(h.store), rec);
-		const lines: [string, number][] = [];
-		const add = (text: string, ink: number, indent = 0) => wrap(text, r.w - indent).forEach((l) => lines.push([' '.repeat(indent) + l, ink]));
-		add(rec.title, s.accent);
-		// (a name in a script the face has no letters for is left out)
-		add([rec.native && [...rec.native].every(has) ? rec.native : '', rec.serves && `serves ${rec.serves}`, rec.time, rec.cost].filter(Boolean).join(' - '), s.dim);
-		if (need.length) add(`You have no ${need.map((k) => M.L.displayName(k).toLowerCase()).join(', ')}.`, s.warn);
-		lines.push(['', 0]);
-		for (const i of rec.ingredients) add(i, s.ink, 1);
-		lines.push(['', 0]);
-		rec.method.forEach((m, n) => { wrap(m, r.w - 3).forEach((l, i) => lines.push([(i ? '   ' : `${n + 1}. `.padEnd(3)) + l, s.ink])); lines.push(['', 0]); });
-		if (rec.why) add(rec.why, s.dim);
-		let x = tap(g, h, r.x, r.y + r.h - 1, 'Cooked it', () => {
-			const done = M.cooked(h.store, rec, h.today());
-			note = done.changes.length ? { text: `Used: ${done.changes.join(', ')}.`, undo: done.undo } : { text: 'Nothing to take off the pantry.' };
-		}, true);
-		if (need.length) tap(g, h, x + 1, r.y + r.h - 1, 'Shop for it', () => { need.forEach((k) => M.want(h.store, k, rec.uses[k])); note = { text: 'Added to the shopping list.' }; });
-		const body = { ...r, h: r.h - 2 };
-		const [from, to] = pager(g, h, body, 'detail', lines.length, 1);
-		lines.slice(from, to).forEach(([l, ink], i) => g.text(r.x, r.y + i, l, ink));
+		if (!rec) return [el('p', null, 'That recipe is gone.')];
+		const need = M.missing(M.pantry(h.store), rec), method = el('ol', { class: 'method' }, rec.method.map((m, i) => el('li', null, el('span', { class: 'num' }, i + 1), el('span', null, m))));
+		const title = el('h1', { class: rec.title.length > 18 ? 'long' : undefined }, rec.title);
+		if (cooking) return [title, el('div', { style: 'height:12px' }), method];
+		const facts = ([['Time', rec.time], ['Serves', rec.serves], ['Cost', rec.cost]] as [string, unknown][]).filter(([, v]) => v);
+		return [
+			title, rec.native || CUISINE[rec.ch ?? ''] ? el('p', { class: 'under', style: 'margin-bottom:0' }, [rec.native, CUISINE[rec.ch ?? '']].filter(Boolean).join(', ')) : null,
+			facts.length ? el('dl', { class: 'facts', style: `grid-template-columns:repeat(${facts.length},minmax(0,1fr))` }, facts.map(([k, v]) => el('div', null, el('dt', null, k), el('dd', { class: String(v).length > 9 ? 'num long' : 'num' }, String(v))))) : null,
+			need.length ? el('div', { class: 'short' }, el('p', null, el('strong', null, need.length === 1 ? 'One thing short.' : `${need.length} things short.`), el('br', null), `No ${names(need)}.`),
+				need.every((k) => M.shopping(h.store)[k]) ? el('span', { class: 'sage' }, 'On the list') : press('line warm', go(h, () => { need.forEach((k) => M.want(h.store, k, rec.uses[k])); }), null, 'Add to Shop')) : null,
+			el('h2', null, 'You need'), el('ul', { style: 'margin-bottom:24px' }, rec.ingredients.map((i) => { if (i.startsWith('#')) return el('li', { class: 'part' }, i.replace(/^#\s*/, '')); const m = i.match(MEASURE); return el('li', { class: 'ing' }, m && m[1].length <= 12 ? [el('span', { class: 'num' }, m[1]), el('span', null, m[2])] : el('span', { class: 'whole' }, i)); })),
+			el('h2', null, 'How'), method, rec.why ? el('p', { class: 'dim', style: 'margin-top:18px' }, rec.why) : null, rec.swaps ? el('p', { class: 'dim', style: 'margin-top:12px' }, `Swaps: ${rec.swaps}`) : null
+		];
+	}
+	function recipeBar(h: Host, id: string): Kid {
+		const rec = M.recipes(h.store).find((x) => x.id === id);
+		if (!rec) return null;
+		const cooked = () => { const done = M.cooked(h.store, rec, h.today()); cooking = false; note = done.changes.length ? { text: `Used: ${done.changes.join(', ')}.`, undo: done.undo } : { text: 'Nothing to take off the pantry.' }; h.redraw(); h.top?.(); };
+		return cooking ? press('big', cooked, null, 'Cooked it') : [press('big', () => { cooking = true; note = null; h.redraw(); h.top?.(); }, null, 'Start cooking'), press('line', cooked, { style: 'min-height:52px' }, 'Cooked it')];
 	}
 
-	function item(g: Grid, h: Host, r: Rect, key: string) {
+	function item(h: Host, key: string): Kid[] {
 		const it = M.pantry(h.store)[key];
-		if (!it) return look(h, {});
-		g.text(r.x, r.y, it.name.slice(0, r.w), s.accent);
-		g.text(r.x, r.y + 1, it.since ? `in since ${it.since}` : '', s.dim);
-		let y = r.y + 3;
-		const row = (label: string, value: string, action: string, fn: () => void) => {
-			g.text(r.x, y, label, s.dim);
-			g.text(r.x + 13, y, value.slice(0, r.w - 13 - action.length - 3), s.ink);
-			tap(g, h, r.x + r.w - action.length - 2, y, action, fn);
-			y += 3;
+		if (!it) return [el('p', null, 'That is gone from the pantry.')];
+		const st = state(it, h.today()), store = h.store;
+		const box = (id: 'qty' | 'when', label: string, hint: string, done: (v: string) => string | void) => {
+			const save = () => { const v = typed[id].trim(), wrong = v ? done(v) : ''; if (wrong) note = { text: wrong }; else { typed[id] = ''; note = null; } h.redraw(); };
+			return el('div', { style: 'grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:6px' },
+				el('input', { type: 'text', 'aria-label': label, placeholder: hint, value: typed[id], inputmode: id === 'qty' ? 'decimal' : undefined, style: 'font-size:17px;padding:4px 12px;border-width:1px', onInput: (ev) => { typed[id] = (ev.target as HTMLInputElement).value; }, onKeydown: (ev) => { if ((ev as KeyboardEvent).key === 'Enter') save(); } }), press('line', save, null, 'Set'));
 		};
-		row('How much', M.amount(it), 'set', () => ask(h, `How much, in ${it.unit}`, 'a number', '', (v) => {
-			const n = Number(v.replace(',', '.'));
-			if (!v.trim()) return;
-			if (!(n >= 0 && n < 100000)) return 'That is not a number.';
-			M.set(h.store, key, { qty: n, exact: true }, h.today());
-		}));
-		row('Counted in', it.unit, 'change', () => {
-			const unit = M.UNITS[(M.UNITS.indexOf(it.unit) + 1) % M.UNITS.length];
-			M.set(h.store, key, { unit, exact: /^(g|kg|ml|l)$/.test(unit) }, h.today());
-		});
-		row('Best before', it.expires ?? 'not set', 'set', () => ask(h, 'Best before', 'days from now, or 12/12', '', (v) => {
-			const when = M.parseWhen(v, h.today());
-			if (when === null) return 'Type a number of days, or day/month.';
-			M.set(h.store, key, { expires: when || undefined }, h.today());
-		}));
-		const x = tap(g, h, r.x, y, 'Add to shopping', () => { M.want(h.store, key); note = { text: 'On the shopping list.' }; });
-		tap(g, h, x + 1, y, 'Remove', () => {
-			h.store.remove('pantry', key);
-			open = {};
-			note = { text: `${it.name} removed.`, undo: () => h.store.put('pantry', key, it) };
-		});
+		return [
+			el('h1', { class: it.name.length > 14 ? 'long' : undefined }, it.name), el('p', { class: 'under' }, it.since ? `In since ${day(it.since)}` : ''),
+			el('div', { class: 'field' }, el('div', null, el('div', { class: 'dim small' }, st.guess ? 'Probably there' : 'There is'), el('div', { class: 'num' }, st.amount)),
+				el('div', { class: 'step' }, press('line', go(h, () => M.nudge(store, key, -1, h.today())), { 'aria-label': 'Less' }, '−'), press('line', go(h, () => M.nudge(store, key, 1, h.today())), { 'aria-label': 'More' }, '+')),
+				box('qty', `How much, in ${it.unit}`, `or type it, in ${it.unit}`, (v) => { const n = Number(v.replace(',', '.')); if (!(n >= 0 && n < 100000)) return 'That is not a number.'; M.set(store, key, { qty: n, exact: true }, h.today()); })),
+			el('div', { class: 'field' }, el('label', { for: 'unit' }, el('span', { class: 'dim small' }, 'Counted in')),
+				el('select', { id: 'unit', style: 'min-height:44px;padding:0 10px;border:1px solid #b3a481;border-radius:6px;background:#fffdf7', onChange: (ev) => { const unit = (ev.target as HTMLSelectElement).value; M.set(store, key, { unit, exact: /^(g|kg|ml|l)$/.test(unit) }, h.today()); h.redraw(); } }, [...new Set([...M.UNITS, it.unit])].map((u) => el('option', { value: u, selected: u === it.unit }, u)))),
+			el('div', { class: 'field' }, el('div', null, el('div', { class: 'dim small' }, 'Best before'), el('div', { class: 'num' }, it.expires ? day(it.expires) : 'Not set')),
+				it.expires ? press('bin', go(h, () => M.set(store, key, { expires: undefined }, h.today())), null, 'Clear') : null,
+				box('when', 'Best before', 'days from now, or 12/12', (v) => { const w = M.parseWhen(v, h.today()); if (w === null) return 'Type a number of days, or day/month.'; M.set(store, key, { expires: w || undefined }, h.today()); })),
+			el('div', { class: 'row', style: 'margin-top:20px;justify-content:space-between' },
+				M.shopping(store)[key] ? el('span', { class: 'sage', style: 'padding:10px 0' }, 'On the shopping list') : press('line', go(h, () => { M.want(store, key); }), null, 'Add to Shop'),
+				press('bin', go(h, () => { store.remove('pantry', key); open = {}; note = { text: `${it.name} removed.`, undo: () => store.put('pantry', key, it) }; }), null, 'Remove'))
+		];
 	}
 
-	/** One page, framed: returns the space inside. */
-	function page(g: Grid, r: Rect): Rect {
-		g.fill(r, ' ', s.ink, s.ground);
-		frame(g, r, s.rule);
-		return { x: r.x + 2, y: r.y, w: r.w - 4, h: r.h };
+	function page(h: Host, wide: boolean): Sheet {
+		const detail = !!(open.recipe || open.item), noted = note && el('div', { class: 'note', role: 'status' }, el('p', null, note.text), note.undo ? press('line', go(h, () => { note!.undo!(); note = null; }), null, 'Undo') : null);
+		const list = (): Kid[] => (tab === 'Pantry' ? pantry(h) : tab === 'Cook' ? cook(h) : tab === 'Shop' ? shop(h) : recipes(h));
+		const show = (): Kid[] => (writing ? write(h) : open.recipe ? recipe(h, open.recipe) : item(h, open.item!));
+		const deep = writing || detail;
+		const back = writing ? go(h, () => { writing = ''; }) : cooking ? go(h, () => { cooking = false; }) : detail ? () => look(h, {}) : null;
+		const bar = writing ? writeBar(h) : open.recipe ? recipeBar(h, open.recipe) : detail && !wide ? null : tab === 'Pantry' ? press('big', () => { writing = 'came'; note = null; h.redraw(); }, null, 'Add what came in') : tab === 'Shop' ? press('big', () => { writing = 'buy'; note = null; h.redraw(); }, null, 'Add to the list') : null;
+		const second = (): Kid[] => (deep ? show() : [el('h2', { style: 'font-size:26px;margin:4px 0 14px' }, tab === 'Cook' ? 'In the pantry' : 'What can I cook'), tab === 'Cook' ? pantry(h, false) : cook(h, false)]);
+		return { css: CSS, ground: '#faf5ea', at: [tab, open.recipe, open.item, writing, cooking].join('/'), body: el('div', { class: 'sheet larder', key: 'larder' },
+			el('div', { class: 'page' },
+				el('header', { class: wide ? 'top wide-top' : 'top' }, press('back', back ?? (() => { look(h, {}); h.go('shelf'); }), null, el('span', { class: 'chev', 'aria-hidden': 'true' }), back ? 'Back' : 'Library')),
+				wide ? el('div', { class: 'in wide' }, el('div', null, list()), el('div', null, noted, second())) : el('div', { class: 'in' }, noted, deep ? show() : list())),
+			bar ? el('div', { class: 'barwrap' }, el('div', { class: 'bar' }, bar)) : null,
+			(writing || cooking) && !wide ? null : foot(TABS.map((t) => ({ label: t, on: t === tab, n: t === 'Shop' ? Object.keys(M.shopping(h.store)).length : 0, tap: () => { tab = t; writing = ''; look(h, {}); } })))) };
 	}
 
-	function draw(g: Grid, h: Host) {
-		const wide = g.cols >= 76;
-		let left: Rect, right: Rect | null = null;
-		if (wide) {
-			grain(g, { x: 0, y: 0, w: g.cols, h: g.rows }, 15, shade(15, 2), 2, 7);
-			const pw = Math.min(46, Math.floor(g.cols / 2)), tall = g.rows;
-			const x = Math.floor((g.cols - pw * 2) / 2), y = 0;
-			left = page(g, { x, y, w: pw, h: tall });
-			right = page(g, { x: x + pw, y, w: pw, h: tall });
-		} else left = page(g, { x: 0, y: 0, w: g.cols, h: g.rows });
-
-		const detail = !!(open.recipe || open.item);
-		const { x, w } = left;
-		let y = left.y;
-		corner(g, s, x, y + 1, () => { look(h, {}); h.go('shelf'); }, !wide && detail ? { label: '< Back', tap: () => look(h, {}) } : undefined);
-		blackletter(g, { x, y: y + 2, w }, 'Cellarium', s.accent);
-		y += 5;
-		const end = left.y + left.h;
-		const typing = h.typing();
-		const stocked = things(h.store, h.today());
-		const shelfScene = shelf(stocked), shelfKey = `shelf-${stocked.map((t) => `${t.name}${Math.round(t.n * 4)}${t.soon ? '!' : ''}${Math.round(t.fill * 8)}`).join('.')}`;
-		// on a phone the pantry's shelf across the top; on a wide screen it heads the other page
-		if (!wide && !detail && typing === null && left.h >= 40) y += band(g, h, shelfKey, shelfScene, (x - 1) * CW, y, (w + 2) * CW, 5);
-		else rule(g, s, x, y, w), y++;
-		if (!detail && typing === null) {
-			const now = h.today(), stock = M.stock(h.store);
-			const soon = stock.filter(([, it]) => { const e = M.estimate(it, now); if (e <= 0) return false; const l = M.L.daysLeft(it, now), r = M.lasts(it, now); return (l !== null && l <= 3) || (r !== null && r <= 3); }).length;
-			const ready = M.cookable(h.store, now, 0).length;
-			const buy = Object.keys(M.shopping(h.store)).length;
-			gauges(g, s, x, y, w, [
-				{ n: soon, label: 'use soon', ink: soon ? s.warn : s.dim, tap: () => { tab = 'Pantry'; look(h, {}); } },
-				{ n: ready, label: 'cook now', ink: s.good, tap: () => { tab = 'Cook'; look(h, {}); } },
-				{ n: buy, label: 'to buy', tap: () => { tab = 'Shop'; look(h, {}); } }
-			]);
-			rule(g, s, x, y + 3, w);
-			y += 4;
-		}
-		let body = { x, y, w, h: end - 3 - y };
-
-		if (typing !== null && prompt) {
-			heading(g, s, x, y, w, prompt.label);
-			g.text(x, y + 2, (typing + '_').slice(-w), s.ink);
-			g.text(x, y + 3, prompt.hint, s.dim);
-			const next = tap(g, h, x, y + 5, 'Save', () => h.finish(true), true);
-			tap(g, h, next + 1, y + 5, 'Cancel', () => h.finish(false));
-			return;
-		}
-		dock(g, s, x, w, end, TABS.map((c) => {
-			const n = c === 'Shop' ? Object.keys(M.shopping(h.store)).length : 0;
-			return { label: n ? `${c} ${n}` : c, on: c === tab, lead: c === 'Cook', tap: () => { tab = c; look(h, {}); } };
-		}));
-		if (note) {
-			const lines = wrap(note.text, w - 8).slice(0, 3);
-			lines.forEach((l, i) => g.text(x, body.y + i, l, s.good));
-			const undo = note.undo;
-			if (undo) tap(g, h, x + w - 6, body.y, 'Undo', () => { undo(); note = null; });
-			const used = lines.length + 1;
-			body = { ...body, y: body.y + used, h: body.h - used };
-		}
-
-		const list = (r: Rect) => ({ Pantry: pantry, Cook: cook, Shop: shop, Recipes: shelfOfRecipes })[tab](g, h, r);
-		const show = (r: Rect) => (open.recipe ? recipe(g, h, r, open.recipe) : item(g, h, r, open.item!));
-		if (!right) return detail ? show(body) : list(body);
-		list(body);
-		let other = { x: right.x, y: right.y + 1, w: right.w, h: right.h - 2 };
-		if (detail) show(other);
-		else {
-			other = under(g, h, shelfKey, shelfScene, other, 4);
-			const word = tab === 'Cook' ? 'In the pantry' : 'What can I cook';
-			heading(g, s, other.x, other.y, other.w, word);
-			(tab === 'Cook' ? pantry : cook)(g, h, { ...other, y: other.y + 2, h: other.h - 2 });
-		}
-	}
-
-	return { id: 'larder', title: 'Cellarium', dialect: () => s, draw };
+	return { id: 'larder', title: 'Cellarium', dialect: () => s, sheet: page };
 }

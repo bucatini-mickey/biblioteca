@@ -199,6 +199,37 @@ export function tell(s: Store, text: string, today: Date): Told {
 	};
 }
 
+/** One line of a list as it will be taken: the food, what changes, and what there will then be. `name` is empty when no food is found. */
+export interface Read { line: string; name: string; change: string; after: string }
+
+/** Read a list a line at a time, changing nothing. Each line stands alone ("out of nduja" says nothing of the next). */
+export function readLines(s: Store, text: string, today: Date): Read[] {
+	const now = new Map<string, number>(), out: Read[] = [];
+	for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+		const said = hear(line, today);
+		if (!said.length) out.push({ line, name: '', change: '', after: '' });
+		for (const it of said) {
+			// tried on a copy that holds only this food, so the page can say exactly what putting it away will do
+			const old = s.get<Kept>('pantry', it.key), was = now.get(it.key) ?? (old ? estimate(old, today) : 0);
+			let held: Kept | undefined = old && { ...old, qty: was, at: L.dayStr(today) };
+			const copy = { get: () => held, put: (_c: string, _k: string, v: unknown) => { held = v as Kept; } } as unknown as Store;
+			apply(copy, it, today);
+			const next = held as Kept | undefined, qty = next?.qty ?? 0, shown = (q: number) => amount({ ...(next as Kept), qty: q });
+			now.set(it.key, qty);
+			const bits = [it.expires ? `Best before ${new Date(`${it.expires}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}` : '', !old && it.verb === 'add' ? 'new to the pantry' : was > 0 ? `Was ${shown(was)}` : '', qty <= 0 ? 'none left' : was > 0 && it.verb !== 'have' ? `now ${shown(qty)}` : ''].filter(Boolean).join(', ').replace(/^[a-z]/, (c) => c.toUpperCase());
+			out.push({ line, name: old?.name ?? it.name, change: it.verb === 'add' ? `+${shown(qty - was)}` : it.verb === 'use' ? `−${shown(was - qty)}` : `${qty > 0 && it.rough ? 'about ' : ''}${shown(qty)}`, after: bits });
+		}
+	}
+	return out;
+}
+
+/** Put a list away, a line at a time. `left`: the lines no food was found in. */
+export function tellLines(s: Store, text: string, today: Date): Told & { left: string[] } {
+	const told: Told[] = [], left: string[] = [];
+	for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) { const t = tell(s, line, today); if (t.heard) told.push(t); else left.push(line); }
+	return { lines: told.flatMap((t) => t.lines), heard: told.reduce((a, t) => a + t.heard, 0), undo: () => [...told].reverse().forEach((t) => t.undo()), left };
+}
+
 function apply(s: Store, it: Said, today: Date): string {
 	const old = s.get<Kept>('pantry', it.key);
 	const unit = old && old.qty > 0 ? old.unit : it.unit ?? old?.unit ?? L.KNOWN[it.key]?.unit ?? 'items';

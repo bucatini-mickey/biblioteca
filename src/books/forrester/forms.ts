@@ -3,6 +3,7 @@
  * Each shows the parts to check, in roughly their colours. They are diagrams of a form, not likenesses:
  * nothing is to be named by holding a find against them.
  */
+import type { Easel } from '../../core/sheet.ts';
 import { Plate } from '../../core/tiles.ts';
 import { I, shape, limb, noise } from './art.ts';
 
@@ -89,12 +90,12 @@ const shaded = (top: Inks, lx: number, ly: number, x: number, y: number) => {
 	return top[1];
 };
 const dots = (n: number, f: (i: number, a: number, b: number) => void) => { for (let i = 0; i < n; i++) f(i, noise(i, 7), noise(i, 131)); };
-const blob = (p: Plate, x: number, y: number, r: number, ink: number, below = ink) => {
+const blob = (p: Easel, x: number, y: number, r: number, ink: number, below = ink) => {
 	for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) if (i * i + j * j * 1.4 <= r * r) p.set(x + i, y + j, j > 0 ? below : ink);
 };
 
 /** A cap on a stem, standing on `foot`, its cap `R` pixels from middle to rim. */
-function capped(p: Plate, x: number, foot: number, R: number, H: number, k: Look): Parts {
+function capped(p: Easel, x: number, foot: number, R: number, H: number, k: Look): Parts {
 	const stem = k.stem ?? I.cream, gill = k.gill ?? I.cream, under = k.under ?? 'gills', shape_ = k.cap ?? 'dome';
 	const sw = Math.max(4, Math.round(R * 0.17 * (k.stout ?? 1)));
 	const rim = foot - H;
@@ -190,7 +191,7 @@ function capped(p: Plate, x: number, foot: number, R: number, H: number, k: Look
 }
 
 /** The bark of the trunk or branch a wood-grower comes out of. */
-function trunk(p: Plate, left: number, top: number, w: number, h: number) {
+function trunk(p: Easel, left: number, top: number, w: number, h: number) {
 	for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
 		const furrow = Math.abs((((i + 2.4 * Math.sin(j / 11 + Math.floor(i / 7))) % 7) + 7) % 7 - 3) < 0.9;
 		p.set(left + i, top + j, i >= w - 2 ? I.shadow : furrow ? I.shadow : i < 4 ? I.tan : I.brown);
@@ -198,7 +199,7 @@ function trunk(p: Plate, left: number, top: number, w: number, h: number) {
 }
 
 /** One shelf or fan growing rightwards from (x, y). */
-function fan(p: Plate, x: number, y: number, r: number, k: Look, gills: boolean) {
+function fan(p: Easel, x: number, y: number, r: number, k: Look, gills: boolean) {
 	const lip = Math.max(6, r * (gills ? 0.34 : 0.16));
 	shape(p, x, y, x + r, y + lip + 4, (i, j) => i >= x && j >= y && ((i - x) / r) ** 2 + ((j - y) / lip) ** 2 <= 1, (i, j) => {
 		const a = Math.atan2(j - y + 4, i - x + 8);
@@ -214,7 +215,7 @@ function fan(p: Plate, x: number, y: number, r: number, k: Look, gills: boolean)
 	});
 }
 
-export function fungus(p: Plate, left: number, top: number, w: number, h: number, id: string): Parts {
+export function fungus(p: Easel, left: number, top: number, w: number, h: number, id: string): Parts {
 	const k = LOOKS[id] ?? { form: 'cap', top: PALE };
 	const x = left + Math.floor(w / 2), foot = top + h - 10;
 	const size = Math.min(w * 0.4, (h - 24) * 0.46, 120);
@@ -309,7 +310,7 @@ const BLADES: Record<string, Blade> = {
 };
 
 /** One leaf blade from (x, y) going `len` pixels at `angle` (0 is straight up). */
-function blade(p: Plate, x: number, y: number, angle: number, len: number, b: Blade, bend = 0) {
+function blade(p: Easel, x: number, y: number, angle: number, len: number, b: Blade, bend = 0) {
 	const ux = Math.sin(angle), uy = -Math.cos(angle);
 	const at = (i: number, j: number): [number, number] => {
 		const t = ((i - x) * ux + (j - y) * uy) / len;
@@ -325,7 +326,7 @@ function blade(p: Plate, x: number, y: number, angle: number, len: number, b: Bl
 	}, I.leafDark);
 }
 
-export function leafStudy(p: Plate, left: number, top: number, w: number, h: number, id: string) {
+export function leafStudy(p: Easel, left: number, top: number, w: number, h: number, id: string) {
 	const x = left + Math.floor(w / 2), foot = top + h - 6;
 	const L = Math.min((h - 30) / 1.1, w * 1.05, 250);
 	const stalk = (to: number) => limb(p, x, foot, x, to, 4, 3, I.brown, I.tan, I.brown);

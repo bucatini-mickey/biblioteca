@@ -2,6 +2,7 @@
  * art.ts - the Book of Hours' two skins and drawings: painted initials, the pointed windows and cloister of the
  * Work leaf, the incense of the Sit leaf, and Benedict's raven.
  */
+import type { Easel } from '../../core/sheet.ts';
 import { Grid } from '../../core/pterm.ts';
 import type { Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
@@ -32,7 +33,7 @@ export function initial(g: Grid, x: number, y: number, letter: string) {
 }
 
 /** A pointed window in a stone surround. Glass fills it from the sill as the hour's work is done. */
-export function lancet(p: Plate, x0: number, y0: number, W: number, H: number, share: number, hues: number[], sky: number) {
+export function lancet(p: Easel, x0: number, y0: number, W: number, H: number, share: number, hues: number[], sky: number) {
 	const spring = W * 0.866;
 	const inside = (x: number, y: number, d: number) => x >= d && x <= W - 1 - d && y <= H - 1 - d
 		&& (y >= spring || (Math.hypot(W - 1 - x, spring - y) <= W - 1 - d && Math.hypot(x, spring - y) <= W - 1 - d));
@@ -66,7 +67,7 @@ export function lancet(p: Plate, x0: number, y0: number, W: number, H: number, s
 }
 
 /** Four round lobes pierced in the stone between two window heads. */
-export function quatrefoil(p: Plate, cx: number, cy: number, r: number, ink: number) {
+export function quatrefoil(p: Easel, cx: number, cy: number, r: number, ink: number) {
 	for (let y = -2 * r - 2; y <= 2 * r + 2; y++) for (let x = -2 * r - 2; x <= 2 * r + 2; x++) {
 		const d = Math.min(Math.hypot(x - r, y), Math.hypot(x + r, y), Math.hypot(x, y - r), Math.hypot(x, y + r));
 		if (d <= r - 1) p.set(cx + x, cy + y, ink);
@@ -177,7 +178,7 @@ export function moveSheet(g: Grid, x: number, y: number, w: number, rows: number
 
 export interface Pose { j: number[]; bow?: number; top?: boolean; prop?: ('chair' | 'wall')[]; at?: number }
 
-function figure(p: Plate, pose: Pose, ox: number, oy: number, k: number, ink: { near: number; far: number; floor: number; prop: number }) {
+function figure(p: Easel, pose: Pose, ox: number, oy: number, k: number, ink: { near: number; far: number; floor: number; prop: number }) {
 	const at = (u: number, v: number): [number, number] => [ox + u * k, oy + v * k];
 	const disc = (cx: number, cy: number, r: number, c: number) => { for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) if (i * i + j * j <= r * r) p.set(Math.round(cx + i), Math.round(cy + j), c); };
 	const seg = (a: [number, number], b: [number, number], r: number, c: number) => {

@@ -2,6 +2,7 @@
  * art.ts - the Forrester's drawings, all at the grid's own pixel size: the wood (a tree, its fungus and the soil
  * between), and the bark down the page edges. Study drawings made by code, to be replaced by the owner's own.
  */
+import type { Easel } from '../../core/sheet.ts';
 import { Grid, type Rect } from '../../core/pterm.ts';
 import { Plate } from '../../core/tiles.ts';
 import { pic, LAMP, CW, CH, type Dialect } from '../../core/widgets.ts';
@@ -14,7 +15,7 @@ export const noise = (a: number, b: number) => ((Math.imul(a * 374761393 + b * 6
 const seeded = (seed: number) => { let n = 0; return () => noise(seed, ++n); };
 
 /** A shape with a dark edge two pixels wide: the bold line that makes a small picture read. */
-export function shape(p: Plate, x0: number, y0: number, x1: number, y1: number, inside: (x: number, y: number) => boolean, ink: (x: number, y: number) => number, edge = I.shadow) {
+export function shape(p: Easel, x0: number, y0: number, x1: number, y1: number, inside: (x: number, y: number) => boolean, ink: (x: number, y: number) => number, edge = I.shadow) {
 	for (let y = Math.floor(y0) - 2; y <= y1 + 2; y++) for (let x = Math.floor(x0) - 2; x <= x1 + 2; x++) {
 		if (inside(x, y)) p.set(x, y, ink(x, y));
 		else if (edge >= 0 && (inside(x - 2, y) || inside(x + 2, y) || inside(x, y - 2) || inside(x, y + 2) || inside(x - 1, y - 1) || inside(x + 1, y + 1) || inside(x - 1, y + 1) || inside(x + 1, y - 1))) p.set(x, y, edge);
@@ -22,7 +23,7 @@ export function shape(p: Plate, x0: number, y0: number, x1: number, y1: number, 
 }
 
 /** The fly agaric, its foot at (x, y): about 64 wide and 72 tall. */
-function agaric(p: Plate, x: number, y: number) {
+function agaric(p: Easel, x: number, y: number) {
 	const capY = y - 48, rx = 31, ry = 23;
 	// the bulb at the foot, ringed with scales
 	shape(p, x - 12, y - 18, x + 12, y, (i, j) => ((i - x) / 12) ** 2 + ((j - (y - 9)) / 9) ** 2 <= 1, (i, j) => (i > x + 4 ? I.buff : I.cream));
@@ -48,7 +49,7 @@ function agaric(p: Plate, x: number, y: number) {
 }
 
 /** The penny bun: a brown loaf of a cap with a pale rim, pores beneath, and a white net on a stout stem. */
-function pennyBun(p: Plate, x: number, y: number) {
+function pennyBun(p: Easel, x: number, y: number) {
 	const capY = y - 40, rx = 30, ry = 21;
 	const half = (j: number) => { const t = (j - capY) / 40; return 9 + Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.75) * 9; };
 	shape(p, x - 19, capY, x + 19, y, (i, j) => j >= capY && j <= y && Math.abs(i - x) <= half(j) - Math.max(0, j - y + 5) * 1.2, (i, j) => {
@@ -66,7 +67,7 @@ function pennyBun(p: Plate, x: number, y: number) {
 }
 
 /** A limb from one point to another, tapering, lit along its left side. */
-export function limb(p: Plate, x1: number, y1: number, x2: number, y2: number, w1: number, w2: number, mid: number, light: number, dark: number) {
+export function limb(p: Easel, x1: number, y1: number, x2: number, y2: number, w1: number, w2: number, mid: number, light: number, dark: number) {
 	const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1)) + 1;
 	for (let s = 0; s <= n; s++) {
 		const t = s / n, cx = x1 + (x2 - x1) * t, cy = y1 + (y2 - y1) * t, w = w1 + (w2 - w1) * t;
@@ -80,13 +81,13 @@ export function limb(p: Plate, x1: number, y1: number, x2: number, y2: number, w
 }
 
 /** One small leaf: a few pixels, its shape the tree's. */
-function leaf(p: Plate, x: number, y: number, ink: number, oak: boolean) {
+function leaf(p: Easel, x: number, y: number, ink: number, oak: boolean) {
 	const dots = oak ? [[0, 0], [1, 0], [-1, 0], [0, -1], [0, 1], [2, 1], [-2, -1], [1, -2]] : [[0, 0], [0, 1], [1, 1], [0, 2]];
 	for (const [i, j] of dots) p.set(x + i, y + j, ink);
 }
 
 /** A silver birch: a slim white stem to the top, dark twigs that rise and then hang. */
-function birch(p: Plate, x: number, foot: number, h: number, wide: number) {
+function birch(p: Easel, x: number, foot: number, h: number, wide: number) {
 	const rnd = seeded(23);
 	const stem = (t: number) => x + Math.sin(t * 4.2) * 5 * t;
 	const twigs: [number, number][] = [];
@@ -124,7 +125,7 @@ function birch(p: Plate, x: number, foot: number, h: number, wide: number) {
 }
 
 /** A pedunculate oak: a short furrowed bole, great crooked limbs, a broad dome of leaf in clumps. */
-function oak(p: Plate, x: number, foot: number, h: number, wide: number) {
+function oak(p: Easel, x: number, foot: number, h: number, wide: number) {
 	const rnd = seeded(8);
 	const tips: [number, number][] = [];
 	const grow = (x1: number, y1: number, angle: number, len: number, w: number, depth: number) => {
