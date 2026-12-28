@@ -25,12 +25,14 @@ import java.util.Locale
  * The Library in a WebView: the same files as the web app, served from inside the app at a fixed https address
  * (so its storage and its key stay put between updates). The page tells the widgets what to show through
  * BibliotecaAndroid.glances; a widget opens the app at its book. Rosetta speaks through the phone's own voices
- * (BibliotecaAndroid.say) and may ask for the microphone.
+ * (BibliotecaAndroid.say) and may ask for the microphone. Grimoire, an app of its own on the web, opens in here too,
+ * and its way back to the Library's web address comes to the shelf in here.
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val host = "appassets.androidplatform.net"
     private val home = "https://$host/www/index.html"
+    private val site = "bucatini-mickey.github.io"
     private var tts: TextToSpeech? = null
     @Volatile private var tongues = ""
     /** The page's wish for the microphone, while the phone asks its owner. */
@@ -51,6 +53,11 @@ class MainActivity : Activity() {
             // anything not the Library itself (a film on Letterboxd) opens in the browser
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == host) return false
+                if (request.isForMainFrame && request.url.scheme == "https" && request.url.host == site) {
+                    val path = request.url.path ?: ""
+                    if (path.startsWith("/grimoire/")) return false
+                    if (path == "/biblioteca/") { view.loadUrl(home); return true }
+                }
                 startActivity(Intent(Intent.ACTION_VIEW, request.url))
                 return true
             }
@@ -113,7 +120,8 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val p = page(intent)
-        if (p.isNotEmpty()) web.evaluateJavascript("location.hash = '${p.drop(1)}'", null)
+        if (p.isEmpty()) return
+        if (away()) web.loadUrl(home + p) else web.evaluateJavascript("location.hash = '${p.drop(1)}'", null)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -121,9 +129,13 @@ class MainActivity : Activity() {
         web.saveState(out)
     }
 
-    /** Back: from a book to the shelf, from the shelf out. */
+    /** Whether another app's page (Grimoire) is open in here, not the Library's own. */
+    private fun away() = web.url?.let { Uri.parse(it).host != host } ?: false
+
+    /** Back: from a book to the shelf, from the shelf out. Grimoire minds its own, a page at a time, then the shelf. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (away()) { if (web.canGoBack()) web.goBack() else web.loadUrl(home); return }
         web.evaluateJavascript("(function(){ if (location.hash.length > 1) { location.hash = ''; return true } return false })()") { went ->
             @Suppress("DEPRECATION")
             if (went != "true") super.onBackPressed()

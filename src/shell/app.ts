@@ -19,8 +19,8 @@ import { BASE } from './leaf.ts';
 import { TYPE } from './type.ts';
 
 const OWNER = 'bucatini-mickey', REPO = 'biblioteca-data';
-/** Volumes on the shelf that are apps of their own, and where they live. */
-const ELSEWHERE: Record<string, string> = { grimoire: 'https://bucatini-mickey.github.io/grimoire/' };
+/** Volumes on the shelf that are apps of their own, and where they live. (`from=library` has Grimoire show its way back here.) */
+const ELSEWHERE: Record<string, string> = { grimoire: 'https://bucatini-mickey.github.io/grimoire/?from=library' };
 
 export const COLLECTIONS = ['pantry', 'shopping', 'recipes', 'fungi', 'trees', 'guide', 'chores', 'sittings', 'routine', 'rosetta', 'lessons', 'calendar', 'dispatch', 'dispatchout', 'notes', 'forage', 'reel', 'reelnotes', 'reelmine'];
 const s = LAMP;
